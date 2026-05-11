@@ -1,0 +1,43 @@
+import { Injectable, ConflictException } from '@nestjs/common';
+
+import { TransactionService } from '../../../infrastructure/database/transaction.service';
+import { RoleEnum } from '../../../common/enums/role.enum';
+import { slugify } from '../../../common/utils/slugify.util';
+import { UserRepository } from '../user.repository';
+import { TenantRepository } from '../../tenant/repository/tenant.repository';
+import { PasswordService } from '../../../common/utils/password.util';
+
+@Injectable()
+export class RegisterUserUseCase {
+  constructor(
+    private readonly users: UserRepository,
+    private readonly tenants: TenantRepository,
+    private readonly transaction: TransactionService,
+    private readonly passwordService: PasswordService,
+  ) {}
+
+  async execute(dto: any) {
+    return this.transaction.run(async (tx) => {
+      const existing = await this.users.findByEmail(dto.email);
+
+      if (existing) {
+        throw new ConflictException('Email already in use');
+      }
+      const tenant = await this.tenants.createTenantTx(tx, {
+        name: dto.organizationName,
+        slug: slugify(dto.organizationName),
+      });
+
+      const passwordHash = await this.passwordService.hash(dto.password);
+
+      const user = await this.users.createUserTx(tx, {
+        email: dto.email,
+        passwordHash,
+        tenantId: tenant.id,
+        role: RoleEnum.OWNER,
+      });
+
+      return { user, tenant };
+    });
+  }
+}

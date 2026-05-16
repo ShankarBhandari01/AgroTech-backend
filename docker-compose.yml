@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+
+  postgres:
+    image: postgres:16
+    container_name: saas-postgres
+
+    restart: always
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: saas
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7
+    container_name: saas-redis
+
+    restart: always
+
+    ports:
+      - "6379:6379"
+
+    volumes:
+      - redis_data:/data
+
+  tempo:
+    image: grafana/tempo:latest
+    container_name: saas-tempo
+
+    restart: always
+
+    command: [ "-config.file=/etc/tempo.yaml" ]
+
+    ports:
+      - "3200:3200"
+      - "4318:4318"
+
+    volumes:
+      - ./docker/tempo/tempo.yaml:/etc/tempo.yaml
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: saas-grafana
+
+    restart: always
+
+    ports:
+      - "3001:3000"
+
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+volumes:
+  postgres_data:
+  redis_data:
+  grafana_data:

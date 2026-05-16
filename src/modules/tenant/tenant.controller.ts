@@ -10,7 +10,7 @@ import {
 import { TenantService } from './tenant.service';
 import { Public } from '../../common/decorators/roles.decorator';
 
-@Controller('tenant')
+@Controller('/tenant')
 export class TenantController {
   constructor(private readonly tenantService: TenantService) {}
 

@@ -17,12 +17,12 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { TenantGuard } from '../../common/guards/tanant.guard';
 import { RegisterDto } from '../../common/dto/register.dto';
 
-@Controller('auth')
+@Controller('/auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
-  @Post('register-tenant')
+  @Post('/register-tenant')
   async register(
     @Body() dto: RegisterDto,
     @Res({ passthrough: true }) response: FastifyReply,
@@ -36,7 +36,7 @@ export class AuthController {
   }
 
   @Public()
-  @Post('login')
+  @Post('/login')
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) response: FastifyReply,
@@ -67,7 +67,7 @@ export class AuthController {
 
   @Roles('ADMIN')
   @UseGuards(TenantGuard, RolesGuard)
-  @Get('users')
+  @Get('/users')
   getUsers(@Req() req: any) {
     return 'hello';
     // return this.usersService.findAllByTenant(req.user.tenantId);

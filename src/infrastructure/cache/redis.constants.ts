@@ -1,0 +1,11 @@
+export const REDIS_KEYS = {
+  REFRESH_TOKEN: 'refresh',
+  OTP: 'otp',
+  TENANT: 'tenant',
+  USER_SESSION: 'session',
+};
+
+export const REDIS_TTL = {
+  OTP: 60 * 5,
+  REFRESH_TOKEN: 60 * 60 * 24 * 7,
+};

@@ -2,10 +2,16 @@ import { Injectable, ConflictException } from '@nestjs/common';
 import { UserRepository } from '../user.repository';
 import { PasswordService } from '../../../common/utils/password.util';
 import { JwtService } from '@nestjs/jwt/dist/jwt.service';
+import { RedisService } from '../../../infrastructure/cache/redis.service';
+import {
+  REDIS_KEYS,
+  REDIS_TTL,
+} from '../../../infrastructure/cache/redis.constants';
 
 @Injectable()
 export class LoginUserUseCase {
   constructor(
+    private readonly redis: RedisService,
     private readonly users: UserRepository,
     private readonly jwtService: JwtService,
     private readonly passwordService: PasswordService,
@@ -40,6 +46,12 @@ export class LoginUserUseCase {
     const refreshToken = await this.jwtService.signAsync(payload, {
       expiresIn: '7d',
     });
+    
+    await this.redis.set(
+      `${REDIS_KEYS.REFRESH_TOKEN}:${user.id}`,
+      refreshToken,
+      REDIS_TTL.REFRESH_TOKEN,
+    );
 
     return {
       accessToken,

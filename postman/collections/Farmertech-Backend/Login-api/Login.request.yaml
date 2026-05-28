@@ -1,0 +1,12 @@
+$kind: http-request
+name: Login
+url: "{{BaseUrl}}/auth/login"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "email":"shankar@gmail.com",
+        "password":"shankar@123"
+    }
+order: 1779989615747

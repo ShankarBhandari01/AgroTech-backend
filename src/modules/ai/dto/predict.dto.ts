@@ -1,7 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsNumber } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
-import { float } from 'drizzle-orm/singlestore-core/columns/float';
 
 export class PredictDto {
   @Type(() => Number)

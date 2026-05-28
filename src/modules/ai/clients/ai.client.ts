@@ -12,6 +12,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { AxiosError } from 'axios';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
+import { TelemetryService } from '../../../infrastructure/observability/telemetry.service';
 
 @Injectable()
 export class AiClient {
@@ -21,6 +22,7 @@ export class AiClient {
     private readonly http: HttpService,
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
+    private readonly telemetry: TelemetryService,
   ) {
     const secretKey = this.configService.get<string>('ai.serviceKey');
     this.baseUrl = this.configService.getOrThrow<string>('ai.serviceUrl');
@@ -31,7 +33,7 @@ export class AiClient {
     this.http.axiosRef.defaults.headers.common.Authorization = this.bearerToken;
   }
 
-  async predict(data: PredictPayload): Promise<PredictionResponse> {
+  private async predict(data: PredictPayload): Promise<PredictionResponse> {
     try {
       const { data: responseData } = await firstValueFrom(
         this.http.post('/predict', data),
@@ -47,12 +49,29 @@ export class AiClient {
       }
       if (err.response) {
         throw new BadGatewayException({
-          message: err.response.data || "AI service error",
+          message: err.response.data || 'AI service error',
           upstreamStatus: err.response.status,
         });
       }
 
       throw new BadGatewayException('Unable to connect to AI service');
     }
+  }
+  async watchPrediction(data: PredictPayload): Promise<PredictionResponse> {
+    const start = Date.now();
+    return this.telemetry.startSpan(
+      'ai-service-predict',
+
+      async () => {
+        return this.predict(data);
+      },
+
+      {
+        service: 'fastapi-ml',
+        endpoint: '/predict',
+        model: 'agri-risk-v1',
+        durationMs: Date.now() - start,
+      },
+    );
   }
 }

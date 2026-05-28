@@ -1,23 +1,24 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { LoggerService } from '../logger/logger.service';
 
 import { createClient, RedisClientType } from 'redis';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
   private client!: RedisClientType;
-
+  constructor(private readonly loggerService: LoggerService) {}
   async onModuleInit() {
     this.client = createClient({
       url: process.env.REDIS_URL,
     });
 
     this.client.on('error', (err) => {
-      console.error('Redis error:', err);
+      this.loggerService.error('Redis error:', err);
     });
 
     await this.client.connect();
 
-    console.log('Redis connected');
+    this.loggerService.info('Redis connected');
   }
 
   async onModuleDestroy() {

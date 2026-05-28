@@ -48,6 +48,7 @@ export class LoginUserUseCase {
       expiresIn: '7d',
     });
     
+    // Store refresh token in Redis with TTL
     await this.redis.set(
       `${REDIS_KEYS.REFRESH_TOKEN}:${user.id}`,
       refreshToken,

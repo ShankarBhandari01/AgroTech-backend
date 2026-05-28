@@ -5,10 +5,12 @@ import { PredictDto } from './dto/predict.dto';
 
 @Injectable()
 export class AiService {
-  constructor(private readonly aiClient: AiClient) {}
+  constructor(
+    private readonly aiClient: AiClient,
+  ) {}
 
-  async predict(dto: PredictDto) {
-    const prediction = await this.aiClient.predict(dto);
+  async watchPrediction(dto: PredictDto) {
+    const prediction = await this.aiClient.watchPrediction(dto);
     return prediction;
   }
 }

@@ -19,4 +19,8 @@ export default () => ({
   redis: {
     url: process.env.REDIS_URL,
   },
+  opentelemetry: {
+    serviceName: process.env.OPENTELEMETRY_SERVICE_NAME,
+    exporterEndpoint: process.env.OPENTELEMETRY_EXPORTER_OTLP_ENDPOINT,
+  },
 });

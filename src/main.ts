@@ -1,4 +1,4 @@
-import './infrastructure/observability/tracing';
+import './infrastructure/observability/instrumentation';
 
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
@@ -56,7 +56,6 @@ async function bootstrap() {
     max: 100,
     timeWindow: '1 minute',
   });
-
   await app.register(cookie as any);
 
   await app.register(secureSession as any, {

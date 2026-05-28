@@ -7,12 +7,14 @@ import { LoginDto } from '../../common/dto/login.dto';
 import { RegisterDto } from '../../common/dto/register.dto';
 import { RegisterUserUseCase } from './use-cases/register-user.usecase';
 import { LoginUserUseCase } from './use-cases/login.usecase';
+import { LoggerService } from '../../infrastructure/logger/logger.service';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly registerUseCase: RegisterUserUseCase,
     private readonly loginUseCase: LoginUserUseCase,
+    private readonly logger: LoggerService,
   ) {}
   async register(dto: RegisterDto) {
     try {
@@ -25,7 +27,7 @@ export class AuthService {
         slug: tenant.slug,
       };
     } catch (error) {
-      console.error('Registration error:', error);
+      this.logger.error('Registration error:', error);
       if (error instanceof ConflictException) throw error;
       throw new InternalServerErrorException('Registration failed');
     }

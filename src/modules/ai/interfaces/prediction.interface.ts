@@ -1,4 +1,11 @@
-export type PredictPayload = {
+export interface PredictPayload {
+  yield_value: number;
+  has_extension_access: number;
+  household_max_education: number;
+  shock_level: number;
+  received_assistance: number;
+  used_fertilizer: number;
+
   land_size: number;
   household_size: number;
   zone: number;
@@ -17,18 +24,19 @@ export type PredictPayload = {
   cultivates_crops: number;
   received_credit: number;
   head_gender: number;
-};
+}
 
-export type PredictionProbabilities = {
+export interface PredictionProbabilities {
   low: number;
   medium: number;
   high: number;
-};
+}
 
-export type PredictionResponse = {
+export interface PredictionResponse {
   prediction: number;
   priority_label: string;
   risk_score_percent: number;
   probabilities: PredictionProbabilities;
   top_risk_factors: string[];
-};
+}
+

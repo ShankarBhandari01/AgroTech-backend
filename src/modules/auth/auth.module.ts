@@ -10,11 +10,11 @@ import { RegisterUserUseCase } from './use-cases/register-user.usecase';
 import { PasswordService } from '../../common/utils/password.util';
 import { LoginUserUseCase } from './use-cases/login.usecase';
 import { TenantRepository } from '../tenant/repository/tenant.repository';
+import { LoggerService } from '../../infrastructure/logger/logger.service';
 
 @Module({
   imports: [
     ConfigModule,
-
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
@@ -34,6 +34,7 @@ import { TenantRepository } from '../tenant/repository/tenant.repository';
     UserRepository,
     PasswordService,
     TenantRepository,
+    LoggerService,
   ],
   exports: [JwtModule, PasswordService],
 })

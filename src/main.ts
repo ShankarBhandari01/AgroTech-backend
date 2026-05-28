@@ -1,46 +1,94 @@
 import './infrastructure/observability/tracing';
+
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import cookie from '@fastify/cookie';
-import { Logger } from 'nestjs-pino';
+
 import {
   FastifyAdapter,
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
+
 import { ValidationPipe } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Logger } from 'nestjs-pino';
+
+import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import csrf from '@fastify/csrf-protection';
+import secureSession from '@fastify/secure-session';
+import rateLimit from '@fastify/rate-limit';
+
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter(),
+    new FastifyAdapter({
+      trustProxy: true,
+      bodyLimit: 1024 * 1024,
+    }),
   );
 
+  app.enableShutdownHooks();
   app.useLogger(app.get(Logger));
-  app.setGlobalPrefix('/api/v1/');
-
+  app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+      transformOptions: {
+        enableImplicitConversion: true,
+      },
     }),
   );
-  const config = new DocumentBuilder()
-    .setTitle('AgroTech SaaS API')
-    .setDescription('API Docs')
-    .setVersion('1.0')
-    .build();
 
-  const document = SwaggerModule.createDocument(app, config);
+  app.enableCors({
+    origin: ['https://yourfrontend.com'],
+    credentials: true,
+  });
 
-  SwaggerModule.setup('docs', app, document);
+  await app.register(helmet as any, {
+    contentSecurityPolicy:
+      process.env.NODE_ENV === 'production' ? undefined : false,
+  });
+
+  await app.register(rateLimit as any, {
+    max: 100,
+    timeWindow: '1 minute',
+  });
 
   await app.register(cookie as any);
 
+  await app.register(secureSession as any, {
+    key: Buffer.from(process.env.SESSION_KEY!, 'hex'),
+    cookie: {
+      path: '/',
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+    },
+  });
+
+  await app.register(csrf as any, {
+    sessionPlugin: '@fastify/secure-session',
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const config = new DocumentBuilder()
+      .setTitle('FarmerXential SaaS API')
+      .setDescription('API Docs')
+      .setVersion('1.0')
+      .build();
+
+    const document = SwaggerModule.createDocument(app, config);
+
+    SwaggerModule.setup('docs', app, document);
+  }
+
   await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
 }
+
 bootstrap().catch((err) => {
-  console.error('Error starting the application', err);
+  console.error('Error starting application', err);
   process.exit(1);
 });

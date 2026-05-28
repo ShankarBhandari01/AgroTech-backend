@@ -7,6 +7,7 @@ import {
   REDIS_KEYS,
   REDIS_TTL,
 } from '../../../infrastructure/cache/redis.constants';
+import { InvalidCredentialsException } from '../../../common/custom exceptions/InvalidCredentialsException';
 
 @Injectable()
 export class LoginUserUseCase {
@@ -21,7 +22,7 @@ export class LoginUserUseCase {
     const user = await this.users.findByEmail(email);
 
     if (!user) {
-      throw new ConflictException('Invalid credentials');
+      throw new InvalidCredentialsException();
     }
 
     const passwordValid = await this.passwordService.compare(
@@ -30,7 +31,7 @@ export class LoginUserUseCase {
     );
 
     if (!passwordValid) {
-      throw new ConflictException('Invalid credentials');
+      throw new InvalidCredentialsException();
     }
 
     const payload = {

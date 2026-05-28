@@ -1,0 +1,7 @@
+name: Development
+values:
+  - key: BaseUrl
+    value: ''
+  - key: token
+    value: ''
+color: 120

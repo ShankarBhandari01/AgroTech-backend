@@ -6,18 +6,27 @@ import { RoleEnum } from '../../common/enums/role.enum';
 
 @Injectable()
 export class UserRepository {
-  constructor(private readonly database: DrizzleService) {}
+
+  private readonly drizzle: Promise<any>;
+  
+  constructor(private readonly database: DrizzleService) {
+    this.drizzle = this.database.getOrm();
+  }
 
   async findByEmail(email: string) {
-    return this.database.orm.query.users.findFirst({
-      where: eq(users.email, email),
-    });
+    return this.drizzle.then((orm) =>
+      orm.query.users.findFirst({
+        where: eq(users.email, email),
+      }),
+    );
   }
 
   async findById(id: string) {
-    return this.database.orm.query.users.findFirst({
-      where: eq(users.id, id),
-    });
+    return this.drizzle.then((orm) =>
+      orm.query.users.findFirst({
+        where: eq(users.id, id),
+      }),
+    );
   }
 
   async createUser(data: {
@@ -26,20 +35,19 @@ export class UserRepository {
     tenantId: string;
     role: RoleEnum;
   }) {
-    const [user] = await this.database.orm
-      .insert(users)
-      .values({
+    const [user] = await this.drizzle.then((orm) =>
+      orm.insert(users).values({
         email: data.email,
         passwordHash: data.passwordHash,
         tenantId: data.tenantId,
         role: data.role,
-      })
-      .returning();
+      }).returning()
+    );
 
     return user;
   }
 
-  createUserTx(
+  async createUserTx(
     tx: any,
     data: {
       email: string;

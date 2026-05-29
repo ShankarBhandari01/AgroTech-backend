@@ -1,5 +1,4 @@
 import './infrastructure/observability/instrumentation';
-
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
@@ -43,7 +42,7 @@ async function bootstrap() {
   );
 
   app.enableCors({
-    origin: ['https://yourfrontend.com'],
+    origin: ['http://localhost:3000'],
     credentials: true,
   });
 

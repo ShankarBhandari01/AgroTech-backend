@@ -1,11 +1,11 @@
 $kind: http-request
 name: prediction-job-poll-api
-url: "{{BaseUrl}}/ai/predict_status/:jobId?=1"
+url: "{{BaseUrl}}/ai/predict_status/:jobId?=2"
 method: GET
 queryParams:
   - key: ""
-    value: "1"
+    value: "2"
 pathVariables:
   - key: jobId
-    value: "1"
+    value: "2"
 order: 3067968811067250

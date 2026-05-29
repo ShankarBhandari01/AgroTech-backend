@@ -6,7 +6,6 @@ import {
   Req,
   Res,
   UseGuards,
-  HttpException,
   HttpStatus,
   HttpCode,
 } from '@nestjs/common';
@@ -20,13 +19,11 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { TenantGuard } from '../../common/guards/tanant.guard';
 import { RegisterDto } from '../../common/dto/register.dto';
 import { LoggerService } from '../../infrastructure/logger/logger.service';
-import { InvalidCredentialsException } from '../../common/custom exceptions/InvalidCredentialsException';
 
 @Controller('/auth')
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
-    private readonly loggerService: LoggerService,
   ) {}
 
   @Public()
@@ -37,10 +34,12 @@ export class AuthController {
   ) {
     const user = await this.authService.register(dto);
 
-    return {
+    response.send({
       message: 'Registration successful',
       user,
-    };
+    });
+
+
   }
   @HttpCode(HttpStatus.OK)
   @Public()
@@ -49,41 +48,35 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) response: FastifyReply,
   ) {
-    try {
-      const tokens = await this.authService.login(dto);
+    const tokens = await this.authService.login(dto);
 
-      response.setCookie('accessToken', tokens.accessToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/',
-        maxAge: 60 * 15,
-      });
+    response.setCookie('accessToken', tokens.accessToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 15,
+    });
 
-      response.setCookie('refreshToken', tokens.refreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/',
-        maxAge: 60 * 60 * 24 * 7,
-      });
+    response.setCookie('refreshToken', tokens.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 7,
+    });
 
-      return {
-        message: 'Login successful',
-        tokens,
-      };
-    } catch (error) {
-      this.loggerService.error('Login error:', error);
-
-      throw new HttpException(
-        error instanceof InvalidCredentialsException
-          ? 'Invalid credentials'
-          : 'Login failed',
-        error instanceof InvalidCredentialsException ? 401 : 400,
-      );
-    }
+    const { accessToken, refreshToken } = tokens;
+    response.send({
+      message: 'Login successful',
+      tokens: {
+        accessToken,
+        refreshToken,
+      },
+      user: tokens.user,
+    });
   }
-  
+
   // generate and return csrf token for frontend to use in subsequent requests
   @HttpCode(HttpStatus.OK)
   @Get('/csrf/token')

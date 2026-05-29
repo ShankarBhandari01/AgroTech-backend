@@ -11,6 +11,7 @@ import { PasswordService } from '../../common/utils/password.util';
 import { LoginUserUseCase } from './use-cases/login.usecase';
 import { TenantRepository } from '../tenant/repository/tenant.repository';
 import { LoggerService } from '../../infrastructure/logger/logger.service';
+import { DbExecutorService } from '../../infrastructure/database/db-executor.service';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { LoggerService } from '../../infrastructure/logger/logger.service';
     PasswordService,
     TenantRepository,
     LoggerService,
+    DbExecutorService,
   ],
   exports: [JwtModule, PasswordService],
 })

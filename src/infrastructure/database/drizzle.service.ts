@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -7,9 +7,9 @@ import { ConfigService } from '@nestjs/config';
 import { LoggerService } from '../logger/logger.service';
 
 @Injectable()
-export class DrizzleService {
-  private readonly databaseUrl: string;
-  private readonly client: ReturnType<typeof postgres>;
+export class DrizzleService implements OnModuleInit, OnModuleDestroy {
+  private readonly client: any;
+  public readonly db: any;
 
   constructor(
     private readonly configService: ConfigService,
@@ -19,11 +19,33 @@ export class DrizzleService {
       this.logger.error('DATABASE_URL is not defined in environment variables');
       throw new Error('DATABASE_URL must be defined');
     }
-    this.databaseUrl = this.configService.getOrThrow<string>('database.url');
-    this.client = postgres(this.databaseUrl);
+    const databaseUrl = this.configService.getOrThrow<string>('database.url');
+    this.client = postgres(databaseUrl, {
+      max: 20,
+      idle_timeout: 20,
+      connect_timeout: 10,
+    });
+
+    this.db = drizzle(this.client, {
+      schema,
+    });
   }
 
-  async getOrm() {
-    return drizzle(this.client, { schema });
+  async onModuleInit() {
+    this.logger.info('DrizzleService initializing...');
+    try {
+      await this.client`SELECT 1`;
+      this.logger.info('Database connected successfully');
+      this.logger.info('DrizzleService initialized');
+    } catch (error) {
+      this.logger.error('Failed to connect to database', error);
+      this.logger.info('Failed to initialize DrizzleService');
+      process.exit(1); // Exit the application if database connection fails
+    }
+  }
+
+  async onModuleDestroy() {
+    await this.client.end();
+    this.logger.info('Database connection closed');
   }
 }

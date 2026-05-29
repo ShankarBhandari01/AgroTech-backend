@@ -1,7 +1,7 @@
-import { HttpException, HttpStatus } from '@nestjs/common';
-
-export class ForbiddenException extends HttpException {
+import { HttpStatus } from '@nestjs/common';
+import { AppException } from './AppException';
+export class ForbiddenException extends AppException {
   constructor() {
-    super('Forbidden', HttpStatus.FORBIDDEN);
+    super('Forbidden', HttpStatus.FORBIDDEN, 'Forbidden');
   }
 }

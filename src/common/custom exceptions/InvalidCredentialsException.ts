@@ -1,7 +1,8 @@
-import { HttpException, HttpStatus } from '@nestjs/common';
+import { HttpStatus } from '@nestjs/common';
+import { AppException } from './AppException';
 
-export class InvalidCredentialsException extends HttpException {
+export class InvalidCredentialsException extends AppException {
   constructor() {
-    super('Invalid credentials', HttpStatus.UNAUTHORIZED);
+    super('Invalid credentials', HttpStatus.UNAUTHORIZED, 'Unauthorized');
   }
 }

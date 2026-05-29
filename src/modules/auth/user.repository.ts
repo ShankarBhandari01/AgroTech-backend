@@ -1,32 +1,30 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { DrizzleService } from '../../infrastructure/database/drizzle.service';
 import { users } from '../../infrastructure/database/schema/user.schema';
 import { RoleEnum } from '../../common/enums/role.enum';
-
+import { DbExecutorService } from '../../infrastructure/database/db-executor.service';
+import { User } from '../../common/types/user-type';
+import { retry } from 'next/dist/compiled/@next/font/dist/google/retry';
 @Injectable()
 export class UserRepository {
+  constructor(
+    private readonly dbService: DrizzleService,
+    private readonly dbExecutor: DbExecutorService,
+  ) {}
 
-  private readonly drizzle: Promise<any>;
-  
-  constructor(private readonly database: DrizzleService) {
-    this.drizzle = this.database.getOrm();
-  }
-
-  async findByEmail(email: string) {
-    return this.drizzle.then((orm) =>
-      orm.query.users.findFirst({
+  async findByEmail(email: string): Promise<User | null> {
+    return this.dbExecutor.execute(async () => {
+      return this.dbService.db.query.users.findFirst({
         where: eq(users.email, email),
-      }),
-    );
+      });
+    });
   }
 
   async findById(id: string) {
-    return this.drizzle.then((orm) =>
-      orm.query.users.findFirst({
-        where: eq(users.id, id),
-      }),
-    );
+    return await this.dbService.db.query.users.findFirst({
+      where: eq(users.id, id),
+    });
   }
 
   async createUser(data: {
@@ -35,14 +33,15 @@ export class UserRepository {
     tenantId: string;
     role: RoleEnum;
   }) {
-    const [user] = await this.drizzle.then((orm) =>
-      orm.insert(users).values({
+    const [user] = await this.dbService.db
+      .insert(users)
+      .values({
         email: data.email,
         passwordHash: data.passwordHash,
         tenantId: data.tenantId,
         role: data.role,
-      }).returning()
-    );
+      })
+      .returning();
 
     return user;
   }
@@ -56,6 +55,6 @@ export class UserRepository {
       role: RoleEnum;
     },
   ) {
-    return tx.insert(users).values(data).returning();
+    return await tx.insert(users).values(data).returning();
   }
 }

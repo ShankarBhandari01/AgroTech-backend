@@ -1,0 +1,12 @@
+$kind: http-request
+name: create permission
+url: "{{BaseUrl}}/auth/create-permission"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "name": "user:create",
+        "description": "Create users"
+    }
+order: 1096910830108070

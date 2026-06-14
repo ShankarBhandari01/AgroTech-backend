@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DrizzleService } from './drizzle.service';
-import { DBTransaction } from '../../../dist/src/infrastructure/database/types/database.types';
+import { DBTransaction } from '../../infrastructure/database/types/database.types';
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 

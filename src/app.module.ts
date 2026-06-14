@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './modules/auth/auth.module';
 import { DrizzleModule } from './infrastructure/database/drizzle.module';
@@ -13,6 +13,9 @@ import { BullmqModule } from './infrastructure/bullmq/bullmq.module';
 import { WorkerModule } from './modules/workers/worker.module';
 import { TelemetryModule } from './infrastructure/observability/telemetry.module';
 import { AllExceptionsFilter } from './common/custom exceptions/AllExceptionsFilter';
+import { AgentModule } from './modules/field-agents/agent.module';
+import { RequestContextService } from './context/request-context.service';
+import { RequestContextMiddleware } from './context/request-context.middleware';
 
 @Module({
   imports: [
@@ -20,7 +23,6 @@ import { AllExceptionsFilter } from './common/custom exceptions/AllExceptionsFil
       isGlobal: true,
       load: [envConfig],
     }),
-
     AuthModule,
     TenantModule,
     DrizzleModule,
@@ -30,6 +32,7 @@ import { AllExceptionsFilter } from './common/custom exceptions/AllExceptionsFil
     BullmqModule,
     WorkerModule,
     TelemetryModule,
+    AgentModule,
   ],
   providers: [
     {
@@ -40,6 +43,11 @@ import { AllExceptionsFilter } from './common/custom exceptions/AllExceptionsFil
       provide: APP_FILTER,
       useClass: AllExceptionsFilter,
     },
+    RequestContextService,
   ],
 })
-export class AppModule {}
+export class AppModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(RequestContextMiddleware).forRoutes('*');
+  }
+}

@@ -21,10 +21,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    const message =
-      exception instanceof HttpException
-        ? exception.getResponse()
-        : new InternalServerException('Service is currently unavailable. Please try again later.',).getResponse();
+    var message = {};
+    if (exception instanceof HttpException) {
+      message = exception.getResponse();
+    } else {
+      message = new InternalServerException(
+        'Service is currently unavailable. Please try again later.',
+      ).getResponse();
+    }
 
     response.status(status).send({
       code: status,

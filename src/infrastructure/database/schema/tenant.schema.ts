@@ -1,4 +1,11 @@
-import { pgTable, uuid, varchar, timestamp, pgEnum } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  uuid,
+  varchar,
+  timestamp,
+  pgEnum,
+  index,
+} from 'drizzle-orm/pg-core';
 
 export const tenantStatusEnum = pgEnum('tenant_status', [
   'ACTIVE',
@@ -6,20 +13,27 @@ export const tenantStatusEnum = pgEnum('tenant_status', [
   'DELETED',
 ]);
 
-export const tenants = pgTable('tenants', {
-  id: uuid('id').defaultRandom().primaryKey(),
+export const tenants = pgTable(
+  'tenants',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
 
-  name: varchar('name', {
-    length: 255,
-  }).notNull(),
+    name: varchar('name', {
+      length: 255,
+    }).notNull(),
 
-  slug: varchar('slug', {
-    length: 255,
-  })
-    .notNull()
-    .unique(),
+    slug: varchar('slug', {
+      length: 255,
+    })
+      .notNull()
+      .unique(),
 
-  status: tenantStatusEnum('status').default('ACTIVE').notNull(),
+    status: tenantStatusEnum('status').default('ACTIVE').notNull(),
 
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_tenants_name').on(table.name),
+    index('idx_tenants_slug').on(table.slug),
+  ],
+);

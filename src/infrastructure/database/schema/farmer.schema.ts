@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, timestamp, pgEnum } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, timestamp, } from 'drizzle-orm/pg-core';
 import { tenants } from './tenant.schema';
 
 export const farmers = pgTable('farmers', {

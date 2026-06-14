@@ -1,0 +1,16 @@
+$kind: http-request
+name: add promission to role
+url: "{{BaseUrl}}/auth/roles/:roleId/permissions"
+method: POST
+pathVariables:
+  - key: roleId
+    value: 7b6bb205-35be-41c0-bc94-1bf0420b56ef
+body:
+  type: json
+  content: |-
+    {
+      "permissions": [
+        "d731c0a9-5912-4ddc-942c-3f4c736aaa81"
+      ]
+    }
+order: 1709186330939807

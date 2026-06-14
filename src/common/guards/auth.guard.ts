@@ -3,10 +3,14 @@ import { Injectable, ExecutionContext } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Reflector } from '@nestjs/core';
 import { Public } from '../decorators/roles.decorator';
+import { RequestContextService } from '../../context/request-context.service';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
-  constructor(private readonly reflector: Reflector) {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly context: RequestContextService,
+  ) {
     super();
   }
 
@@ -21,5 +25,18 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     }
 
     return super.canActivate(context);
+  }
+  handleRequest(err, user, info, context: ExecutionContext) {
+    const request = context.switchToHttp().getRequest();
+
+    request.user = user;
+
+    //store into Async Context
+    const store = this.context.get();
+    if (store) {
+      store.user = user;
+    }
+
+    return user;
   }
 }

@@ -1,11 +1,11 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
-import { DrizzleService } from '../../infrastructure/database/drizzle.service';
-import { users } from '../../infrastructure/database/schema/user.schema';
-import { RoleEnum } from '../../common/enums/role.enum';
-import { DbExecutorService } from '../../infrastructure/database/db-executor.service';
-import { User } from '../../common/types/user-type';
-import { retry } from 'next/dist/compiled/@next/font/dist/google/retry';
+import { DrizzleService } from '../../../infrastructure/database/drizzle.service';
+import { users } from '../../../infrastructure/database/schema/user.schema';
+import { RoleEnum } from '../../../common/enums/role.enum';
+import { DbExecutorService } from '../../../infrastructure/database/db-executor.service';
+import { User } from '../../../common/types/user-type';
+import { Role } from '../../../common/types/role.type';
 @Injectable()
 export class UserRepository {
   constructor(
@@ -31,7 +31,7 @@ export class UserRepository {
     email: string;
     passwordHash: string;
     tenantId: string;
-    role: RoleEnum;
+    role: Role;
   }) {
     const [user] = await this.dbService.db
       .insert(users)
@@ -39,7 +39,7 @@ export class UserRepository {
         email: data.email,
         passwordHash: data.passwordHash,
         tenantId: data.tenantId,
-        role: data.role,
+        roleId: data.role.id,
       })
       .returning();
 
@@ -52,7 +52,7 @@ export class UserRepository {
       email: string;
       passwordHash: string;
       tenantId: string;
-      role: RoleEnum;
+      roleId: string;
     },
   ) {
     return await tx.insert(users).values(data).returning();

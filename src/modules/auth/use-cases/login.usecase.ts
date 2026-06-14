@@ -1,8 +1,9 @@
-import { Injectable, ConflictException } from '@nestjs/common';
-import { UserRepository } from '../user.repository';
+import { Injectable } from '@nestjs/common';
+import { UserRepository } from '../repository/user.repository';
 import { PasswordService } from '../../../common/utils/password.util';
-import { JwtService } from '@nestjs/jwt/dist/jwt.service';
 import { RedisService } from '../../../infrastructure/cache/redis.service';
+import { LoggerService } from '../../../infrastructure/logger/logger.service';
+import { JwtService } from '@nestjs/jwt';
 import {
   REDIS_KEYS,
   REDIS_TTL,
@@ -16,6 +17,7 @@ export class LoginUserUseCase {
     private readonly users: UserRepository,
     private readonly jwtService: JwtService,
     private readonly passwordService: PasswordService,
+    private readonly logger: LoggerService,
   ) {}
 
   async execute(email: string, password: string) {
@@ -37,7 +39,7 @@ export class LoginUserUseCase {
     const payload = {
       sub: user.id,
       tenantId: user.tenantId,
-      role: user.role,
+      roleId: user.roleId,
     };
 
     const accessToken = await this.jwtService.signAsync(payload, {
@@ -61,7 +63,7 @@ export class LoginUserUseCase {
       user: {
         id: user.id,
         email: user.email,
-        role: user.role,
+        roleId: user.roleId,
       },
     };
   }

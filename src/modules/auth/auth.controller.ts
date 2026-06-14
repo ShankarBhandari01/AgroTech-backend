@@ -4,6 +4,7 @@ import {
   Get,
   Post,
   Req,
+  Param,
   Res,
   UseGuards,
   HttpStatus,
@@ -18,13 +19,58 @@ import { Roles, Public } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { TenantGuard } from '../../common/guards/tanant.guard';
 import { RegisterDto } from '../../common/dto/register.dto';
-import { LoggerService } from '../../infrastructure/logger/logger.service';
+import { RoleDto } from '../../common/dto/role.dto';
+import { PermissionDto } from '../../common/dto/permission.dto';
+import { AssignPermissionsDto } from '../../common/dto/assign.permissions.dto';
 
 @Controller('/auth')
 export class AuthController {
-  constructor(
-    private readonly authService: AuthService,
-  ) {}
+  constructor(private readonly authService: AuthService) {}
+
+  @HttpCode(HttpStatus.CREATED)
+  @Post('/create-permission')
+  async createPermission(
+    @Body() permission: PermissionDto,
+    @Res({ passthrough: true }) response: FastifyReply,
+  ) {
+    const savedPermission = await this.authService.createPermission(permission);
+
+    response.send({
+      message: 'Permission created successfully',
+      permission: savedPermission,
+    });
+  }
+
+  @HttpCode(HttpStatus.CREATED)
+  @Post('/create-role')
+  async createRole(
+    @Body() role: RoleDto,
+    @Res({ passthrough: true }) response: FastifyReply,
+  ) {
+    const savedRole = await this.authService.createRole(role);
+    response.send({
+      message: 'Role created successfully',
+      role: savedRole,
+    });
+  }
+
+  @HttpCode(HttpStatus.CREATED)
+  @Post('/roles/:roleId/permissions')
+  async assignPermissionToRole(
+    @Param('roleId') roleId: string,
+    @Body() dto: AssignPermissionsDto,
+    @Res({ passthrough: true }) response: FastifyReply,
+  ) {
+    const savedRole = await this.authService.assignPermissionsToRole(
+      roleId,
+      dto,
+    );
+    
+    response.send({
+      message: 'Permission assigned to role successfully',
+      role: savedRole,
+    });
+  }
 
   @Public()
   @Post('/register-tenant')
@@ -38,10 +84,8 @@ export class AuthController {
       message: 'Registration successful',
       user,
     });
-
-
   }
-  @HttpCode(HttpStatus.OK)
+
   @Public()
   @Post('/login')
   async login(

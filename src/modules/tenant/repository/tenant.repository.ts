@@ -31,10 +31,7 @@ export class TenantRepository {
   }
 
   async createTenantTx(tx: any, dto: any) {
-    const [tenant] = await this.dbService.db
-      .insert(tenants)
-      .values(dto)
-      .returning();
+    const [tenant] = await tx.insert(tenants).values(dto).returning();
     return tenant;
   }
 }

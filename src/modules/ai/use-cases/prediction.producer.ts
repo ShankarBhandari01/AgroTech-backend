@@ -4,7 +4,10 @@ import { ConnectionOptions, Queue, QueueEvents } from 'bullmq';
 
 import { JOBS, QUEUES } from '../../../infrastructure/bullmq/bullmq.constants';
 
-import { createBullMQConnection } from '../../../infrastructure/bullmq/bullmq.connections';
+import {
+  createBullMQConnection,
+  createQueueProducerConnection,
+} from '../../../infrastructure/bullmq/bullmq.connections';
 import { PredictPayload } from '../interfaces/prediction.interface';
 import { ConfigService } from '@nestjs/config';
 import { TelemetryService } from '../../../infrastructure/observability/telemetry.service';
@@ -22,26 +25,16 @@ export class PredictionProducer implements OnModuleInit, OnModuleDestroy {
     private readonly loggerService: LoggerService,
     private readonly telemetryService: TelemetryService,
   ) {
+
     this.redisUrl =
       this.configService.get<string>('redis.url') || 'redis://localhost:6379';
     this.connectionOptions = createBullMQConnection(this.redisUrl).options;
+    
+    this.queue = createQueueProducerConnection(
+      QUEUES.PREDICTION,
+      this.connectionOptions,
+    );
 
-    this.queue = new Queue(QUEUES.PREDICTION, {
-      connection: this.connectionOptions,
-
-      defaultJobOptions: {
-        attempts: 3,
-
-        backoff: {
-          type: 'exponential',
-          delay: 2000,
-        },
-
-        removeOnComplete: 100,
-
-        removeOnFail: 1000,
-      },
-    });
     this.queueEvents = new QueueEvents(QUEUES.PREDICTION, {
       connection: this.connectionOptions,
     });

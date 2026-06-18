@@ -4,10 +4,8 @@ import {
   tenants,
   tenantStatusEnum,
 } from '../../../infrastructure/database/schema/tenant.schema';
-import { and, eq } from 'drizzle-orm/sql/expressions/conditions';
+import { and, eq } from 'drizzle-orm';
 import { TenantStatus } from '../../../common/enums/tenant.status.enum';
-import { users } from '../../../infrastructure/database/schema/user.schema';
-
 @Injectable()
 export class TenantRepository {
   constructor(private readonly dbService: DrizzleService) {}

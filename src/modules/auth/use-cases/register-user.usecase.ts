@@ -26,11 +26,11 @@ export class RegisterUserUseCase {
     return this.transaction.run(
       async (tx: DBTransaction) => {
         const existing = await this.users.findByEmail(dto.email);
-        
+
         if (!dto.roleId) {
           throw new ConflictException('Role is required');
         }
-        const role = await this.RoleRepository.findById(dto.roleId);
+        const role = await this.RoleRepository.findRoleById(dto.roleId);
 
         if (!role) {
           throw new ConflictException('Role does not exist');

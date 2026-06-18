@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 
 import { Reflector } from '@nestjs/core';
-import { RequestContextService } from '../../context/request-context.service';
+import { RequestContextService } from '../../infrastructure/context/request-context.service';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -17,8 +17,11 @@ export class RolesGuard implements CanActivate {
 
     const user = this.context.getUser();
 
-    if (!user) return false;
-
-    return roles.includes(user.role);
+    if (user) {
+      const assignRoleName = user.role.name;
+      return roles.includes(assignRoleName);
+    } else {
+      return false;
+    }
   }
 }

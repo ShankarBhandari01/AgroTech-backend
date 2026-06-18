@@ -2,7 +2,7 @@ import { MiddlewareConsumer, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './modules/auth/auth.module';
 import { DrizzleModule } from './infrastructure/database/drizzle.module';
-import { APP_FILTER, APP_GUARD } from '@nestjs/core/constants';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core/constants';
 import { JwtAuthGuard } from './common/guards/auth.guard';
 import { TenantModule } from './modules/tenant/tenant.module';
 import { LoggerModule } from './infrastructure/logger/logger.module';
@@ -14,8 +14,12 @@ import { WorkerModule } from './modules/workers/worker.module';
 import { TelemetryModule } from './infrastructure/observability/telemetry.module';
 import { AllExceptionsFilter } from './common/custom exceptions/AllExceptionsFilter';
 import { AgentModule } from './modules/field-agents/agent.module';
-import { RequestContextService } from './context/request-context.service';
-import { RequestContextMiddleware } from './context/request-context.middleware';
+import { RequestContextService } from './infrastructure/context/request-context.service';
+import { JwtStrategy } from './common/strategies/jwt.strategy';
+import { TenantGuard } from './common/guards/tanant.guard';
+import { RolesGuard } from './common/guards/roles.guard';
+import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { RequestContextMiddleware } from './infrastructure/context/request.context.middleware';
 
 @Module({
   imports: [
@@ -34,7 +38,13 @@ import { RequestContextMiddleware } from './context/request-context.middleware';
     TelemetryModule,
     AgentModule,
   ],
+  // globle
   providers: [
+    RequestContextService,
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: LoggingInterceptor,
+    },
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
@@ -43,7 +53,6 @@ import { RequestContextMiddleware } from './context/request-context.middleware';
       provide: APP_FILTER,
       useClass: AllExceptionsFilter,
     },
-    RequestContextService,
   ],
 })
 export class AppModule {

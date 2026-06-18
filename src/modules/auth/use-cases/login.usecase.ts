@@ -9,10 +9,16 @@ import {
   REDIS_TTL,
 } from '../../../infrastructure/cache/redis.constants';
 import { InvalidCredentialsException } from '../../../common/custom exceptions/InvalidCredentialsException';
+import { roles } from '../../../infrastructure/database/schema/role.schema';
+import { ConfigService } from '@nestjs/config';
+import { JwtTokenService } from '../jwt.token.service';
+import { Permission } from '../../../shared/constants/permissions.constants';
+import { Exception } from 'bullmq';
 
 @Injectable()
 export class LoginUserUseCase {
   constructor(
+    private readonly jwtTokenService: JwtTokenService,
     private readonly redis: RedisService,
     private readonly users: UserRepository,
     private readonly jwtService: JwtService,
@@ -22,7 +28,6 @@ export class LoginUserUseCase {
 
   async execute(email: string, password: string) {
     const user = await this.users.findByEmail(email);
-
     if (!user) {
       throw new InvalidCredentialsException();
     }
@@ -35,36 +40,35 @@ export class LoginUserUseCase {
     if (!passwordValid) {
       throw new InvalidCredentialsException();
     }
+    const role = await this.users.findRoleById(user.roleId);
+
+    if (!role) {
+      throw new Error('Role does not found!!');
+    }
 
     const payload = {
       sub: user.id,
       tenantId: user.tenantId,
-      roleId: user.roleId,
+      role: role,
+      permissions: [Permission.USER_READ],
     };
 
-    const accessToken = await this.jwtService.signAsync(payload, {
-      expiresIn: '15m',
-    });
+    const tokens = await this.jwtTokenService.generateTokens(payload);
 
-    const refreshToken = await this.jwtService.signAsync(payload, {
-      expiresIn: '7d',
-    });
-    
     // Store refresh token in Redis with TTL
     await this.redis.set(
       `${REDIS_KEYS.REFRESH_TOKEN}:${user.id}`,
-      refreshToken,
+      tokens.refreshToken,
       REDIS_TTL.REFRESH_TOKEN,
     );
 
     return {
-      accessToken,
-      refreshToken,
       user: {
         id: user.id,
         email: user.email,
-        roleId: user.roleId,
+        role: role,
       },
+      ...tokens,
     };
   }
 }

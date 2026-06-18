@@ -1,6 +1,6 @@
 export default () => ({
   port: parseInt(process.env.PORT ?? '3000', 10),
-  
+
   sessionKey: process.env.SESSION_KEY,
 
   ai: {
@@ -13,7 +13,21 @@ export default () => ({
   },
 
   jwt: {
-    secret: process.env.JWT_SECRET,
+    accessToken: {
+      secret: process.env.JWT_ACCESS_SECRET!,
+      algorithm: 'HS256',
+      expiresIn: process.env.JWT_ACCESS_TOKEN_EXPIRE_IN!,
+      issuer: 'agri-saas-api',
+      audience: 'agri-saas-client',
+    },
+
+    refreshToken: {
+      secret: process.env.JWT_REFRESH_SECRET!,
+      algorithm: 'HS256',
+      expiresIn: process.env.JWT_REFRESH_TOKEN_EXPIRE_IN!,
+      issuer: 'agri-saas-api',
+      audience: 'agri-saas-client',
+    },
   },
 
   redis: {

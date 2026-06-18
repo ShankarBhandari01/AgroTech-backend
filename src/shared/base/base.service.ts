@@ -6,5 +6,6 @@ export class BaseService {
 constructor(
   readonly logger: LoggerService,
 ) {
+  
 }
 }

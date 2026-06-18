@@ -1,8 +1,7 @@
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
-import { RequestContextService } from './request-context.service';
 import { randomUUID } from 'crypto';
-import { AuthUser } from '../modules/auth/types/auth-user.type';
+import { RequestContextService } from './request-context.service';
 
 @Injectable()
 export class RequestContextMiddleware implements NestMiddleware {
@@ -11,11 +10,12 @@ export class RequestContextMiddleware implements NestMiddleware {
   use(req: Request, res: Response, next: NextFunction) {
     const requestId = randomUUID();
 
+    const tenantId = req.headers['x-tenant-id'];
+
     this.context.run(
       {
         requestId,
-        user: req.user as AuthUser,
-        tenantId: req.headers['x-tenant-id'] as string,
+        tenantId: typeof tenantId === 'string' ? tenantId : undefined,
       },
       () => next(),
     );

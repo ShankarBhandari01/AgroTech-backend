@@ -1,6 +1,7 @@
 import './infrastructure/observability/instrumentation';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { RequestContextInterceptor } from './common/interceptors/request.context.interceptor';
 
 import {
   FastifyAdapter,
@@ -47,13 +48,17 @@ async function bootstrap() {
   });
 
   await app.register(helmet as any, {
-    contentSecurityPolicy:
-      process.env.NODE_ENV === 'production' ? undefined : false,
+    contentSecurityPolicy: process.env.NODE_ENV === 'production' ? true : false,
   });
 
   await app.register(rateLimit as any, {
+    global: true,
     max: 100,
-    timeWindow: '1 minute',
+    timeWindow: 60 * 1000,
+    errorResponseBuilder: () => ({
+      statusCode: 429,
+      message: 'Too many requests',
+    }),
   });
   await app.register(cookie as any);
 
@@ -76,13 +81,13 @@ async function bootstrap() {
       .setTitle('FarmerXential SaaS API')
       .setDescription('API Docs')
       .setVersion('1.0')
+      .addBearerAuth()
       .build();
 
     const document = SwaggerModule.createDocument(app, config);
 
     SwaggerModule.setup('docs', app, document);
   }
-
   await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
 }
 

@@ -6,6 +6,6 @@ import { LoggerService } from '../../infrastructure/logger/logger.service';
 
 @Module({
   controllers: [TenantController],
-  providers: [TenantService, TenantRepository, LoggerService]
+  providers: [TenantService, TenantRepository, LoggerService],
 })
 export class TenantModule {}

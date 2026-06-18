@@ -12,26 +12,17 @@ import { LoginUserUseCase } from './use-cases/login.usecase';
 import { TenantRepository } from '../tenant/repository/tenant.repository';
 import { LoggerService } from '../../infrastructure/logger/logger.service';
 import { DbExecutorService } from '../../infrastructure/database/db-executor.service';
-import { RequestContextService } from '../../context/request-context.service';
+import { RequestContextService } from '../../infrastructure/context/request-context.service';
 import { RoleUseCase } from './use-cases/role.usecase';
 import { RoleRepository } from './repository/role.repository';
 import { AssignPermissionsToRoleUseCase } from './use-cases/assign-permissions-to-role.usecase';
 import { RolePermissionRepositoryImpl } from './repository/role.permission.repositoryImpl';
 import { RolePermissionRepository } from './repository/role.permission.repository';
+import { JwtTokenService } from './jwt.token.service';
+import { JwtSigningOptions } from '../../common/types/token.sign-option.type';
 
 @Module({
-  imports: [
-    ConfigModule,
-    JwtModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        secret: config.get<string>('JWT_SECRET'),
-        signOptions: {
-          expiresIn: '15m',
-        },
-      }),
-    }),
-  ],
+  imports: [ConfigModule, JwtModule.register({})],
   controllers: [AuthController],
   providers: [
     RoleUseCase,
@@ -40,6 +31,7 @@ import { RolePermissionRepository } from './repository/role.permission.repositor
     AssignPermissionsToRoleUseCase,
     AuthService,
     JwtStrategy,
+    JwtTokenService,
     UserRepository,
     PasswordService,
     TenantRepository,

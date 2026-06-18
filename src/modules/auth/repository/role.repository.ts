@@ -40,11 +40,5 @@ export class RoleRepository
       });
     });
   }
-  async findById(id: string) {
-    return this.dbExecutor.execute(async () => {
-      return this.dbService.db.query.roles.findFirst({
-        where: eq(roles.id, id),
-      });
-    });
-  }
+
 }

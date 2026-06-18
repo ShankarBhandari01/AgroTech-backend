@@ -13,6 +13,7 @@ import { RoleDto } from '../../common/dto/role.dto';
 import { AssignPermissionsToRoleUseCase } from '../auth/use-cases/assign-permissions-to-role.usecase';
 import { rolePermissions } from '../../infrastructure/database/schema/role.permission.schema';
 import { AssignPermissionsDto } from '../../common/dto/assign.permissions.dto';
+import { Role } from '../../common/types/role.type';
 
 @Injectable()
 export class AuthService {
@@ -50,7 +51,7 @@ export class AuthService {
     user: {
       id: string;
       email: string;
-      roleId: string
+      role: Role;
     };
   }> {
     return this.loginUseCase.execute(dto.email, dto.password);

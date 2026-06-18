@@ -22,6 +22,7 @@ import { RegisterDto } from '../../common/dto/register.dto';
 import { RoleDto } from '../../common/dto/role.dto';
 import { PermissionDto } from '../../common/dto/permission.dto';
 import { AssignPermissionsDto } from '../../common/dto/assign.permissions.dto';
+import { JwtAuthGuard } from '../../common/guards/auth.guard';
 
 @Controller('/auth')
 export class AuthController {
@@ -65,7 +66,7 @@ export class AuthController {
       roleId,
       dto,
     );
-    
+
     response.send({
       message: 'Permission assigned to role successfully',
       role: savedRole,
@@ -85,7 +86,6 @@ export class AuthController {
       user,
     });
   }
-
   @Public()
   @Post('/login')
   async login(
@@ -129,12 +129,10 @@ export class AuthController {
       csrfToken: (req as any).csrfToken(),
     };
   }
-
-  @Roles('ADMIN')
   @UseGuards(TenantGuard, RolesGuard)
+  @Roles('ADMIN')
   @Get('/users')
-  getUsers(@Req() req: any) {
+  getUsers(@Req() req: FastifyRequest) {
     return 'hello';
-    // return this.usersService.findAllByTenant(req.user.tenantId);
   }
 }

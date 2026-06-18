@@ -2,8 +2,8 @@ name: Development
 values:
   - key: BaseUrl
     value: ''
-  - key: token
-    value: ''
   - key: mlBase
     value: ''
+  - key: token
+    secret: true
 color: 120

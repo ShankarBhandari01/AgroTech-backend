@@ -1,17 +1,24 @@
-import { IsEmail, IsNotEmpty } from 'class-validator';
+import {
+  IsAlphanumeric,
+  IsEmail,
+  IsNotEmpty,
+  Max,
+  Matches,
+  Length,
+  MinLength,
+} from 'class-validator';
+import { Transform } from 'class-transformer';
+import { LoginDto } from '../../../common/dto/login.dto';
 
-export class DataCollectorDto {
-  id!: string;
+export class DataCollectorDto extends LoginDto {
   @IsNotEmpty()
-  name!: string;
+  firstName!: string;
   @IsNotEmpty()
-  @IsEmail()
-  email!: string;
+  lastName!: string;
   @IsNotEmpty()
-  phoneNumber!: string;
+  phone!: string;
   @IsNotEmpty()
   address!: string;
   @IsNotEmpty()
-  region!: string;
-  assignedFarmers!: string[];
+  roleId!: string;
 }

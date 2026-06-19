@@ -12,7 +12,6 @@ import { LoginUserUseCase } from './use-cases/login.usecase';
 import { TenantRepository } from '../tenant/repository/tenant.repository';
 import { LoggerService } from '../../infrastructure/logger/logger.service';
 import { DbExecutorService } from '../../infrastructure/database/db-executor.service';
-import { RequestContextService } from '../../infrastructure/context/request-context.service';
 import { RoleUseCase } from './use-cases/role.usecase';
 import { RoleRepository } from './repository/role.repository';
 import { AssignPermissionsToRoleUseCase } from './use-cases/assign-permissions-to-role.usecase';
@@ -37,7 +36,6 @@ import { JwtSigningOptions } from '../../common/types/token.sign-option.type';
     TenantRepository,
     LoggerService,
     DbExecutorService,
-    RequestContextService,
     RoleRepository,
     {
       provide: RolePermissionRepository,

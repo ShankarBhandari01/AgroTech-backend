@@ -14,12 +14,13 @@ import { WorkerModule } from './modules/workers/worker.module';
 import { TelemetryModule } from './infrastructure/observability/telemetry.module';
 import { AllExceptionsFilter } from './common/custom exceptions/AllExceptionsFilter';
 import { AgentModule } from './modules/field-agents/agent.module';
-import { RequestContextService } from './infrastructure/context/request-context.service';
 import { JwtStrategy } from './common/strategies/jwt.strategy';
 import { TenantGuard } from './common/guards/tanant.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
-import { RequestContextMiddleware } from './infrastructure/context/request.context.middleware';
+import { RequestContextMiddleware } from './common/request-context/request-context.middleware';
+import { RequestContextService } from './common/request-context/request-context.service';
+import { RequestContextModule } from './common/request-context/request-context.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { RequestContextMiddleware } from './infrastructure/context/request.conte
       isGlobal: true,
       load: [envConfig],
     }),
+    RequestContextModule,
     AuthModule,
     TenantModule,
     DrizzleModule,
@@ -40,12 +42,12 @@ import { RequestContextMiddleware } from './infrastructure/context/request.conte
   ],
   // globle
   providers: [
-    RequestContextService,
     {
       provide: APP_INTERCEPTOR,
       useClass: LoggingInterceptor,
     },
     {
+      // every request will go through jwt token gaurd
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
     },
@@ -56,7 +58,7 @@ import { RequestContextMiddleware } from './infrastructure/context/request.conte
   ],
 })
 export class AppModule {
-  configure(consumer: MiddlewareConsumer) {
+  /* onfigure(consumer: MiddlewareConsumer) {
     consumer.apply(RequestContextMiddleware).forRoutes('*');
-  }
+  } */
 }

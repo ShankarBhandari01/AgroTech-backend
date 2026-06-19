@@ -2,7 +2,8 @@ import './infrastructure/observability/instrumentation';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { RequestContextInterceptor } from './common/interceptors/request.context.interceptor';
-
+import { initRequestContext } from './common/utils/request-context.util';
+import { RequestContextService } from './common/request-context/request-context.service';
 import {
   FastifyAdapter,
   NestFastifyApplication,
@@ -88,6 +89,19 @@ async function bootstrap() {
 
     SwaggerModule.setup('docs', app, document);
   }
+  await app.init();
+
+  const fastify = app.getHttpAdapter().getInstance();
+  const context = app.get(RequestContextService);
+  
+  fastify.addHook('onRequest', (req, reply, done) => {
+    initRequestContext({
+      req,
+      context,
+      done,
+    });
+  });
+
   await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
 }
 

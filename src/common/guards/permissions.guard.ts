@@ -1,6 +1,6 @@
 import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { RequestContextService } from '../../context/request-context.service';
+import { RequestContextService } from '../request-context/request-context.service';
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
@@ -17,12 +17,15 @@ export class PermissionsGuard implements CanActivate {
 
     if (!required?.length) return true;
 
-    const user = this.context.getUser();
+    const userPermissions = this.context.getStore().permissions ?? [];
 
-    if (!user) return false;
+    return required.some((requiredPerm) => {
+      if (requiredPerm.endsWith(':*')) {
+        const prefix = requiredPerm.split(':')[0];
+        return userPermissions.some((p) => p.startsWith(prefix));
+      }
 
-    const userPermissions = user.permissions ?? [];
-
-    return required.every((p) => userPermissions.includes(p));
+      return userPermissions.includes(requiredPerm);
+    });
   }
 }

@@ -3,11 +3,9 @@ import {
   ExecutionContext,
   UnauthorizedException,
 } from '@nestjs/common';
-
 import { AuthGuard } from '@nestjs/passport';
 import { Reflector } from '@nestjs/core';
-import { Public } from '../decorators/roles.decorator';
-import { RequestContextService } from '../../infrastructure/context/request-context.service';
+import { RequestContextService } from '../../common/request-context/request-context.service';
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
   constructor(
@@ -23,19 +21,23 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       context.getClass(),
     ]);
 
-    if (isPublic) {
-      return true; // skip auth
-    }
+    if (isPublic) return true;
 
-    return await super.canActivate(context);
+    return super.canActivate(context);
   }
-  async handleRequest(err, user, info, context: ExecutionContext) {
-    if (!user) {
-      throw new UnauthorizedException(info.message);
+
+  handleRequest(err: unknown, user: any, info: any) {
+    if (err || !user) {
+      throw new UnauthorizedException(info?.message || 'Unauthorized');
     }
-    const request = context.switchToHttp().getRequest();
-    request.user = user;
-    this.context.setUser(user);
+    const store = this.context.getStore();
+
+    Object.assign(store, {
+      userId: user.userId,
+      tenantId: user.tenantId,
+      roleName: user.role,
+      permissions: user.permissions,
+    });
     return user;
   }
 }

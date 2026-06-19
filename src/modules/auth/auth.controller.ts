@@ -16,6 +16,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { LoginDto } from '../../common/dto/login.dto';
 import { AuthService } from './auth.service';
 import { Roles, Public } from '../../common/decorators/roles.decorator';
+import { Permissions } from '../../common/decorators/permissions.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { TenantGuard } from '../../common/guards/tanant.guard';
 import { RegisterDto } from '../../common/dto/register.dto';
@@ -23,6 +24,7 @@ import { RoleDto } from '../../common/dto/role.dto';
 import { PermissionDto } from '../../common/dto/permission.dto';
 import { AssignPermissionsDto } from '../../common/dto/assign.permissions.dto';
 import { JwtAuthGuard } from '../../common/guards/auth.guard';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
 
 @Controller('/auth')
 export class AuthController {
@@ -129,7 +131,8 @@ export class AuthController {
       csrfToken: (req as any).csrfToken(),
     };
   }
-  @UseGuards(TenantGuard, RolesGuard)
+  @Permissions('user:*')
+  @UseGuards(TenantGuard, RolesGuard, PermissionsGuard)
   @Roles('ADMIN')
   @Get('/users')
   getUsers(@Req() req: FastifyRequest) {

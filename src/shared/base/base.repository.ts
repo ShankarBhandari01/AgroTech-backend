@@ -4,7 +4,7 @@ import { LoggerService } from '../../infrastructure/logger/logger.service';
 import { DbExecutorService } from '../../infrastructure/database/db-executor.service';
 import { eq, and } from 'drizzle-orm';
 import { roles } from '../../infrastructure/database/schema/role.schema';
-
+import { users } from '../../infrastructure/database/schema/user.schema';
 @Injectable()
 export class BaseRepository {
   constructor(
@@ -18,5 +18,20 @@ export class BaseRepository {
         where: eq(roles.id, id),
       });
     });
+  }
+  async createUserTx(
+    tx: any,
+    data: {
+      firstName: string;
+      lastName: string;
+      address: string;
+      email: string;
+      phone: string;
+      passwordHash: string;
+      tenantId: string;
+      roleId: string;
+    },
+  ): Promise<any> {
+    return await tx.insert(users).values(data).returning();
   }
 }

@@ -8,12 +8,22 @@ distributor:
         http:
         grpc:
 
+ingester:
+  lifecycler:
+    ring:
+      kvstore:
+        store: inmemory
+      replication_factor: 1
+
 storage:
   trace:
     backend: local
-
     local:
       path: /tmp/tempo/traces
 
     wal:
       path: /tmp/tempo/wal
+
+compactor:
+  compaction:
+    block_retention: 1h

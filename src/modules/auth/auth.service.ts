@@ -14,49 +14,23 @@ import { AssignPermissionsToRoleUseCase } from '../auth/use-cases/assign-permiss
 import { rolePermissions } from '../../infrastructure/database/schema/role.permission.schema';
 import { AssignPermissionsDto } from '../../common/dto/assign.permissions.dto';
 import { Role } from '../../common/types/role.type';
+import { Trace } from '../../common/decorators/trace.decorator';
+import { BaseService } from '../../shared/base/base.service';
 
 @Injectable()
-export class AuthService {
+export class AuthService extends BaseService {
   constructor(
     private readonly assignPermissionsToRoleUseCase: AssignPermissionsToRoleUseCase,
     private readonly registerUseCase: RegisterUserUseCase,
     private readonly loginUseCase: LoginUserUseCase,
     private readonly roleUseCase: RoleUseCase,
     private readonly logger: LoggerService,
-  ) {}
-  async register(dto: RegisterDto): Promise<{
-    id: string;
-    email: string;
-    tenantId: string;
-    slug: string;
-  }> {
-    try {
-      const { user, tenant } = await this.registerUseCase.execute(dto);
-      return {
-        id: user.id,
-        email: user.email,
-        tenantId: tenant.id,
-        slug: tenant.slug,
-      };
-    } catch (error) {
-      this.logger.error('Registration error:', error);
-      if (error instanceof ConflictException) throw error;
-      throw new InternalServerErrorException('Registration failed');
-    }
+  ) {
+    super();
   }
 
-  async login(dto: LoginDto): Promise<{
-    accessToken: string;
-    refreshToken: string;
-    user: {
-      id: string;
-      email: string;
-      role: Role;
-    };
-  }> {
-    return this.loginUseCase.execute(dto.email, dto.password);
-  }
 
+  @Trace('AuthService.createRole')
   async createRole(role: RoleDto): Promise<{
     id: string;
     tenantId: string;
@@ -66,6 +40,7 @@ export class AuthService {
     return await this.roleUseCase.createRole(role);
   }
 
+  @Trace('AuthService.createPermission')
   async createPermission(permission: {
     name: string;
     description: string;
@@ -77,6 +52,7 @@ export class AuthService {
     return await this.roleUseCase.createPermission(permission);
   }
 
+  @Trace('AuthService.assignPermissionsToRole')
   async assignPermissionsToRole(
     roleId: any,
     rolePermissions: AssignPermissionsDto,

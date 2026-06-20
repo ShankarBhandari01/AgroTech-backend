@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleInit, Scope } from '@nestjs/common';
 
 import { Worker, Job } from 'bullmq';
 
@@ -12,7 +12,7 @@ import { ConnectionOptions } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
 import { TelemetryService } from '../../infrastructure/observability/telemetry.service';
 
-@Injectable()
+@Injectable({ scope: Scope.DEFAULT })
 export class PredictionProcessor implements OnModuleInit {
   private connectionOptions: ConnectionOptions;
   constructor(
@@ -61,7 +61,7 @@ export class PredictionProcessor implements OnModuleInit {
   }
 
   private async handlePrediction(job: Job) {
-    return this.telemetryService.startSpan(
+    return this.telemetryService.trace(
       'ml-prediction-job',
 
       async () => {

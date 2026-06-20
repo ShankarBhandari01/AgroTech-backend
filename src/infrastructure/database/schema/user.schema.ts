@@ -7,11 +7,15 @@ export const users = pgTable(
   {
     id: uuid('id').defaultRandom().primaryKey(),
 
-    email: varchar('email', {
-      length: 255,
-    })
-      .notNull()
-      .unique(),
+    firstName: varchar('first_name', { length: 255 }).notNull(),
+    lastName: varchar('last_name', { length: 255 }).notNull(),
+
+    email: varchar('email', { length: 255 }).notNull().unique(),
+    phone: varchar('phone', { length: 20 }).notNull().unique(),
+
+    address: varchar('address', { length: 255 }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
 
     passwordHash: varchar('password_hash', {
       length: 255,
@@ -26,8 +30,6 @@ export const users = pgTable(
       .references(() => tenants.id, {
         onDelete: 'cascade',
       }),
-
-    createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
     index('idx_users_email').on(table.email),

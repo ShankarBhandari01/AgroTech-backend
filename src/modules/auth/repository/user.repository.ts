@@ -25,7 +25,13 @@ export class UserRepository extends BaseRepository {
       });
     });
   }
-
+  async findUserByPhoneNumber(phone: string): Promise<User | null> {
+    return this.dbExecutor.execute(async () => {
+      return this.dbService.db.query.users.findFirst({
+        where: eq(users.phone, phone),
+      });
+    });
+  }
   async findRoleById(id: string) {
     return await this.dbService.db.query.roles.findFirst({
       where: eq(roles.id, id),
@@ -33,33 +39,20 @@ export class UserRepository extends BaseRepository {
   }
 
   async createUser(data: {
+    firstName: string;
+    lastName: string;
+    address: string;
     email: string;
+    phone: string;
     passwordHash: string;
     tenantId: string;
-    role: Role;
+    roleId: string;
   }) {
     const [user] = await this.dbService.db
       .insert(users)
-      .values({
-        email: data.email,
-        passwordHash: data.passwordHash,
-        tenantId: data.tenantId,
-        roleId: data.role.id,
-      })
+      .values(data)
       .returning();
 
     return user;
-  }
-
-  async createUserTx(
-    tx: any,
-    data: {
-      email: string;
-      passwordHash: string;
-      tenantId: string;
-      roleId: string;
-    },
-  ) {
-    return await tx.insert(users).values(data).returning();
   }
 }

@@ -44,7 +44,26 @@ export class TransactionService {
         );
       } catch (error) {
         lastError = error;
+        
         if (!isRetryableError(error) || attempt === retries) {
+          if (
+            error &&
+            typeof error === 'object' &&
+            'cause' in error &&
+            error.cause
+          ) {
+            throw error.cause;
+          }
+
+          if (
+            error &&
+            typeof error === 'object' &&
+            'message' in error &&
+            typeof error.message === 'string'
+          ) {
+            throw new Error(error.message);
+          }
+
           throw error;
         }
 

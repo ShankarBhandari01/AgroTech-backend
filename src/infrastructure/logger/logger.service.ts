@@ -5,21 +5,15 @@ import { PinoLogger } from 'nestjs-pino';
 export class LoggerService {
   constructor(private readonly logger: PinoLogger) {}
 
-  info(message: string, context?: object) {
-    this.logger.info(context || {}, message);
+  info(msg: string, data: any | {}) {
+    this.logger.info(msg, data);
   }
 
-  warn(message: string, context?: object) {
-    this.logger.warn(context || {}, message);
+  warn(msg: string) {
+    this.logger.warn(msg);
   }
 
-  error(message: string, trace?: any, context?: object) {
-    this.logger.error(
-      {
-        trace,
-        ...context,
-      },
-      message,
-    );
+  error(msg: string, err?: any) {
+    this.logger.error({ err }, msg);
   }
 }

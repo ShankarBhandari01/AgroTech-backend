@@ -34,7 +34,6 @@ import { JwtSigningOptions } from '../../common/types/token.sign-option.type';
     UserRepository,
     PasswordService,
     TenantRepository,
-    LoggerService,
     DbExecutorService,
     RoleRepository,
     {
@@ -42,6 +41,14 @@ import { JwtSigningOptions } from '../../common/types/token.sign-option.type';
       useClass: RolePermissionRepositoryImpl,
     },
   ],
-  exports: [JwtModule, PasswordService],
+  exports: [
+    JwtModule,
+    PasswordService,
+    LoginUserUseCase,
+    RegisterUserUseCase,
+    RoleRepository,
+    UserRepository,
+    TenantRepository,
+  ],
 })
 export class AuthModule {}

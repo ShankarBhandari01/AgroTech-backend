@@ -1,19 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { AgentUseCase } from './use-cases/agent.usecase';
 import { BaseService } from '../../shared/base/base.service';
 import { LoggerService } from '../../infrastructure/logger/logger.service';
-import { DataCollectorDto } from './dto/dto.agent.data.collector';
+import { LoginUserUseCase } from '../../modules/auth/use-cases/login.usecase';
+import { RegisterUserUseCase } from '../../modules/auth/use-cases/register-user.usecase';
 
 @Injectable()
 export class AgentService extends BaseService {
   constructor(
-    private readonly agentUseCase: AgentUseCase,
-    logger: LoggerService,
+    readonly registerUseCase: RegisterUserUseCase,
+    readonly loginUseCase: LoginUserUseCase,
+    readonly logger: LoggerService,
   ) {
-    super(logger);
-  }
-
-  async createAgent(dataCollectorDto: DataCollectorDto) {
-    return await this.agentUseCase.execute(dataCollectorDto);
+    super();
   }
 }

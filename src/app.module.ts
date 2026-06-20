@@ -18,8 +18,7 @@ import { JwtStrategy } from './common/strategies/jwt.strategy';
 import { TenantGuard } from './common/guards/tanant.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
-import { RequestContextMiddleware } from './common/request-context/request-context.middleware';
-import { RequestContextService } from './common/request-context/request-context.service';
+import { TraceInterceptor } from './common/interceptors/open-telemetry-trace.Interceptor';
 import { RequestContextModule } from './common/request-context/request-context.module';
 
 @Module({
@@ -44,7 +43,7 @@ import { RequestContextModule } from './common/request-context/request-context.m
   providers: [
     {
       provide: APP_INTERCEPTOR,
-      useClass: LoggingInterceptor,
+      useClass: TraceInterceptor,
     },
     {
       // every request will go through jwt token gaurd

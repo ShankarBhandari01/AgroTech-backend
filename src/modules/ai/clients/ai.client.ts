@@ -59,7 +59,7 @@ export class AiClient {
   }
   async watchPrediction(data: PredictPayload): Promise<PredictionResponse> {
     const start = Date.now();
-    return this.telemetry.startSpan(
+    return this.telemetry.trace(
       'ai-service-predict',
 
       async () => {

@@ -14,15 +14,15 @@ class RequestContextProxy {
   }
 
   user() {
-    return this.store.userId;
+    return this.store?.userId;
   }
 
   tenantId() {
-    return this.store.tenantId;
+    return this.store?.tenantId;
   }
 
   requestId() {
-    return this.store.requestId;
+    return this.store?.requestId;
   }
 
   get() {

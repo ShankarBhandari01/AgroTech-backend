@@ -1,5 +1,0 @@
-$kind: http-request
-name: resigter-api
-url: "{{BaseUrl}}"
-method: POST
-order: 1779994914442

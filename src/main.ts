@@ -93,7 +93,7 @@ async function bootstrap() {
 
   const fastify = app.getHttpAdapter().getInstance();
   const context = app.get(RequestContextService);
-  
+
   fastify.addHook('onRequest', (req, reply, done) => {
     initRequestContext({
       req,

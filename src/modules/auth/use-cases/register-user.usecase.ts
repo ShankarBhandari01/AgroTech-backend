@@ -10,6 +10,9 @@ import { DBTransaction } from '../../../infrastructure/database/types/database.t
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { RegisterDto } from '../../../common/dto/register.dto';
 import { RoleRepository } from '../repository/role.repository';
+import { RequestContextService } from '../../../common/request-context/request-context.service';
+import { ctx } from '../../../common/request-context/request-context';
+import { tenants } from '../../../infrastructure/database/schema/tenant.schema';
 
 @Injectable()
 export class RegisterUserUseCase {
@@ -20,6 +23,7 @@ export class RegisterUserUseCase {
     private readonly transaction: TransactionService,
     private readonly passwordService: PasswordService,
     private readonly logger: LoggerService,
+    private readonly context: RequestContextService,
   ) {}
 
   async execute(dto: RegisterDto) {
@@ -39,17 +43,24 @@ export class RegisterUserUseCase {
         if (existing) {
           throw new ConflictException('Email already in use');
         }
-        const tenant = await this.tenants.createTenantTx(tx, {
-          name: dto.organizationName,
-          slug: slugify(dto.organizationName),
-        });
-
+        // check mobile number
+        const phone_user = await this.users.findUserByPhoneNumber(dto.phone);
+        if (phone_user) {
+          throw new ConflictException('Phone number is already in use !!');
+        }
         const passwordHash = await this.passwordService.hash(dto.password);
 
+        // const tenantid = this.context.getStore().tenantId;
+        const tenant = await this.tenants.findById(role.tenantId);
+
         const user = await this.users.createUserTx(tx, {
+          firstName: dto.firstName,
+          lastName: dto.lastName,
+          address: dto.address,
           email: dto.email,
+          phone: dto.phone,
           passwordHash,
-          tenantId: tenant.id,
+          tenantId: role.tenantId,
           roleId: role.id,
         });
         return { user, tenant };

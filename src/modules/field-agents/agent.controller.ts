@@ -8,36 +8,31 @@ import {
   Body,
 } from '@nestjs/common';
 import { AgentService } from './agent.service';
-import { DataCollectorDto } from './dto/dto.agent.data.collector';
 import type { FastifyReply } from 'fastify';
-import { LoginDto } from '../../common/dto/login.dto';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { RoleEnum } from '../../common/enums/role.enum';
+import { Permissions } from '../../common/decorators/permissions.decorator';
+import { Permission } from '../../shared/constants/permissions.constants';
+import { RegisterDto } from '../../common/dto/register.dto';
 
 @Controller('agents')
 export class AgentController {
   constructor(private readonly agentService: AgentService) {}
 
   @HttpCode(HttpStatus.OK)
-  @Post('/login')
-  async agentLogin(
-    @Body() agentLogin: LoginDto,
-    @Res({ passthrough: true }) response: FastifyReply,
-  ) {
-    
-  }
-
-  @HttpCode(HttpStatus.OK)
   @Get()
   async getAgents() {
-    // Logic to get agents can be implemented here
   }
 
+  @Permissions(Permission.AGENT_CREATE)
+  @Roles(RoleEnum.ADMIN)
   @HttpCode(HttpStatus.CREATED)
   @Post('/create-agent')
   async createAgent(
-    @Body() dataCollectorDto: DataCollectorDto,
+    @Body() agents: RegisterDto,
     @Res({ passthrough: true }) response: FastifyReply,
   ) {
-    const agent = await this.agentService.createAgent(dataCollectorDto);
+    const agent = await this.agentService.register(agents);
     response.send({
       message: 'Agent created!  ',
       data: agent,

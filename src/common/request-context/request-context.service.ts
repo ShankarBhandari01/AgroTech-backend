@@ -11,18 +11,15 @@ export interface RequestContextData {
 
 @Injectable()
 export class RequestContextService {
-  constructor() {
-    
-  }
+  constructor() {}
   private readonly als = new AsyncLocalStorage<RequestContextData>();
 
   run<T>(data: RequestContextData, cb: () => T): T {
     return this.als.run(data, cb);
   }
 
-  getStore(): RequestContextData {
+  getStore(): RequestContextData | undefined {
     const store = this.als.getStore();
-    if (!store) throw new Error('RequestContext not initialized');
     return store;
   }
 }

@@ -4,7 +4,6 @@ import { DrizzleService } from '../../../infrastructure/database/drizzle.service
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { DataCollectorDto } from '../dto/dto.agent.data.collector';
 import { DbExecutorService } from '../../../infrastructure/database/db-executor.service';
-import {dataCollectorScheme} from '../../../infrastructure/database/schema/data.collector'
 
 @Injectable()
 export class AgentRepository extends BaseRepository {

@@ -3,8 +3,13 @@ import { LoginDto } from './login.dto';
 
 export class RegisterDto extends LoginDto {
   @IsNotEmpty()
-  organizationName!: string;
-
+  firstName!: string;
+  @IsNotEmpty()
+  lastName!: string;
+  @IsNotEmpty()
+  phone!: string;
+  @IsNotEmpty()
+  address!: string;
   @IsNotEmpty()
   roleId!: string;
 }

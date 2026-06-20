@@ -1,0 +1,18 @@
+$kind: http-request
+name: register-tenant-user-api
+url: "{{BaseUrl}}/auth/register-tenant-user"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "email": "iamshankarbhandari@gmail.com",
+        "password": "Coventry@123",
+        "organizationName": "Shankar Org",
+        "firstName": "John",
+        "lastName": "smith",
+        "phone": "+447700900123",
+        "address": "123 High Street, Belfast",
+        "roleId": "87af3031-3600-4bb5-8796-d0ee25db2a1d"
+    }
+order: 1779994914442

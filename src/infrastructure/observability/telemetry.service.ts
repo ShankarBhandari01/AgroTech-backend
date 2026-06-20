@@ -1,52 +1,62 @@
 import { Injectable } from '@nestjs/common';
-
-import { trace, SpanStatusCode, Tracer } from '@opentelemetry/api';
-import { LoggerService } from '../logger/logger.service';
+import { SpanStatusCode, trace, Tracer } from '@opentelemetry/api';
 import { ConfigService } from '@nestjs/config';
+import { RequestContextService } from '../../common/request-context/request-context.service';
 
 @Injectable()
 export class TelemetryService {
   private readonly tracer: Tracer;
-  constructor(
-    private readonly logger: LoggerService,
-    private readonly configService: ConfigService,
-  ) {
-    const opentelemetryServiceName = this.configService.getOrThrow<string>(
-      'opentelemetry.serviceName',
-    );
 
-    this.tracer = trace.getTracer(opentelemetryServiceName);
+  constructor(
+    config: ConfigService,
+    private readonly context: RequestContextService,
+  ) {
+    this.tracer = trace.getTracer(
+      config.getOrThrow<string>('opentelemetry.serviceName'),
+    );
   }
 
-  async startSpan<T>(
+  async trace<T>(
     name: string,
     fn: () => Promise<T>,
-    attributes?: Record<string, string | number>,
+    attributes?: Record<string, string | number | boolean>,
   ): Promise<T> {
-    const span = this.tracer.startSpan(name);
+    return this.tracer.startActiveSpan(name, async (span) => {
+      const store = this.context.getStore();
 
-    if (attributes) {
-      span.setAttributes(attributes);
-    }
+      if (store) {
+        span.setAttributes({
+          'request.id': store.requestId,
+          'tenant.id': store.tenantId,
+          'user.id': store.userId,
+          'role.name': store.roleName,
+        });
+      }
 
-    try {
-      const result = await fn();
+      if (attributes) {
+        span.setAttributes(attributes);
+      }
 
-      span.setStatus({
-        code: SpanStatusCode.OK,
-      });
+      try {
+        const result = await fn();
 
-      return result;
-    } catch (error) {
-      span.recordException(error as Error);
+        span.setStatus({
+          code: SpanStatusCode.OK,
+        });
 
-      span.setStatus({
-        code: SpanStatusCode.ERROR,
-      });
+        return result;
+      } catch (err) {
+        span.recordException(err as Error);
 
-      throw error;
-    } finally {
-      span.end();
-    }
+        span.setStatus({
+          code: SpanStatusCode.ERROR,
+          message: (err as Error).message,
+        });
+
+        throw err;
+      } finally {
+        span.end();
+      }
+    });
   }
 }

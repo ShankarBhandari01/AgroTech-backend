@@ -25,6 +25,9 @@ import { PermissionDto } from '../../common/dto/permission.dto';
 import { AssignPermissionsDto } from '../../common/dto/assign.permissions.dto';
 import { JwtAuthGuard } from '../../common/guards/auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { RoleEnum } from '../../common/enums/role.enum';
+import { Permission } from '../../shared/constants/permissions.constants';
+import { assignAuthCookies } from '../../common/utils/cookies.util';
 
 @Controller('/auth')
 export class AuthController {
@@ -57,6 +60,9 @@ export class AuthController {
     });
   }
 
+  @Roles(RoleEnum.ADMIN)
+  @Permissions(Permission.USER_READ)
+  @UseGuards(TenantGuard, RolesGuard, PermissionsGuard)
   @HttpCode(HttpStatus.CREATED)
   @Post('/roles/:roleId/permissions')
   async assignPermissionToRole(
@@ -75,8 +81,7 @@ export class AuthController {
     });
   }
 
-  @Public()
-  @Post('/register-tenant')
+  @Post('/register-tenant-user')
   async register(
     @Body() dto: RegisterDto,
     @Res({ passthrough: true }) response: FastifyReply,
@@ -88,6 +93,7 @@ export class AuthController {
       user,
     });
   }
+
   @Public()
   @Post('/login')
   async login(
@@ -95,24 +101,10 @@ export class AuthController {
     @Res({ passthrough: true }) response: FastifyReply,
   ) {
     const tokens = await this.authService.login(dto);
-
-    response.setCookie('accessToken', tokens.accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 15,
-    });
-
-    response.setCookie('refreshToken', tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-    });
-
     const { accessToken, refreshToken } = tokens;
+
+    assignAuthCookies(response, { accessToken, refreshToken });
+
     response.send({
       message: 'Login successful',
       tokens: {
@@ -123,7 +115,6 @@ export class AuthController {
     });
   }
 
-  // generate and return csrf token for frontend to use in subsequent requests
   @HttpCode(HttpStatus.OK)
   @Get('/csrf/token')
   async getToken(@Req() req: FastifyRequest) {
@@ -131,9 +122,10 @@ export class AuthController {
       csrfToken: (req as any).csrfToken(),
     };
   }
-  @Permissions('user:*')
+
+  @Permissions(Permission.USER_READ)
   @UseGuards(TenantGuard, RolesGuard, PermissionsGuard)
-  @Roles('ADMIN')
+  @Roles(RoleEnum.ADMIN)
   @Get('/users')
   getUsers(@Req() req: FastifyRequest) {
     return 'hello';

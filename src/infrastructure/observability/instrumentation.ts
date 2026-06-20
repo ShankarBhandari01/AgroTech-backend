@@ -4,6 +4,7 @@ import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentation
 
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 
+
 const sdk = new NodeSDK({
   traceExporter: new OTLPTraceExporter({
     url: process.env.OPENTELEMETRY_EXPORTER_OTLP_ENDPOINT,

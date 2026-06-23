@@ -11,9 +11,9 @@ import { roles } from '../../../infrastructure/database/schema/role.schema';
 @Injectable()
 export class UserRepository extends BaseRepository {
   constructor(
-    private readonly loggerService: LoggerService,
-    private readonly dbService: DrizzleService,
-    private readonly dbExecutor: DbExecutorService,
+    readonly loggerService: LoggerService,
+    readonly dbService: DrizzleService,
+    readonly dbExecutor: DbExecutorService,
   ) {
     super(dbExecutor, dbService, loggerService);
   }

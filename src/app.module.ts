@@ -14,12 +14,9 @@ import { WorkerModule } from './modules/workers/worker.module';
 import { TelemetryModule } from './infrastructure/observability/telemetry.module';
 import { AllExceptionsFilter } from './common/custom exceptions/AllExceptionsFilter';
 import { AgentModule } from './modules/field-agents/agent.module';
-import { JwtStrategy } from './common/strategies/jwt.strategy';
-import { TenantGuard } from './common/guards/tanant.guard';
-import { RolesGuard } from './common/guards/roles.guard';
-import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { TraceInterceptor } from './common/interceptors/open-telemetry-trace.Interceptor';
 import { RequestContextModule } from './common/request-context/request-context.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -38,6 +35,7 @@ import { RequestContextModule } from './common/request-context/request-context.m
     WorkerModule,
     TelemetryModule,
     AgentModule,
+    DashboardModule
   ],
   // globle
   providers: [

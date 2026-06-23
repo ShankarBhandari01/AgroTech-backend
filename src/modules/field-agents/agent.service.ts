@@ -11,6 +11,6 @@ export class AgentService extends BaseService {
     readonly loginUseCase: LoginUserUseCase,
     readonly logger: LoggerService,
   ) {
-    super();
+    super(registerUseCase, loginUseCase, logger);
   }
 }

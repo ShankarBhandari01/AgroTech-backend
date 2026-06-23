@@ -5,7 +5,7 @@ import { PinoLogger } from 'nestjs-pino';
 export class LoggerService {
   constructor(private readonly logger: PinoLogger) {}
 
-  info(msg: string, data: any | {}) {
+  info(msg: string, data?: any) {
     this.logger.info(msg, data);
   }
 

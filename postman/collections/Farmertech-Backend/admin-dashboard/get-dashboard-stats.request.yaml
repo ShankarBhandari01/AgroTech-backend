@@ -1,0 +1,9 @@
+$kind: http-request
+name: get-dashboard-stats
+url: "{{BaseUrl}}/admin-dashboard/getDashboardStatsReports"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+order: 1782042435512

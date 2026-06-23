@@ -11,15 +11,13 @@ import { RolePermissionRepository } from '../repository/role.permission.reposito
 import { rolePermissions } from '../../../infrastructure/database/schema/role.permission.schema';
 
 @Injectable()
-export class RoleRepository
-  extends BaseRepository
-{
+export class RoleRepository extends BaseRepository {
   constructor(
-    private readonly dbExecutor: DbExecutorService,
+    readonly dbExecutor: DbExecutorService,
     readonly dbService: DrizzleService,
     readonly logger: LoggerService,
   ) {
-    super(dbService, logger);
+    super(dbExecutor, dbService, logger);
   }
 
   async createPermission(data: { name: string; description: string }) {
@@ -36,9 +34,8 @@ export class RoleRepository
   async findByName(name: string) {
     return this.dbExecutor.execute(async () => {
       return this.dbService.db.query.roles.findFirst({
-        where: eq(roles.name, name),
+        where: eq(roles.name, name.toLocaleUpperCase()),
       });
     });
   }
-
 }

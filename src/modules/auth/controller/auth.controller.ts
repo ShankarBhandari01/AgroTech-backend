@@ -13,21 +13,21 @@ import {
 
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
-import { LoginDto } from '../../common/dto/login.dto';
-import { AuthService } from './auth.service';
-import { Roles, Public } from '../../common/decorators/roles.decorator';
-import { Permissions } from '../../common/decorators/permissions.decorator';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { TenantGuard } from '../../common/guards/tanant.guard';
-import { RegisterDto } from '../../common/dto/register.dto';
-import { RoleDto } from '../../common/dto/role.dto';
-import { PermissionDto } from '../../common/dto/permission.dto';
-import { AssignPermissionsDto } from '../../common/dto/assign.permissions.dto';
-import { JwtAuthGuard } from '../../common/guards/auth.guard';
-import { PermissionsGuard } from '../../common/guards/permissions.guard';
-import { RoleEnum } from '../../common/enums/role.enum';
-import { Permission } from '../../shared/constants/permissions.constants';
-import { assignAuthCookies } from '../../common/utils/cookies.util';
+import { LoginDto } from '../../../common/dto/login.dto';
+import { AuthService } from '../service/auth.service';
+import { Roles, Public } from '../../../common/decorators/roles.decorator';
+import { Permissions } from '../../../common/decorators/permissions.decorator';
+import { RolesGuard } from '../../../common/guards/roles.guard';
+import { TenantGuard } from '../../../common/guards/tanant.guard';
+import { RegisterDto } from '../../../common/dto/register.dto';
+import { RoleDto } from '../../../common/dto/role.dto';
+import { PermissionDto } from '../../../common/dto/permission.dto';
+import { AssignPermissionsDto } from '../../../common/dto/assign.permissions.dto';
+import { JwtAuthGuard } from '../../../common/guards/auth.guard';
+import { PermissionsGuard } from '../../../common/guards/permissions.guard';
+import { RoleEnum } from '../../../common/enums/role.enum';
+import { Permission } from '../../../shared/constants/permissions.constants';
+import { assignAuthCookies, logout } from '../../../common/utils/cookies.util';
 
 @Controller('/auth')
 export class AuthController {
@@ -82,6 +82,7 @@ export class AuthController {
   }
 
   @Post('/register-tenant-user')
+  @HttpCode(HttpStatus.CREATED)
   async register(
     @Body() dto: RegisterDto,
     @Res({ passthrough: true }) response: FastifyReply,
@@ -96,6 +97,7 @@ export class AuthController {
 
   @Public()
   @Post('/login')
+  @HttpCode(HttpStatus.OK)
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) response: FastifyReply,
@@ -112,6 +114,18 @@ export class AuthController {
         refreshToken,
       },
       user: tokens.user,
+    });
+  }
+
+  @Post('/logout')
+  @HttpCode(HttpStatus.OK)
+  async logout(
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) response: FastifyReply,
+  ) {
+    logout(request, response);
+    response.send({
+      message: 'Logout successful',
     });
   }
 

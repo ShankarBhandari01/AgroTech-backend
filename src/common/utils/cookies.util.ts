@@ -17,3 +17,11 @@ export function assignAuthCookies(
     secure,
   });
 }
+
+export function logout(request: FastifyRequest, response: FastifyReply) {
+  request.session.delete();
+  response.clearCookie({
+    ...COOKIE_CONFIG.accessToken,
+    secure,
+  });
+}

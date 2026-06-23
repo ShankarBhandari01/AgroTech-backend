@@ -1,7 +1,6 @@
 import './infrastructure/observability/instrumentation';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { RequestContextInterceptor } from './common/interceptors/request.context.interceptor';
 import { initRequestContext } from './common/utils/request-context.util';
 import { RequestContextService } from './common/request-context/request-context.service';
 import {
@@ -44,7 +43,7 @@ async function bootstrap() {
   );
 
   app.enableCors({
-    origin: ['http://localhost:3000'],
+    origin: ['http://localhost:3000', 'http://localhost:3001'],
     credentials: true,
   });
 

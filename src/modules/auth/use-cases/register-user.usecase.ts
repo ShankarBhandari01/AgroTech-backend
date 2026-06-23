@@ -13,6 +13,7 @@ import { RoleRepository } from '../repository/role.repository';
 import { RequestContextService } from '../../../common/request-context/request-context.service';
 import { ctx } from '../../../common/request-context/request-context';
 import { tenants } from '../../../infrastructure/database/schema/tenant.schema';
+import validator from 'validator';
 
 @Injectable()
 export class RegisterUserUseCase {
@@ -30,19 +31,24 @@ export class RegisterUserUseCase {
     return this.transaction.run(
       async (tx: DBTransaction) => {
         const existing = await this.users.findByEmail(dto.email);
+        if (existing) {
+          throw new ConflictException('Email already in use');
+        }
 
         if (!dto.roleId) {
           throw new ConflictException('Role is required');
         }
-        const role = await this.RoleRepository.findRoleById(dto.roleId);
+        let role: any;
+        if (validator.isUUID(dto.roleId)) {
+          role = await this.RoleRepository.findRoleById(dto.roleId);
+        } else {
+          role = await this.RoleRepository.findByName(dto.roleId);
+        }
 
         if (!role) {
           throw new ConflictException('Role does not exist');
         }
 
-        if (existing) {
-          throw new ConflictException('Email already in use');
-        }
         // check mobile number
         const phone_user = await this.users.findUserByPhoneNumber(dto.phone);
         if (phone_user) {

@@ -6,6 +6,6 @@ import { LoggerService } from '../logger/logger.service';
 @Global()
 @Module({
   providers: [DrizzleService, TransactionService, LoggerService],
-  exports: [DrizzleService, TransactionService],
+  exports: [DrizzleService, TransactionService, LoggerService],
 })
 export class DrizzleModule {}

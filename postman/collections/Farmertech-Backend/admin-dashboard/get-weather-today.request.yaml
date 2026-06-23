@@ -1,0 +1,9 @@
+$kind: http-request
+name: get-weather-today
+url: "{{BaseUrl}}/admin-dashboard/getWeatherToday"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+order: 4200454260429208

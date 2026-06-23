@@ -11,7 +11,7 @@ import {
 import { InvalidCredentialsException } from '../../../common/custom exceptions/InvalidCredentialsException';
 import { roles } from '../../../infrastructure/database/schema/role.schema';
 import { ConfigService } from '@nestjs/config';
-import { JwtTokenService } from '../jwt.token.service';
+import { JwtTokenService } from '../service/jwt.token.service';
 import { Permission } from '../../../shared/constants/permissions.constants';
 import { Exception } from 'bullmq';
 

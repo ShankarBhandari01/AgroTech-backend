@@ -2,8 +2,8 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
-import { AuthController } from './auth.controller';
-import { AuthService } from './auth.service';
+import { AuthController } from './controller/auth.controller';
+import { AuthService } from './service/auth.service';
 import { JwtStrategy } from '../../common/strategies/jwt.strategy';
 import { UserRepository } from './repository/user.repository';
 import { RegisterUserUseCase } from './use-cases/register-user.usecase';
@@ -17,7 +17,7 @@ import { RoleRepository } from './repository/role.repository';
 import { AssignPermissionsToRoleUseCase } from './use-cases/assign-permissions-to-role.usecase';
 import { RolePermissionRepositoryImpl } from './repository/role.permission.repositoryImpl';
 import { RolePermissionRepository } from './repository/role.permission.repository';
-import { JwtTokenService } from './jwt.token.service';
+import { JwtTokenService } from './service/jwt.token.service';
 import { JwtSigningOptions } from '../../common/types/token.sign-option.type';
 
 @Module({

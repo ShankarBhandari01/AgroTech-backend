@@ -18,8 +18,10 @@ export class RequestContextService {
     return this.als.run(data, cb);
   }
 
-  getStore(): RequestContextData | undefined {
-    const store = this.als.getStore();
+  getStore(): RequestContextData {
+    const store = this.als.getStore() ?? {
+      requestId: '',
+    };
     return store;
   }
 }

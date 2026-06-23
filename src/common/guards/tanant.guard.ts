@@ -12,7 +12,7 @@ export class TenantGuard implements CanActivate {
   constructor(private readonly context: RequestContextService) {}
   canActivate(context: ExecutionContext): boolean {
     const tenants = this.context.getStore().tenantId;
-    
+
     if (!tenants) {
       throw new ForbiddenException('Tenant missing');
     }

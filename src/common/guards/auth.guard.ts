@@ -15,7 +15,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     super();
   }
 
-  async canActivate(context: ExecutionContext) {
+  canActivate(context: ExecutionContext) {
     const isPublic = this.reflector.getAllAndOverride<boolean>('isPublic', [
       context.getHandler(),
       context.getClass(),
@@ -32,6 +32,9 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     }
     const store = this.context.getStore();
 
+    if (!store) {
+      return false;
+    }
     Object.assign(store, {
       userId: user.userId,
       tenantId: user.tenantId,

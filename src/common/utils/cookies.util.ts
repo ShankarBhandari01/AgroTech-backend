@@ -1,4 +1,4 @@
-import { FastifyReply } from 'fastify';
+import { FastifyReply, FastifyRequest } from 'fastify';
 import { COOKIE_CONFIG } from '../../infrastructure/config/cookies.config';
 
 export function assignAuthCookies(
@@ -19,8 +19,9 @@ export function assignAuthCookies(
 }
 
 export function logout(request: FastifyRequest, response: FastifyReply) {
+  const secure = process.env.NODE_ENV === 'production';
   request.session.delete();
-  response.clearCookie({
+  response.clearCookie('accessToken', {
     ...COOKIE_CONFIG.accessToken,
     secure,
   });

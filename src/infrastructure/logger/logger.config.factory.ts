@@ -3,7 +3,7 @@ import { LogContextService } from './logContext/log-context.service';
 import { createMixin } from './mixin';
 
 export const createLoggerConfig = (logContext: LogContextService): Params => {
-  const isProd = process.env.NODE_ENV !== 'production';
+  const isProd = process.env.NODE_ENV === 'production';
   return {
     pinoHttp: {
       level: isProd ? 'info' : 'debug',

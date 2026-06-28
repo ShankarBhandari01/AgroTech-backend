@@ -18,7 +18,6 @@ import { AssignPermissionsToRoleUseCase } from './use-cases/assign-permissions-t
 import { RolePermissionRepositoryImpl } from './repository/role.permission.repositoryImpl';
 import { RolePermissionRepository } from './repository/role.permission.repository';
 import { JwtTokenService } from './service/jwt.token.service';
-import { JwtSigningOptions } from '../../common/types/token.sign-option.type';
 
 @Module({
   imports: [ConfigModule, JwtModule.register({})],

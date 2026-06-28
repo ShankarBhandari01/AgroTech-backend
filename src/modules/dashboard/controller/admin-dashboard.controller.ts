@@ -22,10 +22,12 @@ export class AdminDashboardController implements DashboardController {
   @HttpCode(HttpStatus.OK)
   @Get('/getCropHealths')
   async getCropHealths(@Res({ passthrough: true }) response: FastifyReply) {
-    const results = await this.dashboardService.getDashboardCropHealth();
+    const WeatherReports = await this.dashboardService.getDashboardCropHealth();
     response.send({
       message: 'Reports generated successfully.',
-      reports: results,
+      reports: {
+        cropHealth: WeatherReports,
+      },
     });
   }
 
@@ -35,7 +37,9 @@ export class AdminDashboardController implements DashboardController {
     const results = await this.dashboardService.getDashboardActiveAlerts();
     response.send({
       message: 'Reports generated successfully.',
-      reports: results,
+      reports: {
+        activeAlerts: results,
+      },
     });
   }
 
@@ -45,7 +49,9 @@ export class AdminDashboardController implements DashboardController {
     const results = await this.dashboardService.getDashboardWeatherToday();
     response.send({
       message: 'Reports generated successfully.',
-      reports: results,
+      reports: {
+        weather: results,
+      },
     });
   }
 
@@ -58,7 +64,9 @@ export class AdminDashboardController implements DashboardController {
       await this.dashboardService.getDashboardCurrentIntervations();
     response.send({
       message: 'Reports generated successfully.',
-      reports: results,
+      reports: {
+        currentInterventions: results,
+      },
     });
   }
 }

@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Scope } from '@nestjs/common';
 import { SpanStatusCode, trace, Tracer } from '@opentelemetry/api';
 import { ConfigService } from '@nestjs/config';
 import { RequestContextService } from '../../common/request-context/request-context.service';
 
-@Injectable()
+@Injectable({ scope: Scope.DEFAULT })
 export class TelemetryService {
   private readonly tracer: Tracer;
 

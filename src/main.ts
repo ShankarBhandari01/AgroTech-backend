@@ -1,4 +1,4 @@
-import './infrastructure/observability/instrumentation';
+import { startTelemetry } from './infrastructure/observability/telemetry.bootstrap';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { initRequestContext } from './common/utils/request-context.util';
@@ -18,8 +18,11 @@ import secureSession from '@fastify/secure-session';
 import rateLimit from '@fastify/rate-limit';
 
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { LoggerService } from './infrastructure/logger/logger.service';
 
 async function bootstrap() {
+  console.log('Node Environment: ', process.env.NODE_ENV);
+  await startTelemetry();
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter({
@@ -46,7 +49,7 @@ async function bootstrap() {
     origin: [
       'http://localhost:3000',
       'http://localhost:3001',
-      'https://agro-tech-frontend-pi.vercel.app/',
+      'https://agrotech-frontend-production.up.railway.app/',
     ],
     credentials: true,
   });
@@ -93,7 +96,6 @@ async function bootstrap() {
     SwaggerModule.setup('docs', app, document);
   }
   await app.init();
-
   const fastify = app.getHttpAdapter().getInstance();
   const context = app.get(RequestContextService);
 
@@ -104,7 +106,6 @@ async function bootstrap() {
       done,
     });
   });
-
   await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
 }
 

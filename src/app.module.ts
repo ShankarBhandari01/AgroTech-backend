@@ -22,6 +22,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      envFilePath: [`.env.${process.env.NODE_ENV}`, `.env`],
       load: [envConfig],
     }),
     RequestContextModule,
@@ -35,7 +36,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
     WorkerModule,
     TelemetryModule,
     AgentModule,
-    DashboardModule
+    DashboardModule,
   ],
   // globle
   providers: [

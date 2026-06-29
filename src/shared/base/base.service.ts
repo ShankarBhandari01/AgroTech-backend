@@ -10,6 +10,7 @@ import { Trace } from '../../common/decorators/trace.decorator';
 import { LoginUserUseCase } from '../../modules/auth/use-cases/login.usecase';
 import { Role } from '../../common/types/role.type';
 import { LoginDto } from '../../common/dto/login.dto';
+import { User } from '../../common/types/user-type';
 @Injectable()
 export class BaseService {
   constructor(
@@ -43,15 +44,7 @@ export class BaseService {
   }
 
   @Trace('BaseService.login')
-  async login(dto: LoginDto): Promise<{
-    accessToken: string;
-    refreshToken: string;
-    user: {
-      id: string;
-      email: string;
-      role: Role;
-    };
-  }> {
+  async login(dto: LoginDto) {
     return this.loginUseCase.execute(dto.email, dto.password);
   }
 }

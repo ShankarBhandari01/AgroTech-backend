@@ -17,4 +17,5 @@ export enum RoleEnum {
   HR = 'HR',
   FINANCE = 'FINANCE',
   LEGAL = 'LEGAL',
+  AGENT = 'AGENT',
 }

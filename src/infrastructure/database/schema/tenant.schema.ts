@@ -6,6 +6,9 @@ import {
   pgEnum,
   index,
 } from 'drizzle-orm/pg-core';
+import { relations } from 'drizzle-orm';
+
+import { users } from './user.schema';
 
 export const tenantStatusEnum = pgEnum('tenant_status', [
   'ACTIVE',
@@ -37,3 +40,8 @@ export const tenants = pgTable(
     index('idx_tenants_slug').on(table.slug),
   ],
 );
+
+// manay tenants has many users
+export const tenantsRelations = relations(tenants, ({ many }) => ({
+  users: many(users),
+}));

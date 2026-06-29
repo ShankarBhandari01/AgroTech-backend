@@ -2,6 +2,7 @@ import { pgTable, uuid, primaryKey } from 'drizzle-orm/pg-core';
 
 import { roles } from './role.schema';
 import { permissions } from './permissions.schema';
+import { relations } from 'drizzle-orm';
 
 export const rolePermissions = pgTable(
   'role_permissions',
@@ -24,4 +25,19 @@ export const rolePermissions = pgTable(
       columns: [table.roleId, table.permissionId],
     }),
   ],
+);
+
+export const rolePermissionsRelations = relations(
+  rolePermissions,
+  ({ one }) => ({
+    role: one(roles, {
+      fields: [rolePermissions.roleId],
+      references: [roles.id],
+    }),
+
+    permission: one(permissions, {
+      fields: [rolePermissions.permissionId],
+      references: [permissions.id],
+    }),
+  }),
 );

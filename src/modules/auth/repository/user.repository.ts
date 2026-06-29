@@ -4,7 +4,6 @@ import { DrizzleService } from '../../../infrastructure/database/drizzle.service
 import { users } from '../../../infrastructure/database/schema/user.schema';
 import { DbExecutorService } from '../../../infrastructure/database/db-executor.service';
 import { User } from '../../../common/types/user-type';
-import { Role } from '../../../common/types/role.type';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { roles } from '../../../infrastructure/database/schema/role.schema';
@@ -22,9 +21,22 @@ export class UserRepository extends BaseRepository {
     return this.dbExecutor.execute(async () => {
       return this.dbService.db.query.users.findFirst({
         where: eq(users.email, email),
+        with: {
+          tenant: true,
+          role: {
+            with: {
+              rolePermissions: {
+                with: {
+                  permission: true,
+                },
+              },
+            },
+          },
+        },
       });
     });
   }
+
   async findUserByPhoneNumber(phone: string): Promise<User | null> {
     return this.dbExecutor.execute(async () => {
       return this.dbService.db.query.users.findFirst({

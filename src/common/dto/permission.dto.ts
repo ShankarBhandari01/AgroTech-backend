@@ -8,3 +8,9 @@ export class PermissionDto {
   @IsString()
   description!: string;
 }
+
+export type PermissionDTO = {
+  id: string;
+  name: string;
+  description: string;
+};

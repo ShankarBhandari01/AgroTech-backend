@@ -1,6 +1,7 @@
 import { pgTable, uuid, varchar, timestamp, index } from 'drizzle-orm/pg-core';
 import { tenants } from './tenant.schema';
 import { roles } from './role.schema';
+import { relations } from 'drizzle-orm';
 
 export const users = pgTable(
   'users',
@@ -37,3 +38,15 @@ export const users = pgTable(
     index('idx_users_tenant_id').on(table.tenantId),
   ],
 );
+
+// one user to connect to one tenants for now, one user one role as well
+export const usersRelations = relations(users, ({ one }) => ({
+  role: one(roles, {
+    fields: [users.roleId],
+    references: [roles.id],
+  }),
+  tenant: one(tenants, {
+    fields: [users.tenantId],
+    references: [tenants.id],
+  }),
+}));

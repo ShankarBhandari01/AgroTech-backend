@@ -14,6 +14,8 @@ import { ConfigService } from '@nestjs/config';
 import { JwtTokenService } from '../service/jwt.token.service';
 import { Permission } from '../../../shared/constants/permissions.constants';
 import { Exception } from 'bullmq';
+import { permissions } from '../../../infrastructure/database/schema/permissions.schema';
+import { PermissionDto } from '../../../common/dto/permission.dto';
 
 @Injectable()
 export class LoginUserUseCase {
@@ -28,6 +30,7 @@ export class LoginUserUseCase {
 
   async execute(email: string, password: string) {
     const user = await this.users.findByEmail(email);
+
     if (!user) {
       throw new InvalidCredentialsException();
     }
@@ -40,34 +43,29 @@ export class LoginUserUseCase {
     if (!passwordValid) {
       throw new InvalidCredentialsException();
     }
-    const role = await this.users.findRoleById(user.roleId);
 
-    if (!role) {
-      throw new Error('Role does not found!!');
-    }
+    const permissions =
+      user?.role?.rolePermissions?.map((rp: any) => rp.permission.name) ?? [];
 
     const payload = {
       sub: user.id,
       tenantId: user.tenantId,
-      role: role,
-      permissions: [Permission.USER_READ],
+      role: user.role?.name,
+      permissions,
     };
 
     const tokens = await this.jwtTokenService.generateTokens(payload);
 
-    // Store refresh token in Redis with TTL
     await this.redis.set(
       `${REDIS_KEYS.REFRESH_TOKEN}:${user.id}`,
       tokens.refreshToken,
       REDIS_TTL.REFRESH_TOKEN,
     );
 
+    const { passwordHash, roleId, tenantId, ...safeUser } = user;
+
     return {
-      user: {
-        id: user.id,
-        email: user.email,
-        role: role,
-      },
+      user: safeUser,
       ...tokens,
     };
   }

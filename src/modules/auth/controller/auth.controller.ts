@@ -102,8 +102,8 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) response: FastifyReply,
   ) {
-    const tokens = await this.authService.login(dto);
-    const { accessToken, refreshToken } = tokens;
+    const userloginRes = await this.authService.login(dto);
+    const { accessToken, refreshToken } = userloginRes;
 
     assignAuthCookies(response, { accessToken, refreshToken });
 
@@ -113,7 +113,7 @@ export class AuthController {
         accessToken,
         refreshToken,
       },
-      user: tokens.user,
+      user: userloginRes.user,
     });
   }
 

@@ -1,25 +1,8 @@
 import { pgTable, uuid, varchar, timestamp, pgEnum } from 'drizzle-orm/pg-core';
 import { tenants } from './tenant.schema';
-export const rolePgEnum = pgEnum('role', [
-  'ADMIN',
-  'SUPER_ADMIN',
-  'GUEST',
-  'FARMER',
-  'OWNER',
-  'MANAGER',
-  'WORKER',
-  'SUPERVISOR',
-  'CONSULTANT',
-  'ANALYST',
-  'DEVELOPER',
-  'DESIGNER',
-  'MARKETER',
-  'SALES',
-  'SUPPORT',
-  'HR',
-  'FINANCE',
-  'LEGAL',
-]);
+import { relations } from 'drizzle-orm';
+import { rolePermissions } from './role.permission.schema';
+import { users } from './user.schema';
 
 export const roles = pgTable('roles', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -33,3 +16,8 @@ export const roles = pgTable('roles', {
   description: varchar('description', { length: 255 }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+export const rolesRelations = relations(roles, ({ many }) => ({
+  users: many(users),
+  rolePermissions: many(rolePermissions),
+}));

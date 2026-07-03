@@ -28,10 +28,22 @@ import { PermissionsGuard } from '../../../common/guards/permissions.guard';
 import { RoleEnum } from '../../../common/enums/role.enum';
 import { Permission } from '../../../shared/constants/permissions.constants';
 import { assignAuthCookies, logout } from '../../../common/utils/cookies.util';
+import { CurrentUser } from '../../../common/decorators/current.user';
 
 @Controller('/auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
+
+  @Get('/me')
+  @HttpCode(HttpStatus.OK)
+  async getMe(
+    @Res({ passthrough: true }) response: FastifyReply) {
+    const user = await this.authService.getCurrentUser();
+    response.send({
+      message: 'Current user fetched successfully',
+      user,
+    });
+  }
 
   @HttpCode(HttpStatus.CREATED)
   @Post('/create-permission')
@@ -113,7 +125,6 @@ export class AuthController {
         accessToken,
         refreshToken,
       },
-      user: userloginRes.user,
     });
   }
 
@@ -123,6 +134,7 @@ export class AuthController {
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) response: FastifyReply,
   ) {
+    await this.authService.logout();
     logout(request, response);
     response.send({
       message: 'Logout successful',

@@ -1,9 +1,9 @@
 import {
   IsEmail,
   IsString,
-  MinLength,
   IsNotEmpty,
-  Matches,
+  IsOptional,
+  IsBoolean,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 export class LoginDto {
@@ -15,4 +15,8 @@ export class LoginDto {
   @IsNotEmpty()
   @Transform(({ value }) => value.trim())
   password!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  remember?: boolean;
 }

@@ -1,10 +1,4 @@
-import {
-  ConflictException,
-  Injectable,
-  InternalServerErrorException,
-} from '@nestjs/common';
-import { LoginDto } from '../../../common/dto/login.dto';
-import { RegisterDto } from '../../../common/dto/register.dto';
+import { Injectable } from '@nestjs/common';
 import { RegisterUserUseCase } from '../use-cases/register-user.usecase';
 import { LoginUserUseCase } from '../use-cases/login.usecase';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
@@ -16,6 +10,9 @@ import { AssignPermissionsDto } from '../../../common/dto/assign.permissions.dto
 import { Role } from '../../../common/types/role.type';
 import { Trace } from '../../../common/decorators/trace.decorator';
 import { BaseService } from '../../../shared/base/base.service';
+import { RedisService } from '../../../infrastructure/cache/redis.service';
+import { RequestContextService } from '../../../common/request-context/request-context.service';
+import { UserUseCase } from '../use-cases/user.usecase';
 
 @Injectable()
 export class AuthService extends BaseService {
@@ -25,8 +22,18 @@ export class AuthService extends BaseService {
     readonly loginUseCase: LoginUserUseCase,
     readonly roleUseCase: RoleUseCase,
     readonly logger: LoggerService,
+    readonly redis: RedisService,
+    readonly userUseCase: UserUseCase,
   ) {
     super(registerUseCase, loginUseCase, logger);
+  }
+  @Trace('AuthService.getCurrentUser')
+  async getCurrentUser() {
+    const currentUser = await this.userUseCase.getCurrentUser();
+    if (!currentUser) {
+      throw new Error('No user found in the current context');
+    }
+    return currentUser;
   }
 
   @Trace('AuthService.createRole')
@@ -60,5 +67,8 @@ export class AuthService extends BaseService {
       roleId,
       rolePermissions.permissions,
     );
+  }
+  async logout() {
+    //  this.redis.delete()
   }
 }

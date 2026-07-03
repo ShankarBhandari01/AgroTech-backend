@@ -7,6 +7,20 @@ import { User } from '../../../common/types/user-type';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { roles } from '../../../infrastructure/database/schema/role.schema';
+
+const joins = {
+  tenant: true,
+  role: {
+    with: {
+      rolePermissions: {
+        with: {
+          permission: true,
+        },
+      },
+    },
+  },
+};
+
 @Injectable()
 export class UserRepository extends BaseRepository {
   constructor(
@@ -16,23 +30,19 @@ export class UserRepository extends BaseRepository {
   ) {
     super(dbExecutor, dbService, loggerService);
   }
-
+  async findById(id: string): Promise<User | null> {
+    return this.dbExecutor.execute(async () => {
+      return this.dbService.db.query.users.findFirst({
+        where: eq(users.id, id),
+        with: joins,
+      });
+    });
+  }
   async findByEmail(email: string): Promise<User | null> {
     return this.dbExecutor.execute(async () => {
       return this.dbService.db.query.users.findFirst({
-        where: eq(users.email, email),
-        with: {
-          tenant: true,
-          role: {
-            with: {
-              rolePermissions: {
-                with: {
-                  permission: true,
-                },
-              },
-            },
-          },
-        },
+        where: eq(users.email, email.toLocaleLowerCase()),
+        with: joins,
       });
     });
   }

@@ -10,7 +10,6 @@ import { RegisterUserUseCase } from './use-cases/register-user.usecase';
 import { PasswordService } from '../../common/utils/password.util';
 import { LoginUserUseCase } from './use-cases/login.usecase';
 import { TenantRepository } from '../tenant/repository/tenant.repository';
-import { LoggerService } from '../../infrastructure/logger/logger.service';
 import { DbExecutorService } from '../../infrastructure/database/db-executor.service';
 import { RoleUseCase } from './use-cases/role.usecase';
 import { RoleRepository } from './repository/role.repository';
@@ -18,6 +17,7 @@ import { AssignPermissionsToRoleUseCase } from './use-cases/assign-permissions-t
 import { RolePermissionRepositoryImpl } from './repository/role.permission.repositoryImpl';
 import { RolePermissionRepository } from './repository/role.permission.repository';
 import { JwtTokenService } from './service/jwt.token.service';
+import { UserUseCase } from './use-cases/user.usecase';
 
 @Module({
   imports: [ConfigModule, JwtModule.register({})],
@@ -26,6 +26,7 @@ import { JwtTokenService } from './service/jwt.token.service';
     RoleUseCase,
     LoginUserUseCase,
     RegisterUserUseCase,
+    UserUseCase,
     AssignPermissionsToRoleUseCase,
     AuthService,
     JwtStrategy,
@@ -45,6 +46,7 @@ import { JwtTokenService } from './service/jwt.token.service';
     PasswordService,
     LoginUserUseCase,
     RegisterUserUseCase,
+    UserUseCase,
     RoleRepository,
     UserRepository,
     TenantRepository,

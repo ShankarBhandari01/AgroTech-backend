@@ -14,6 +14,7 @@ import { RequestContextService } from '../../../common/request-context/request-c
 import { ctx } from '../../../common/request-context/request-context';
 import { tenants } from '../../../infrastructure/database/schema/tenant.schema';
 import validator from 'validator';
+import { User } from '../../../common/types/user-type';
 
 @Injectable()
 export class RegisterUserUseCase {
@@ -24,7 +25,6 @@ export class RegisterUserUseCase {
     private readonly transaction: TransactionService,
     private readonly passwordService: PasswordService,
     private readonly logger: LoggerService,
-    private readonly context: RequestContextService,
   ) {}
 
   async execute(dto: RegisterDto) {
@@ -63,10 +63,10 @@ export class RegisterUserUseCase {
           firstName: dto.firstName,
           lastName: dto.lastName,
           address: dto.address,
-          email: dto.email,
+          email: dto.email.toLocaleLowerCase(),
           phone: dto.phone,
           passwordHash,
-          tenantId: role.tenantId,
+          tenantId: tenant.id,
           roleId: role.id,
         });
         return { user, tenant };

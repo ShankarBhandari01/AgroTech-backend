@@ -22,14 +22,17 @@ export class LoginUserUseCase {
   constructor(
     private readonly jwtTokenService: JwtTokenService,
     private readonly redis: RedisService,
-    private readonly users: UserRepository,
-    private readonly jwtService: JwtService,
+    private readonly userRepository: UserRepository,
     private readonly passwordService: PasswordService,
     private readonly logger: LoggerService,
   ) {}
 
   async execute(email: string, password: string) {
-    const user = await this.users.findByEmail(email);
+    this.logger.info(`Attempting to log in user with email: ${email}`);
+
+    const user = await this.userRepository.findByEmail(
+      email.toLocaleLowerCase(),
+    );
 
     if (!user) {
       throw new InvalidCredentialsException();
@@ -62,11 +65,7 @@ export class LoginUserUseCase {
       REDIS_TTL.REFRESH_TOKEN,
     );
 
-    const { passwordHash, roleId, tenantId, ...safeUser } = user;
-
-    return {
-      user: safeUser,
-      ...tokens,
-    };
+    this.logger.info(`User ${user.email} logged in successfully`);
+    return tokens;
   }
 }

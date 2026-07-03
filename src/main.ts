@@ -18,7 +18,6 @@ import secureSession from '@fastify/secure-session';
 import rateLimit from '@fastify/rate-limit';
 
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
-import { LoggerService } from './infrastructure/logger/logger.service';
 
 async function bootstrap() {
   console.log('Node Environment: ', process.env.NODE_ENV);

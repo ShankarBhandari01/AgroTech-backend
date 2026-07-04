@@ -2,7 +2,6 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { JwtSigningOptions } from '../types/token.sign-option.type';
 import { JwtPayload } from '../types/jwt-payload.type';
 
 @Injectable()

@@ -17,6 +17,7 @@ import { AgentModule } from './modules/field-agents/agent.module';
 import { TraceInterceptor } from './common/interceptors/open-telemetry-trace.Interceptor';
 import { RequestContextModule } from './common/request-context/request-context.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { FarmerModule } from './modules/farmers/farmer.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
     TelemetryModule,
     AgentModule,
     DashboardModule,
+    FarmerModule,
   ],
   // globle
   providers: [

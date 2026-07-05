@@ -6,7 +6,6 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { FastifyReply } from 'fastify';
-import { InternalServerException } from './InternalServerException';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -16,24 +15,32 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<FastifyReply>();
 
-    const status =
-      exception instanceof HttpException
-        ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+    let status = HttpStatus.INTERNAL_SERVER_ERROR;
+    let reason: any;
 
-    var message = {};
     if (exception instanceof HttpException) {
-      message = exception.getResponse();
+      status = exception.getStatus();
+      reason = exception.getResponse();
+    } else if (exception instanceof Error) {
+      const cause = exception.cause as any;
+      reason = {
+        statusCode: status,
+        error: cause?.name ?? exception.name,
+        message: cause?.message ?? exception.message,
+        code: cause?.code,
+      };
     } else {
-      message = new InternalServerException(
-        'Service is currently unavailable. Please try again later.',
-      ).getResponse();
+      reason = {
+        statusCode: status,
+        error: 'Unknown Error',
+        message: String(exception),
+      };
     }
 
     response.status(status).send({
       code: status,
-      reason: message,
-      status: message instanceof Object ? (message as any).error : message,
+      reason,
+      status: reason.error ?? 'Error',
       data: null,
     });
   }

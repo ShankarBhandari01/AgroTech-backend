@@ -6,7 +6,6 @@ import { relations } from 'drizzle-orm/relations';
 export const farmersCrops = pgTable(
   'farmers_crops',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
     farmerId: uuid('farmer_id')
       .references(() => farmers.id, {
         onDelete: 'cascade',

@@ -22,13 +22,20 @@ export class FarmerController {
   ) {}
 
   @Post()
-  async createFarmer(@Body() farmerDto: CreateFarmerDto) {
+  @HttpCode(HttpStatus.CREATED)
+  async createFarmer(
+    @Body() farmerDto: CreateFarmerDto,
+    @Res({ passthrough: true }) response,
+  ) {
     this.logger.info('Creating a new farmer', { farmerDto });
     return this.farmerService.createFarmer(farmerDto);
   }
 
   @Get(':id')
-  async getFarmerById(@Param('id') id: string) {
+  async getFarmerById(
+    @Param('id') id: string,
+    @Res({ passthrough: true }) response,
+  ) {
     this.logger.info(`Fetching farmer with ID: ${id}`);
     return this.farmerService.getFarmerById(id);
   }
@@ -37,13 +44,17 @@ export class FarmerController {
   async updateFarmer(
     @Param('id') id: string,
     @Body() updateFarmerDto: CreateFarmerDto,
+    @Res({ passthrough: true }) response,
   ) {
     this.logger.info(`Updating farmer with ID: ${id}`, { updateFarmerDto });
     return this.farmerService.updateFarmer(id, updateFarmerDto);
   }
 
   @Delete(':id')
-  async deleteFarmer(@Param('id') id: string) {
+  async deleteFarmer(
+    @Param('id') id: string,
+    @Res({ passthrough: true }) response,
+  ) {
     this.logger.info(`Deleting farmer with ID: ${id}`);
     return this.farmerService.deleteFarmer(id);
   }

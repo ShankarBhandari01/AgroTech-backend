@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { DrizzleService } from '../../../infrastructure/database/drizzle.service';
 import { DbExecutorService } from '../../../infrastructure/database/db-executor.service';
 import { Injectable } from '@nestjs/common';
+
 @Injectable()
 export class FarmerRepository {
   constructor(
@@ -43,5 +44,19 @@ export class FarmerRepository {
       .where(eq(farmers.id, id))
       .returning();
     return farmer[0];
+  }
+  async getAllFarmerswithpagination(limit: number, offset: number) {
+    if (limit <= 0 || offset < 0) {
+      throw new Error(
+        'Limit must be greater than 0 and offset must be non-negative',
+      );
+    }
+    const farmersList = await this.dbService.db
+      .select()
+      .from(farmers)
+      .limit(limit)
+      .offset(offset)
+      .all();
+    return farmersList;
   }
 }

@@ -1,16 +1,21 @@
+import { RequestContextService } from '../../../common/request-context/request-context.service';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { CreateFarmerDto } from '../dto/create.farmer.dto';
 import { FarmerRepository } from '../repository/farmer.repository';
 import { Injectable } from '@nestjs/common';
+
 @Injectable()
 export class FarmerService {
   constructor(
     private readonly farmerRepository: FarmerRepository,
+    private readonly context:RequestContextService,
     private readonly logger: LoggerService,
   ) {}
 
   async createFarmer(farmerDto: CreateFarmerDto) {
     this.logger.info('Creating a new farmer', { farmerDto });
+    const tenantId = this.context.getStore().tenantId;
+    Object.assign(farmerDto, { tenantId });
     return this.farmerRepository.createFarmer(farmerDto);
   }
 

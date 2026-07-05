@@ -5,29 +5,15 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1778520310907,
-      "tag": "0000_spicy_carnage",
+      "when": 1783287391291,
+      "tag": "0000_secret_photon",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1778529677572,
-      "tag": "0001_public_meteorite",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1781394559392,
-      "tag": "0002_heavy_scorpion",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1781905627228,
-      "tag": "0003_pink_queen_noir",
+      "when": 1783287847157,
+      "tag": "0001_tan_scarlet_witch",
       "breakpoints": true
     }
   ]

@@ -21,6 +21,6 @@
     "noFallthroughCasesInSwitch": false,
     "outDir": "./dist"
   },
-  "include": ["src"],
+  "include": ["src/**/*.ts", "drizzle.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

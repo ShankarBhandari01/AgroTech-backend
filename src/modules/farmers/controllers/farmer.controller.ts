@@ -15,7 +15,6 @@ import { FarmerService } from '../service/farmer.service';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { CreateFarmerDto } from '../dto/create.farmer.dto';
 import type { FastifyReply } from 'fastify';
-import { Quando } from 'next/font/google';
 
 @Controller('farmers')
 export class FarmerController {

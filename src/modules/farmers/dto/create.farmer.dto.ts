@@ -15,7 +15,7 @@ export class CreateFarmerDto {
 
   @IsNotEmpty()
   @IsString()
-  phoneNumber!: string;
+  phone!: string;
 
   @IsNotEmpty()
   @IsString()

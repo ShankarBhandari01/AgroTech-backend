@@ -34,7 +34,7 @@ export class PredictionProcessor implements OnModuleInit {
       async (job: Job) => {
         switch (job.name) {
           case JOBS.PREDICT:
-            return this.handlePrediction(job);
+            return this.processJobs(job);
 
           default:
             throw new Error('Unknown job');
@@ -60,7 +60,7 @@ export class PredictionProcessor implements OnModuleInit {
     });
   }
 
-  private async handlePrediction(job: Job) {
+  private async processJobs(job: Job) {
     return this.telemetryService.trace(
       'ml-prediction-job',
 

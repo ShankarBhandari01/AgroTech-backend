@@ -1,0 +1,118 @@
+$kind: http-request
+name: all farmers
+url: "{{BaseUrl}}/farmers/all"
+method: POST
+body:
+  type: json
+  content: |-
+    [
+      {
+        "firstName": "Baba",
+        "lastName": "Musa",
+        "email": "baba.musa@example.com",
+        "phone": "0803 123 4567",
+        "location": "Kaduna, Nigeria",
+        "farmSize": "12 hectares",
+        "state": "Kaduna",
+        "lga": "Igabi",
+        "tenantId": "tenant-001",
+        "status": "Active",
+        "profilePicture": "https://images.unsplash.com/photo-1552058544-f2b08422138a?w=100&h=100&fit=crop"
+      },
+      {
+        "firstName": "Aisha",
+        "lastName": "Bello",
+        "email": "aisha.bello@example.com",
+        "phone": "0701 987 6543",
+        "location": "Kano, Nigeria",
+        "farmSize": "8 hectares",
+        "state": "Kano",
+        "lga": "Kumbotso",
+        "tenantId": "tenant-001",
+        "status": "Active",
+        "profilePicture": "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&h=100&fit=crop"
+      },
+      {
+        "firstName": "John",
+        "lastName": "Danladi",
+        "email": "john.danladi@example.com",
+        "phone": "0806 555 1234",
+        "location": "Niger, Nigeria",
+        "farmSize": "15 hectares",
+        "state": "Niger",
+        "lga": "Chanchaga",
+        "tenantId": "tenant-001",
+        "status": "Active",
+        "profilePicture": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&h=100&fit=crop"
+      },
+      {
+        "firstName": "Hauwa",
+        "lastName": "Ibrahim",
+        "email": "hauwa.ibrahim@example.com",
+        "phone": "0702 222 3344",
+        "location": "Katsina, Nigeria",
+        "farmSize": "6 hectares",
+        "state": "Katsina",
+        "lga": "Batagarawa",
+        "tenantId": "tenant-001",
+        "status": "Inactive",
+        "profilePicture": "https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=100&h=100&fit=crop"
+      },
+      {
+        "firstName": "Sani",
+        "lastName": "Garba",
+        "email": "sani.garba@example.com",
+        "phone": "0809 876 5432",
+        "location": "Oyo, Nigeria",
+        "farmSize": "20 hectares",
+        "state": "Oyo",
+        "lga": "Ibarapa",
+        "tenantId": "tenant-001",
+        "status": "Active",
+        "profilePicture": "https://images.unsplash.com/photo-1547425260-76bcadfb4f2c?w=100&h=100&fit=crop"
+      },
+      {
+        "firstName": "Grace",
+        "lastName": "Okafor",
+        "email": "grace.okafor@example.com",
+        "phone": "0810 444 1122",
+        "location": "Enugu, Nigeria",
+        "farmSize": "5 hectares",
+        "state": "Enugu",
+        "lga": "Udi",
+        "tenantId": "tenant-001",
+        "status": "Active",
+        "profilePicture": "https://images.unsplash.com/photo-1544717305-2782549b5136?w=100&h=100&fit=crop"
+      },
+      {
+        "firstName": "Haruna",
+        "lastName": "Yakubu",
+        "email": "haruna.yakubu@example.com",
+        "phone": "0705 333 7788",
+        "location": "Borno, Nigeria",
+        "farmSize": "18 hectares",
+        "state": "Borno",
+        "lga": "Maiduguri",
+        "tenantId": "tenant-001",
+        "status": "Active",
+        "profilePicture": "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=100&h=100&fit=crop"
+      },
+      {
+        "firstName": "Ngozi",
+        "lastName": "Eze",
+        "email": "ngozi.eze@example.com",
+        "phone": "0802 999 2211",
+        "location": "Abia, Nigeria",
+        "farmSize": "7 hectares",
+        "state": "Abia",
+        "lga": "Aba North",
+        "tenantId": "tenant-001",
+        "status": "Inactive",
+        "profilePicture": "https://images.unsplash.com/photo-1489424731084-a5d8b219a5bb?w=100&h=100&fit=crop"
+      }
+    ]
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+order: 2963313714991431

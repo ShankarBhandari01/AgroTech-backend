@@ -1,6 +1,6 @@
 import { CreateFarmerDto } from '../dto/create.farmer.dto';
 import { farmers } from '../../../infrastructure/database/schema/farmer.schema';
-import { eq } from 'drizzle-orm';
+import { eq, count } from 'drizzle-orm';
 import { DrizzleService } from '../../../infrastructure/database/drizzle.service';
 import { DbExecutorService } from '../../../infrastructure/database/db-executor.service';
 import { Injectable } from '@nestjs/common';
@@ -18,6 +18,18 @@ export class FarmerRepository {
       .values(farmerDto)
       .returning();
     return farmer[0];
+  }
+
+  async createFarmersList(farmersDtos: CreateFarmerDto[]) {
+    const farmerslist = await this.dbService.db
+      .insert(farmers)
+      .values(farmersDtos)
+      .returning();
+    return farmerslist;
+  }
+  async getAllFarmers() {
+    const farmersList = await this.dbService.db.select().from(farmers);
+    return farmersList;
   }
 
   async getFarmerById(id: string) {
@@ -45,18 +57,33 @@ export class FarmerRepository {
       .returning();
     return farmer[0];
   }
-  async getAllFarmerswithpagination(limit: number, offset: number) {
-    if (limit <= 0 || offset < 0) {
-      throw new Error(
-        'Limit must be greater than 0 and offset must be non-negative',
-      );
+
+  async getAllFarmersWithPagination(page = 1, limit = 10) {
+    if (page <= 0 || limit <= 0) {
+      throw new Error('Page and limit must be greater than 0');
     }
-    const farmersList = await this.dbService.db
-      .select()
-      .from(farmers)
-      .limit(limit)
-      .offset(offset)
-      .all();
-    return farmersList;
+
+    const offset = (page - 1) * limit;
+
+    const [farmersList, totalResult] = await Promise.all([
+      this.dbService.db.select().from(farmers).limit(limit).offset(offset),
+
+      this.dbService.db.select({ total: count() }).from(farmers),
+    ]);
+
+    const total = Number(totalResult[0].total);
+    const totalPages = Math.ceil(total / limit);
+
+    return {
+      data: farmersList,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1,
+      },
+    };
   }
 }

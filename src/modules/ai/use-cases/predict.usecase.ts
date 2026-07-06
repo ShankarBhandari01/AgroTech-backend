@@ -6,6 +6,7 @@ import { Trace } from '../../../common/decorators/trace.decorator';
 @Injectable()
 export class PredictUseCase {
   constructor(private readonly predictionProducer: PredictionProducer) {}
+  
   @Trace('PredictUseCase.enqueuePrediction')
   async enqueuePrediction(dto: PredictDto) {
     const job = await this.predictionProducer.enqueuePrediction(dto);

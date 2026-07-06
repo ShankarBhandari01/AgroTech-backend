@@ -1,4 +1,25 @@
 $kind: http-request
-url: ""
-method: GET
+name: add farmers
+url: "{{BaseUrl}}/farmers"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "firstName": "Baba",
+      "lastName": "Musa",
+      "email": "baba.musa@example.com",
+      "phoneNumber": "0803 123 4567",
+      "location": "Kaduna, Nigeria",
+      "farmSize": "12 hectares",
+      "state": "Kaduna",
+      "lga": "Igabi",
+      "tenantId": "tenant-001",
+      "status": "Active",
+      "profilePicture": "https://images.unsplash.com/photo-1552058544-f2b08422138a?w=100&h=100&fit=crop"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
 order: 1783279254827

@@ -1,0 +1,11 @@
+$kind: http-request
+url: "{{BaseUrl}}/farmers/pagination?limit=10&page=1"
+method: GET
+queryParams:
+  limit: "10"
+  page: "1"
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+order: 3767324045712580

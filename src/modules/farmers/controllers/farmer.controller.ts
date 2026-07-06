@@ -15,6 +15,9 @@ import { FarmerService } from '../service/farmer.service';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { CreateFarmerDto } from '../dto/create.farmer.dto';
 import type { FastifyReply } from 'fastify';
+import { ApiResponse } from '../../../common/types/apiResponse';
+import { Farmer } from '../dto/farmer.dto';
+import { createResponse } from '../../../common/utils/api-response-helper';
 
 @Controller('farmers')
 export class FarmerController {
@@ -27,42 +30,48 @@ export class FarmerController {
   @HttpCode(HttpStatus.CREATED)
   async createFarmer(
     @Body() farmerDto: CreateFarmerDto,
-    @Res({ passthrough: true }) response: FastifyReply,
-  ): Promise<void> {
+  ): Promise<ApiResponse<Farmer>> {
     this.logger.info('Creating a new farmer', { farmerDto });
-    response.send(await this.farmerService.createFarmer(farmerDto));
+    const farmer = await this.farmerService.createFarmer(farmerDto);
+    return createResponse(farmer, 'Farmer created successfully');
   }
   @Post('/all')
   @HttpCode(HttpStatus.CREATED)
   async createFarmersList(
     @Body() farmersDtos: CreateFarmerDto[],
-    @Res({ passthrough: true }) response: FastifyReply,
-  ): Promise<void> {
+  ): Promise<ApiResponse<Farmer[]>> {
     this.logger.info('Creating a list of farmers', { farmersDtos });
-    response.send(await this.farmerService.createFarmersList(farmersDtos));
+    const farmers = await this.farmerService.createFarmersList(farmersDtos);
+    return createResponse(farmers, 'Farmers created successfully');
   }
 
   @Get()
   @HttpCode(HttpStatus.OK)
-  async getAllFarmers(
-    @Res({ passthrough: true }) response: FastifyReply,
-  ): Promise<void> {
+  async getAllFarmers(): Promise<ApiResponse<Farmer[]>> {
     this.logger.info('Fetching all farmers');
-    response.send(await this.farmerService.getAllFarmers());
+    const farmers = await this.farmerService.getAllFarmers();
+
+    return createResponse(farmers, 'Farmers fetched successfully');
   }
 
   @Get('/pagination')
   @HttpCode(HttpStatus.OK)
   async getAllFarmersWithPagination(
-    @Res({ passthrough: true }) response: FastifyReply,
     @Query('limit') limit: number,
     @Query('page') page: number,
-  ): Promise<void> {
+  ): Promise<ApiResponse<Farmer[]>> {
     this.logger.info(
       `Fetching farmers with pagination - Page: ${page}, Limit: ${limit}`,
     );
-    response.send(
-      await this.farmerService.getAllFarmersWithPagination(page, limit),
+    const farmers = await this.farmerService.getAllFarmersWithPagination(
+      page,
+      limit,
+    );
+
+    return createResponse(
+      farmers.data,
+      'Farmers fetched successfully',
+      farmers.pagination,
     );
   }
 
@@ -70,10 +79,10 @@ export class FarmerController {
   @HttpCode(HttpStatus.OK)
   async getFarmerById(
     @Param('id') id: string,
-    @Res({ passthrough: true }) response: FastifyReply,
-  ): Promise<void> {
+  ): Promise<ApiResponse<Farmer>> {
     this.logger.info(`Fetching farmer with ID: ${id}`);
-    response.send(await this.farmerService.getFarmerById(id));
+    const farmer = await this.farmerService.getFarmerById(id);
+    return createResponse(farmer, 'Farmer fetched successfully');
   }
 
   @Put(':id')
@@ -81,19 +90,19 @@ export class FarmerController {
   async updateFarmer(
     @Param('id') id: string,
     @Body() updateFarmerDto: CreateFarmerDto,
-    @Res({ passthrough: true }) response: FastifyReply,
-  ): Promise<void> {
+  ): Promise<ApiResponse<Farmer>> {
     this.logger.info(`Updating farmer with ID: ${id}`, { updateFarmerDto });
-    response.send(await this.farmerService.updateFarmer(id, updateFarmerDto));
+    const farmer = await this.farmerService.updateFarmer(id, updateFarmerDto);
+    return createResponse(farmer, 'Farmer updated successfully');
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
   async deleteFarmer(
     @Param('id') id: string,
-    @Res({ passthrough: true }) response: FastifyReply,
-  ): Promise<void> {
+  ): Promise<ApiResponse<boolean>> {
     this.logger.info(`Deleting farmer with ID: ${id}`);
-    response.send(await this.farmerService.deleteFarmer(id));
+    const result = await this.farmerService.deleteFarmer(id);
+    return createResponse(result, 'Farmer deleted successfully');
   }
 }

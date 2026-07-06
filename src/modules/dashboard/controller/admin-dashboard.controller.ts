@@ -9,64 +9,60 @@ export class AdminDashboardController implements DashboardController {
 
   @HttpCode(HttpStatus.OK)
   @Get('/getDashboardStatsReports')
-  async getDashboardStatsReports(
-    @Res({ passthrough: true }) response: FastifyReply,
-  ) {
+  async getDashboardStatsReports() {
     const results = await this.dashboardService.getDashboardStatsReports();
-    response.send({
+    return {
       message: 'Reports generated successfully.',
       reports: results,
-    });
+    };
   }
 
   @HttpCode(HttpStatus.OK)
   @Get('/getCropHealths')
-  async getCropHealths(@Res({ passthrough: true }) response: FastifyReply) {
+  async getCropHealths() {
     const WeatherReports = await this.dashboardService.getDashboardCropHealth();
-    response.send({
+    return {
       message: 'Reports generated successfully.',
       reports: {
         cropHealth: WeatherReports,
       },
-    });
+    };
   }
 
   @HttpCode(HttpStatus.OK)
   @Get('/getActiveAlerts')
-  async getActiveAlerts(@Res({ passthrough: true }) response: FastifyReply) {
+  async getActiveAlerts() {
     const results = await this.dashboardService.getDashboardActiveAlerts();
-    response.send({
+    return {
       message: 'Reports generated successfully.',
       reports: {
         activeAlerts: results,
       },
-    });
+    };
   }
 
   @Get('/getWeatherToday')
   @HttpCode(HttpStatus.OK)
-  async getWeatherToday(@Res({ passthrough: true }) response: FastifyReply) {
+  async getWeatherToday() {
     const results = await this.dashboardService.getDashboardWeatherToday();
-    response.send({
+    return {
       message: 'Reports generated successfully.',
       reports: {
         weather: results,
       },
-    });
+    };
   }
 
   @Get('/getCurrentInterventionsData')
   @HttpCode(HttpStatus.OK)
-  async getCurrentInterventionsData(
-    @Res({ passthrough: true }) response: FastifyReply,
-  ) {
+  async getCurrentInterventionsData() {
     const results =
       await this.dashboardService.getDashboardCurrentIntervations();
-    response.send({
+    return {
       message: 'Reports generated successfully.',
       reports: {
         currentInterventions: results,
       },
-    });
+    };
   }
 }

@@ -1,0 +1,95 @@
+import {
+  pgTable,
+  uuid,
+  integer,
+  real,
+  boolean,
+  timestamp,
+  jsonb,
+} from 'drizzle-orm/pg-core';
+
+import { farmers } from './farmer.schema';
+import { relations } from 'drizzle-orm';
+
+export const farmerMlProfiles = pgTable('farmer_ml_profiles', {
+  id: uuid('id').defaultRandom().primaryKey(),
+
+  farmerId: uuid('farmer_id')
+    .references(() => farmers.id, {
+      onDelete: 'cascade',
+    })
+    .notNull()
+    .unique(),
+
+  /**
+   * Household Information
+   */
+
+  householdSize: integer('household_size').default(0).notNull(),
+
+  householdMaxEducation: integer('household_max_education')
+    .default(0)
+    .notNull(),
+
+  headGender: integer('head_gender').default(0).notNull(),
+
+  /**
+   * Farm Access Features
+   */
+
+  hasExtensionAccess: boolean('has_extension_access').default(false).notNull(),
+
+  receivedAssistance: boolean('received_assistance').default(false).notNull(),
+
+  usedFertilizer: boolean('used_fertilizer').default(false).notNull(),
+
+  receivedCredit: boolean('received_credit').default(false).notNull(),
+
+  hasVeterinaryAccess: boolean('has_veterinary_access')
+    .default(false)
+    .notNull(),
+
+  /**
+   * Economic Features
+   */
+
+  assetScore: real('asset_score').default(0).notNull(),
+
+  dependencyRatio: real('dependency_ratio').default(0).notNull(),
+
+  digitalAccessScore: real('digital_access_score').default(0).notNull(),
+
+  marketAccessScore: real('market_access_score').default(0).notNull(),
+
+  /**
+   * Agriculture Features
+   */
+
+  yieldValue: real('yield_value').default(0).notNull(),
+
+  postharvestActivityScore: real('postharvest_activity_score')
+    .default(0)
+    .notNull(),
+
+  cropLossRiskScore: real('crop_loss_risk_score').default(0).notNull(),
+
+  /**
+   * Flexible future ML features
+   */
+
+  metadata: jsonb('metadata').$type<Record<string, unknown>>().default({}),
+
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const farmerMlProfilesRelations = relations(
+  farmerMlProfiles,
+  ({ one }) => ({
+    farmer: one(farmers, {
+      fields: [farmerMlProfiles.farmerId],
+      references: [farmers.id],
+    }),
+  }),
+);

@@ -10,38 +10,46 @@ import { FastifyReply } from 'fastify';
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
-    console.error(exception);
-
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<FastifyReply>();
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
-    let reason: any;
+
+    let message = 'Internal server error';
+    let type = 'InternalServerError';
+    let details: any;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
-      reason = exception.getResponse();
+
+      const res = exception.getResponse();
+
+      if (typeof res === 'string') {
+        message = res;
+      } else {
+        details = res;
+
+        message =
+          (res as any).message instanceof Array
+            ? 'Validation failed'
+            : ((res as any).message ?? message);
+
+        type = (res as any).error ?? type;
+      }
     } else if (exception instanceof Error) {
-      const cause = exception.cause as any;
-      reason = {
-        statusCode: status,
-        error: cause?.name ?? exception.name,
-        message: cause?.message ?? exception.message,
-        code: cause?.code,
-      };
-    } else {
-      reason = {
-        statusCode: status,
-        error: 'Unknown Error',
-        message: String(exception),
-      };
+      message = exception.message;
+      type = exception.name;
     }
 
     response.status(status).send({
-      code: status,
-      reason,
-      status: reason.error ?? 'Error',
-      data: null,
+      success: false,
+      message,
+      error: {
+        code: status,
+        type,
+        details,
+      },
+      timestamp: new Date().toISOString(),
     });
   }
 }

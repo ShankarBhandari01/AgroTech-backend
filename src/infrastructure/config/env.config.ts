@@ -37,4 +37,7 @@ export default () => ({
     serviceName: process.env.OPENTELEMETRY_SERVICE_NAME,
     exporterEndpoint: process.env.OPENTELEMETRY_EXPORTER_OTLP_ENDPOINT,
   },
+  weather: {
+    nasaApiUrl: process.env.NASA_WERATHER_API,
+  },
 });

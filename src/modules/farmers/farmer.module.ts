@@ -14,5 +14,6 @@ import { DbExecutorService } from '../../infrastructure/database/db-executor.ser
     LoggerService,
     DbExecutorService,
   ],
+  exports: [FarmerService, FarmerRepository, FarmerUseCase],
 })
 export class FarmerModule {}

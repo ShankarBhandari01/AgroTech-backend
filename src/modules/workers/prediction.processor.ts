@@ -2,12 +2,12 @@ import { Injectable, OnModuleInit, Scope } from '@nestjs/common';
 
 import { Worker, Job } from 'bullmq';
 
-import { AiService } from '../ai/ai.service';
+import { PredictionService } from '../machine-learning/service/prediction.service';
 
 import { JOBS, QUEUES } from '../../infrastructure/bullmq/bullmq.constants';
 import { LoggerService } from '../../infrastructure/logger/logger.service';
 
-import { createBullMQConnection } from '../../infrastructure/bullmq/bullmq.connections';
+import { createRedisClient } from '../../infrastructure/bullmq/bullmq.connections';
 import { ConnectionOptions } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
 import { TelemetryService } from '../../infrastructure/observability/telemetry.service';
@@ -16,7 +16,7 @@ import { TelemetryService } from '../../infrastructure/observability/telemetry.s
 export class PredictionProcessor implements OnModuleInit {
   private connectionOptions: ConnectionOptions;
   constructor(
-    private readonly aiService: AiService,
+    private readonly aiService: PredictionService,
     private readonly ConfigService: ConfigService,
     private readonly loggerService: LoggerService,
     private readonly telemetryService: TelemetryService,
@@ -24,7 +24,7 @@ export class PredictionProcessor implements OnModuleInit {
     const redisUrl =
       this.ConfigService.get<string>('redis.url') || 'redis://localhost:6379';
 
-    this.connectionOptions = createBullMQConnection(redisUrl).options;
+    this.connectionOptions = createRedisClient(redisUrl).options;
   }
 
   onModuleInit() {

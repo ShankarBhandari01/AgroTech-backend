@@ -8,7 +8,7 @@ import { TenantModule } from './modules/tenant/tenant.module';
 import { LoggerModule } from './infrastructure/logger/logger.module';
 import { RedisModule } from './infrastructure/cache/redis.module';
 import envConfig from './infrastructure/config/env.config';
-import { AiModule } from './modules/ai/ai.module';
+import { PredictionModule } from './modules/machine-learning/prediction.module';
 import { BullmqModule } from './infrastructure/bullmq/bullmq.module';
 import { WorkerModule } from './modules/workers/worker.module';
 import { TelemetryModule } from './infrastructure/observability/telemetry.module';
@@ -18,6 +18,8 @@ import { TraceInterceptor } from './common/interceptors/open-telemetry-trace.Int
 import { RequestContextModule } from './common/request-context/request-context.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { FarmerModule } from './modules/farmers/farmer.module';
+import { HttpModuleLocal } from './infrastructure/http/http.module';
+import { IntegrationModule } from './integrations/integration.module';
 
 @Module({
   imports: [
@@ -32,13 +34,15 @@ import { FarmerModule } from './modules/farmers/farmer.module';
     DrizzleModule,
     LoggerModule,
     RedisModule,
-    AiModule,
+    PredictionModule,
     BullmqModule,
     WorkerModule,
     TelemetryModule,
     AgentModule,
     DashboardModule,
     FarmerModule,
+    HttpModuleLocal,
+    IntegrationModule,
   ],
   // globle
   providers: [

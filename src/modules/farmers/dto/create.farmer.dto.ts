@@ -37,12 +37,10 @@ export class CreateFarmerDto {
   @IsString()
   tenantId!: string;
 
-  @IsNotEmpty()
   @IsString()
   status?: string;
 
   @IsOptional()
   profilePicture?: string; // Optional field for profile picture URL
-
 
 }

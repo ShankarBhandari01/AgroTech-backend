@@ -5,19 +5,20 @@ import { ConnectionOptions, Queue, QueueEvents } from 'bullmq';
 import { JOBS, QUEUES } from '../../../infrastructure/bullmq/bullmq.constants';
 
 import {
-  createBullMQConnection,
+  createRedisClient,
   createQueueProducerConnection,
 } from '../../../infrastructure/bullmq/bullmq.connections';
 import { PredictPayload } from '../interfaces/prediction.interface';
 import { ConfigService } from '@nestjs/config';
 import { TelemetryService } from '../../../infrastructure/observability/telemetry.service';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
+import IORedis from 'ioredis';
 
 @Injectable()
 export class PredictionProducer implements OnModuleInit, OnModuleDestroy {
   private readonly queue: Queue;
   private readonly queueEvents!: QueueEvents;
-  private readonly connectionOptions: ConnectionOptions;
+  private readonly redis: IORedis;
   private readonly redisUrl: string;
 
   constructor(
@@ -25,18 +26,17 @@ export class PredictionProducer implements OnModuleInit, OnModuleDestroy {
     private readonly loggerService: LoggerService,
     private readonly telemetryService: TelemetryService,
   ) {
-
     this.redisUrl =
       this.configService.get<string>('redis.url') || 'redis://localhost:6379';
-    this.connectionOptions = createBullMQConnection(this.redisUrl).options;
-    
+    this.redis = createRedisClient(this.redisUrl);
+
     this.queue = createQueueProducerConnection(
       QUEUES.PREDICTION,
-      this.connectionOptions,
+      this.redis,
     );
 
     this.queueEvents = new QueueEvents(QUEUES.PREDICTION, {
-      connection: this.connectionOptions,
+      connection: this.redis,
     });
   }
 

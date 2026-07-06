@@ -1,34 +1,29 @@
 import IORedis from 'ioredis';
-import { ConnectionOptions, Queue } from 'bullmq';
-import { QUEUES } from './bullmq.constants';
+import { JobsOptions, Queue } from 'bullmq';
 
-export const createBullMQConnection = (redisUrl: string): IORedis => {
+export const createRedisClient = (redisUrl: string): IORedis => {
   return new IORedis(redisUrl, {
     maxRetriesPerRequest: null,
-
     enableReadyCheck: true,
-
-    retryStrategy(times) {
-      return Math.min(times * 50, 2000);
-    },
+    retryStrategy: (times) => Math.min(times * 50, 2000),
   });
 };
 
 export const createQueueProducerConnection = (
-  queue_name: string,
-  redisConnection: ConnectionOptions,
-  defaultJobOptions = {
-    attempts: 3,
-    backoff: {
-      type: 'exponential',
-      delay: 2000,
-    },
-    removeOnComplete: 100,
-    removeOnFail: 1000,
-  },
+  queueName: string,
+  redis: IORedis,
+  defaultJobOptions?: JobsOptions,
 ) => {
-  return new Queue(queue_name, {
-    connection: redisConnection,
-    defaultJobOptions,
+  return new Queue(queueName, {
+    connection: redis,
+    defaultJobOptions: defaultJobOptions ?? {
+      attempts: 3,
+      backoff: {
+        type: 'exponential',
+        delay: 2000,
+      },
+      removeOnComplete: 100,
+      removeOnFail: 1000,
+    },
   });
 };

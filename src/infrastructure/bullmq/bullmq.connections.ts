@@ -15,7 +15,7 @@ export const createQueueProducerConnection = (
   defaultJobOptions?: JobsOptions,
 ) => {
   return new Queue(queueName, {
-    connection: redis,
+    connection: redis.options,
     defaultJobOptions: defaultJobOptions ?? {
       attempts: 3,
       backoff: {

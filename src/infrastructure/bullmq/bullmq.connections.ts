@@ -1,21 +1,20 @@
-import IORedis from 'bullmq/node_modules/ioredis';
-import { JobsOptions, Queue } from 'bullmq';
+import { ConnectionOptions, JobsOptions, Queue } from 'bullmq';
 
-export const createRedisClient = (redisUrl: string): IORedis => {
-  return new IORedis(redisUrl, {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: true,
-    retryStrategy: (times) => Math.min(times * 50, 2000),
-  });
+export const bullMqConnection: ConnectionOptions = {
+  host: process.env.REDIS_HOST ?? 'localhost',
+  port: Number(process.env.REDIS_PORT ?? 6379),
+  password: process.env.REDIS_PASSWORD,
+  maxRetriesPerRequest: null,
+  enableReadyCheck: true,
 };
 
 export const createQueueProducerConnection = (
   queueName: string,
-  redis: IORedis,
+  connection: ConnectionOptions = bullMqConnection,
   defaultJobOptions?: JobsOptions,
 ) => {
   return new Queue(queueName, {
-    connection: redis,
+    connection,
     defaultJobOptions: defaultJobOptions ?? {
       attempts: 3,
       backoff: {

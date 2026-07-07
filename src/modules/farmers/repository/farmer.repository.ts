@@ -5,6 +5,7 @@ import { DrizzleService } from '../../../infrastructure/database/drizzle.service
 import { DbExecutorService } from '../../../infrastructure/database/db-executor.service';
 import { Injectable } from '@nestjs/common';
 import { farmerMlProfiles } from '../../../infrastructure/database/schema/farmer-ml-profiles.schema';
+import { Farmer } from '../dto/farmer.dto';
 
 @Injectable()
 export class FarmerRepository {
@@ -33,21 +34,19 @@ export class FarmerRepository {
     return farmersList;
   }
 
-  async getFarmerById(id: string) {
+  async getFarmerById(id: string):Promise<Farmer> {
     const farmer = await this.dbService.db
       .select()
       .from(farmers)
       .where(eq(farmers.id, id))
-      .get();
-    return farmer;
+    return farmer[0];
   }
   async getFarmerMlProfileByFarmerId(farmerId: string) {
     const farmerMlProfile = await this.dbService.db
       .select()
       .from(farmerMlProfiles)
       .where(eq(farmerMlProfiles.farmerId, farmerId))
-      .get();
-    return farmerMlProfile;
+    return farmerMlProfile[0];
   }
 
   async updateFarmer(id: string, updateFarmerDto: CreateFarmerDto) {

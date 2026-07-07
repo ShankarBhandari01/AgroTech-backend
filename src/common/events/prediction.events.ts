@@ -1,0 +1,20 @@
+import { PredictPayload } from '../../modules/machine-learning/interfaces/prediction.interface';
+
+export enum PredictionEvents {
+  STARTED = 'prediction.started',
+  REQUESTED = 'prediction.requested',
+  COMPLETED = 'prediction.completed',
+  FAILED = 'prediction.failed',
+  PROCESSING = 'prediction.processing',
+}
+
+export interface PredictionFailedEvent {
+  jobId: string;
+  error: string;
+}
+
+export interface PredictionRequestedEvent {
+  jobId: string;
+  farmerId: string;
+  payload: PredictPayload;
+}

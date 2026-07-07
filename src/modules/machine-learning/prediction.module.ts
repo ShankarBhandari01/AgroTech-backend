@@ -3,12 +3,15 @@ import { PredictionController } from './controller/prediction.controller';
 import { Module } from '@nestjs/common';
 import { LoggerService } from '../../infrastructure/logger/logger.service';
 import { PredictUseCase } from './use-cases/predict.usecase';
-import { PredictionProducer } from './use-cases/prediction.producer';
+import { PredictionProducer } from '../workers/prediction.producer';
 import { PredictionFeatureBuilder } from './feature-engineering/mapper/farmer-to-predict-dto.mapper';
 import { FarmerRepository } from '../farmers/repository/farmer.repository';
 import { DbExecutorService } from '../../infrastructure/database/db-executor.service';
 import { DrizzleService } from '../../infrastructure/database/drizzle.service';
 import { MLService } from '../../integrations/ML/ML.client';
+import { WeatherService } from '../weather/service/weather.service';
+import { PredictionListener } from './events/prediction.listener';
+import { PredictionRepository } from './repository/prediction.repository';
 
 @Module({
   controllers: [PredictionController],
@@ -18,11 +21,14 @@ import { MLService } from '../../integrations/ML/ML.client';
     MLService,
     LoggerService,
     PredictUseCase,
-    PredictionProducer,
     PredictionFeatureBuilder,
     FarmerRepository,
     DbExecutorService,
     DrizzleService,
+    WeatherService,
+    PredictionListener,
+    PredictionRepository,
+    PredictionProducer,
   ],
 
   exports: [PredictionService],

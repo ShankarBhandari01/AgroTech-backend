@@ -15,6 +15,20 @@
       "when": 1783287847157,
       "tag": "0001_tan_scarlet_witch",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1783431162145,
+      "tag": "0002_brave_adam_warlock",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1783432381398,
+      "tag": "0003_square_the_order",
+      "breakpoints": true
     }
   ]
 }

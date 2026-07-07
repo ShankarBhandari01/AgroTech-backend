@@ -14,7 +14,7 @@ import { PredictUseCase } from '../use-cases/predict.usecase';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import type { FastifyReply } from 'fastify';
 
-@Controller('ML')
+@Controller('ml')
 export class PredictionController {
   constructor(
     private readonly predictUseCase: PredictUseCase,
@@ -24,7 +24,7 @@ export class PredictionController {
   @Post('farmers/:farmerId/predict')
   async predict(@Param('farmerId') farmerId: string) {
     try {
-      return await this.predictUseCase.createPrediction(farmerId);
+      return await this.predictUseCase.execute(farmerId);
     } catch (error) {
       this.logger.error('AI prediction error:', error);
       throw error;

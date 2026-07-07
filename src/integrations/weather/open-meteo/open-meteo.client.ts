@@ -2,7 +2,6 @@ import { Injectable, BadGatewayException } from '@nestjs/common';
 
 import {
   OpenMeteoForecastResponse,
-  WeatherSnapshot,
 } from '../interfaces/weather.interface';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { HttpClientService } from '../../../infrastructure/http/http-client.service';
@@ -49,29 +48,8 @@ export class OpenMeteoClient {
   async getSnapshot(
     latitude: number,
     longitude: number,
-  ): Promise<WeatherSnapshot> {
+  ): Promise<OpenMeteoForecastResponse> {
     const forecast = await this.getForecast(latitude, longitude);
-
-    const daily = forecast.daily;
-
-    const rainfall = daily.rain_sum ?? daily.precipitation_sum;
-
-    const rainfall7d = rainfall.reduce((total, value) => total + value, 0);
-
-    return {
-      latitude,
-
-      longitude,
-
-      temperatureMax: daily.temperature_2m_max[0],
-
-      temperatureMin: daily.temperature_2m_min[0],
-
-      rainfall24h: rainfall[0] ?? 0,
-
-      rainfall7d,
-
-      capturedAt: new Date(),
-    };
+    return forecast;
   }
 }

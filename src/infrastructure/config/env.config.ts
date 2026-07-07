@@ -39,5 +39,7 @@ export default () => ({
   },
   weather: {
     nasaApiUrl: process.env.NASA_WERATHER_API,
+    chirpsUrl: process.env.CHIRPS_URL,
+    gdoUrl: process.env.GDO_URL,
   },
 });

@@ -1,8 +1,13 @@
 import { Type } from 'class-transformer';
-import { IsNumber } from 'class-validator';
+import { IsNumber, IsString } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class PredictDto {
+  @Type(() => String)
+  @ApiProperty()
+  @IsString()
+  farmerId: string;
+
   @Type(() => Number)
   @ApiProperty()
   @IsNumber()
@@ -124,6 +129,7 @@ export class PredictDto {
   head_gender: number;
 
   constructor(
+    farmerId: string,
     yield_value: number,
     has_extension_access: number,
     household_max_education: number,
@@ -149,6 +155,7 @@ export class PredictDto {
     received_credit: number,
     head_gender: number,
   ) {
+    this.farmerId = farmerId;
     this.yield_value = yield_value;
     this.has_extension_access = has_extension_access;
     this.household_max_education = household_max_education;

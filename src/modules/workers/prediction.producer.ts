@@ -1,50 +1,42 @@
-
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-
-import { ConnectionOptions, Queue, QueueEvents } from 'bullmq';
-
-import { JOBS, QUEUES } from '../../../infrastructure/bullmq/bullmq.constants';
-
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Queue, QueueEvents } from 'bullmq';
+import { JOBS, QUEUES } from '../../infrastructure/bullmq/bullmq.constants';
 import {
-  createRedisClient,
   createQueueProducerConnection,
-} from '../../../infrastructure/bullmq/bullmq.connections';
-import { PredictPayload } from '../interfaces/prediction.interface';
-import { ConfigService } from '@nestjs/config';
-import { TelemetryService } from '../../../infrastructure/observability/telemetry.service';
-import { LoggerService } from '../../../infrastructure/logger/logger.service';
-import IORedis from 'bullmq/node_modules/ioredis';
+  bullMqConnection,
+} from '../../infrastructure/bullmq/bullmq.connections';
+import { PredictPayload } from '../machine-learning/interfaces/prediction.interface';
+import { LoggerService } from '../../infrastructure/logger/logger.service';
+import { PredictionEvents } from '../../common/events/prediction.events';
 
 @Injectable()
 export class PredictionProducer implements OnModuleInit, OnModuleDestroy {
   private readonly queue: Queue;
-  private readonly queueEvents!: QueueEvents;
-  private readonly redis: IORedis;
-  private readonly redisUrl: string;
+  private readonly queueEvents: QueueEvents;
 
   constructor(
-    private readonly configService: ConfigService,
     private readonly loggerService: LoggerService,
-    private readonly telemetryService: TelemetryService,
+    private readonly eventEmitter: EventEmitter2,
   ) {
-    this.redisUrl =
-      this.configService.get<string>('redis.url') || 'redis://localhost:6379';
-    this.redis = createRedisClient(this.redisUrl);
-
-    this.queue = createQueueProducerConnection(
-      QUEUES.PREDICTION,
-      this.redis,
-    );
-
+    this.queue = createQueueProducerConnection(QUEUES.PREDICTION);
     this.queueEvents = new QueueEvents(QUEUES.PREDICTION, {
-      connection: this.redis,
+      connection: bullMqConnection,
     });
   }
 
   async enqueuePrediction(data: PredictPayload) {
-    return this.queue.add(JOBS.PREDICT, data, {
+    const job = await this.queue.add(JOBS.PREDICT, data, {
       priority: 1,
+      attempts: 3,
     });
+    // send events
+    await this.eventEmitter.emitAsync(PredictionEvents.REQUESTED, {
+      job: job.id,
+      farmerId: data.farmerId,
+      data: data,
+    });
+    return job;
   }
   async getPredictionStatus(jobId: string) {
     const job = await this.queue.getJob(jobId);
@@ -60,21 +52,44 @@ export class PredictionProducer implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleInit() {
+    this.queueEvents.on('active', ({ jobId }) => {
+      this.loggerService.info(`[QUEUE] Job ${jobId} started`);
+
+      this.eventEmitter.emit(PredictionEvents.STARTED, {
+        jobId,
+      });
+    });
+
     this.queueEvents.on('completed', ({ jobId, returnvalue }) => {
       this.loggerService.info(`[QUEUE] Job ${jobId} completed`);
       this.loggerService.info(`Result: ${JSON.stringify(returnvalue)}`);
-      // emit websocket / update DB / analytics
+
+      this.eventEmitter.emit(PredictionEvents.COMPLETED, {
+        jobId: jobId,
+        results: returnvalue,
+      });
     });
 
     this.queueEvents.on('failed', ({ jobId, failedReason }) => {
       this.loggerService.error(`[QUEUE] Job ${jobId} failed`);
       this.loggerService.error(`Reason: ${JSON.stringify(failedReason)}`);
+
+      this.eventEmitter.emit(PredictionEvents.FAILED, {
+        jobId: jobId,
+        results: failedReason,
+      });
     });
     this.queueEvents.on('progress', ({ jobId, data }) => {
       this.loggerService.info(
         `[QUEUE] Job ${jobId} progress, data: ${JSON.stringify(data)}`,
       );
+
+      this.eventEmitter.emit(PredictionEvents.PROCESSING, {
+        jobId: jobId,
+        results: data,
+      });
     });
+
     this.queueEvents.on('stalled', ({ jobId }) => {
       this.loggerService.warn(`[QUEUE] Job ${jobId} stalled`);
     });

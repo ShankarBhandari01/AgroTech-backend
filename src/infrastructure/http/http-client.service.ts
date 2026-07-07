@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
-import { AxiosRequestConfig } from 'axios';
+import { AxiosError, AxiosRequestConfig } from 'axios';
 import { LoggerService } from '../logger/logger.service';
 
 @Injectable()
@@ -19,7 +19,12 @@ export class HttpClientService {
     } catch (error: any) {
       this.logger.error(`GET ${url} failed`, error);
 
-      throw error;
+      const err = error as AxiosError;
+
+      console.log(err.response?.status);
+      console.log(err.response?.data);
+
+      throw err;
     }
   }
 

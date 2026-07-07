@@ -27,9 +27,7 @@ export class MLService {
     private readonly telemetry: TelemetryService,
   ) {
     const secretKey = this.configService.get<string>('ai.serviceKey');
-
     this.baseUrl = this.configService.getOrThrow<string>('ai.serviceUrl');
-
     this.authorization = `Bearer ${secretKey}`;
   }
 

@@ -1,4 +1,5 @@
 export interface PredictPayload {
+  farmerId:string;
   yield_value: number;
   has_extension_access: number;
   household_max_education: number;

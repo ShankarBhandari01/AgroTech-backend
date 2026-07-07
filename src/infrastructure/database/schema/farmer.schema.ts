@@ -2,7 +2,7 @@ import { pgTable, uuid, varchar, timestamp } from 'drizzle-orm/pg-core';
 import { tenants } from './tenant.schema';
 import { relations } from 'drizzle-orm/relations';
 import { farmerMlProfiles } from './farmer-ml-profiles.schema';
-
+import { real } from 'drizzle-orm/pg-core';
 export const farmers = pgTable('farmers', {
   id: uuid('id').defaultRandom().primaryKey(),
 
@@ -21,6 +21,8 @@ export const farmers = pgTable('farmers', {
   state: varchar('state', { length: 100 }),
   lga: varchar('lga', { length: 100 }),
   status: varchar('status', { length: 50 }).default('active').notNull(),
+  latitude: real('latitude'),
+  longitude: real('longitude'),
   profilePicture: varchar('profile_picture', { length: 255 }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });

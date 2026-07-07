@@ -1,4 +1,5 @@
-import { MiddlewareConsumer, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './modules/auth/auth.module';
 import { DrizzleModule } from './infrastructure/database/drizzle.module';
@@ -20,9 +21,11 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { FarmerModule } from './modules/farmers/farmer.module';
 import { HttpModuleLocal } from './infrastructure/http/http.module';
 import { IntegrationModule } from './integrations/integration.module';
+import { WeatherModule } from './modules/weather/weather.module';
 
 @Module({
   imports: [
+    EventEmitterModule.forRoot(),
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: [`.env.${process.env.NODE_ENV}`, `.env`],
@@ -43,6 +46,7 @@ import { IntegrationModule } from './integrations/integration.module';
     FarmerModule,
     HttpModuleLocal,
     IntegrationModule,
+    WeatherModule,
   ],
   // globle
   providers: [

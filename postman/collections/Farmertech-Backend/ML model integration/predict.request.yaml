@@ -1,4 +1,8 @@
 $kind: http-request
-url: ""
-method: GET
+name: predict
+url: "{{BaseUrl}}/ml/farmers/:farmerId/predict"
+method: POST
+pathVariables:
+  - key: farmerId
+    value: 0e548dfc-4f6f-40f5-a854-ba17746a7150
 order: 1783369820260

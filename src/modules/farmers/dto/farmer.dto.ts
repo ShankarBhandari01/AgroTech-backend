@@ -23,4 +23,7 @@ export interface Farmer {
 
   age?: number;
   crops?: string[];
+
+  latitude?: number;
+  longitude?: number;
 }

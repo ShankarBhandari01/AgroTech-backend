@@ -1,3 +1,4 @@
+
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 
 import { ConnectionOptions, Queue, QueueEvents } from 'bullmq';
@@ -12,7 +13,7 @@ import { PredictPayload } from '../interfaces/prediction.interface';
 import { ConfigService } from '@nestjs/config';
 import { TelemetryService } from '../../../infrastructure/observability/telemetry.service';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
-import IORedis from 'ioredis';
+import IORedis from 'bullmq/node_modules/ioredis';
 
 @Injectable()
 export class PredictionProducer implements OnModuleInit, OnModuleDestroy {

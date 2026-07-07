@@ -1,4 +1,4 @@
-import IORedis from 'ioredis';
+import IORedis from 'bullmq/node_modules/ioredis';
 import { JobsOptions, Queue } from 'bullmq';
 
 export const createRedisClient = (redisUrl: string): IORedis => {
@@ -15,7 +15,7 @@ export const createQueueProducerConnection = (
   defaultJobOptions?: JobsOptions,
 ) => {
   return new Queue(queueName, {
-    connection: redis.options,
+    connection: redis,
     defaultJobOptions: defaultJobOptions ?? {
       attempts: 3,
       backoff: {

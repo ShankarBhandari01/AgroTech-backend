@@ -1,10 +1,10 @@
 {
   "name": "agri-saas-backend",
-  "version": "0.0.1",
-  "description": "",
-  "author": "",
+  "version": "0.0.2",
+  "description": "Agri-SaaS Backend, Farm Intelligence, Farm Management System, Farm Analytics, Crop Monitoring, Precision Agriculture, IoT Integration, Data-Driven Farming, Sustainable Agriculture Solutions",
+  "author": "shankar bhandari <shankar.bhandari@example.com>",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "LICENSED",
   "scripts": {
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

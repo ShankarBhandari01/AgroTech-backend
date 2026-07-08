@@ -8,14 +8,14 @@ import {
   jsonb,
 } from 'drizzle-orm/pg-core';
 
-import { farmers } from './farmer.schema';
+import { farmersProfiles } from '../users/farmer.schema';
 import { relations } from 'drizzle-orm';
 
 export const farmerMlProfiles = pgTable('farmers_ml_profiles', {
   id: uuid('id').defaultRandom().primaryKey(),
 
   farmerId: uuid('farmer_id')
-    .references(() => farmers.id, {
+    .references(() => farmersProfiles.userId, {
       onDelete: 'cascade',
     })
     .notNull()
@@ -88,9 +88,9 @@ export const farmerMlProfiles = pgTable('farmers_ml_profiles', {
 export const farmerMlProfilesRelations = relations(
   farmerMlProfiles,
   ({ one }) => ({
-    farmer: one(farmers, {
+    farmer: one(farmersProfiles, {
       fields: [farmerMlProfiles.farmerId],
-      references: [farmers.id],
+      references: [farmersProfiles.userId],
     }),
   }),
 );

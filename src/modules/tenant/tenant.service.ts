@@ -2,30 +2,20 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { TenantRepository } from './repository/tenant.repository';
 import { slugify } from '../../common/utils/slugify.util';
 import { LoggerService } from '../../infrastructure/logger/logger.service';
+import { RegisterTenantDto } from './dto/tenant.dto';
+import { TenantUsecase } from './tenantUsecase/tenant-usecase';
+import { BaseService } from '../../shared/base/base.service';
 
 @Injectable()
 export class TenantService {
   constructor(
     private readonly tenantRepository: TenantRepository,
     private readonly logger: LoggerService,
+    private readonly usecase: TenantUsecase,
   ) {}
 
-  async createTenant(tenantName: string) {
-    try {
-      // generate slug from tenant name
-      const slug = slugify(tenantName);
-
-      const tenant = await this.tenantRepository.createTenant({
-        name: tenantName,
-        slug: slug,
-      });
-
-      this.logger.info('Tenant created:', tenant);
-      return tenant;
-    } catch (error) {
-      this.logger.error('Failed to create tenant:', error);
-      throw new UnauthorizedException('Failed to create tenant');
-    }
+  async createTenant(tenant: RegisterTenantDto) {
+    return await this.usecase.execute(tenant);
   }
 
   async getTenantById(id: string | null) {
@@ -40,5 +30,8 @@ export class TenantService {
       this.logger.error('Failed to retrieve tenant:', error);
       throw new UnauthorizedException('Failed to retrieve tenant');
     }
+  }
+  async findTenantsBySlug(slug: string) {
+    return await this.findTenantsBySlug(slug);
   }
 }

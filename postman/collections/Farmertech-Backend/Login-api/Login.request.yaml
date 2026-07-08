@@ -2,11 +2,13 @@ $kind: http-request
 name: Login
 url: "{{BaseUrl}}/auth/login"
 method: POST
+headers:
+  X-Tenant: FarmerXential-Org
 body:
   type: json
   content: |-
     {
-        "email":"iamshankarbhandari@gmail.com",
-        "password":"Coventry@123"
+        "email":"admin@platform.com",
+        "password":"admin@123"
     }
 order: 1779989615747

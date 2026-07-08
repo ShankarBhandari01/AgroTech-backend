@@ -29,6 +29,7 @@ import { RoleEnum } from '../../../common/enums/role.enum';
 import { Permission } from '../../../shared/constants/permissions.constants';
 import { assignAuthCookies, logout } from '../../../common/utils/cookies.util';
 import { CurrentUser } from '../../../common/decorators/current.user';
+import { createResponse } from '../../../common/utils/api-response-helper';
 
 @Controller('/auth')
 export class AuthController {
@@ -36,8 +37,7 @@ export class AuthController {
 
   @Get('/me')
   @HttpCode(HttpStatus.OK)
-  async getMe(
-    @Res({ passthrough: true }) response: FastifyReply) {
+  async getMe(@Res({ passthrough: true }) response: FastifyReply) {
     const user = await this.authService.getCurrentUser();
     response.send({
       message: 'Current user fetched successfully',
@@ -92,24 +92,18 @@ export class AuthController {
       role: savedRole,
     });
   }
-
+  // this register is for tenants user
   @Post('/register-tenant-user')
   @HttpCode(HttpStatus.CREATED)
-  async register(
-    @Body() dto: RegisterDto,
-    @Res({ passthrough: true }) response: FastifyReply,
-  ) {
+  async register(@Body() dto: RegisterDto) {
     const user = await this.authService.register(dto);
-
-    response.send({
-      message: 'Registration successful',
-      user,
-    });
+    return createResponse(user, 'Registration successful');
   }
 
   @Public()
   @Post('/login')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(TenantGuard)
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) response: FastifyReply,

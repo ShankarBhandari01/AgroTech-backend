@@ -1,10 +1,10 @@
 import { CreateFarmerDto } from '../dto/create.farmer.dto';
-import { farmers } from '../../../infrastructure/database/schema/farmer.schema';
+import { farmersProfiles } from '../../../infrastructure/database/schemas/users/farmer.schema';
 import { eq, count } from 'drizzle-orm';
 import { DrizzleService } from '../../../infrastructure/database/drizzle.service';
 import { DbExecutorService } from '../../../infrastructure/database/db-executor.service';
 import { Injectable } from '@nestjs/common';
-import { farmerMlProfiles } from '../../../infrastructure/database/schema/farmer-ml-profiles.schema';
+import { farmerMlProfiles } from '../../../infrastructure/database/schemas/farmersML/farmer-ml-profiles.schema';
 import { Farmer } from '../dto/farmer.dto';
 
 @Injectable()
@@ -13,10 +13,11 @@ export class FarmerRepository {
     readonly dbExecutor: DbExecutorService,
     readonly dbService: DrizzleService,
   ) {}
+  async createProfileTx(tx: any, data) {}
 
   async createFarmer(farmerDto: CreateFarmerDto) {
     const farmer = await this.dbService.db
-      .insert(farmers)
+      .insert(farmersProfiles)
       .values(farmerDto)
       .returning();
     return farmer[0];
@@ -24,44 +25,44 @@ export class FarmerRepository {
 
   async createFarmersList(farmersDtos: CreateFarmerDto[]) {
     const farmerslist = await this.dbService.db
-      .insert(farmers)
+      .insert(farmersProfiles)
       .values(farmersDtos)
       .returning();
     return farmerslist;
   }
   async getAllFarmers() {
-    const farmersList = await this.dbService.db.select().from(farmers);
+    const farmersList = await this.dbService.db.select().from(farmersProfiles);
     return farmersList;
   }
 
-  async getFarmerById(id: string):Promise<Farmer> {
+  async getFarmerById(id: string): Promise<Farmer> {
     const farmer = await this.dbService.db
       .select()
-      .from(farmers)
-      .where(eq(farmers.id, id))
+      .from(farmersProfiles)
+      .where(eq(farmersProfiles.userId, id));
     return farmer[0];
   }
   async getFarmerMlProfileByFarmerId(farmerId: string) {
     const farmerMlProfile = await this.dbService.db
       .select()
       .from(farmerMlProfiles)
-      .where(eq(farmerMlProfiles.farmerId, farmerId))
+      .where(eq(farmerMlProfiles.farmerId, farmerId));
     return farmerMlProfile[0];
   }
 
   async updateFarmer(id: string, updateFarmerDto: CreateFarmerDto) {
     const farmer = await this.dbService.db
-      .update(farmers)
+      .update(farmersProfiles)
       .set(updateFarmerDto)
-      .where(eq(farmers.id, id))
+      .where(eq(farmersProfiles.userId, id))
       .returning();
     return farmer[0];
   }
 
   async deleteFarmer(id: string) {
     const farmer = await this.dbService.db
-      .delete(farmers)
-      .where(eq(farmers.id, id))
+      .delete(farmersProfiles)
+      .where(eq(farmersProfiles.userId, id))
       .returning();
     return farmer[0];
   }
@@ -74,9 +75,13 @@ export class FarmerRepository {
     const offset = (page - 1) * limit;
 
     const [farmersList, totalResult] = await Promise.all([
-      this.dbService.db.select().from(farmers).limit(limit).offset(offset),
+      this.dbService.db
+        .select()
+        .from(farmersProfiles)
+        .limit(limit)
+        .offset(offset),
 
-      this.dbService.db.select({ total: count() }).from(farmers),
+      this.dbService.db.select({ total: count() }).from(farmersProfiles),
     ]);
 
     const total = Number(totalResult[0].total);

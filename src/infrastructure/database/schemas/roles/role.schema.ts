@@ -1,12 +1,11 @@
 import { pgTable, uuid, varchar, timestamp, pgEnum } from 'drizzle-orm/pg-core';
-import { tenants } from './tenant.schema';
+import { tenants } from '../tenants/tenant.schema';
 import { relations } from 'drizzle-orm';
 import { rolePermissions } from './role.permission.schema';
-import { users } from './user.schema';
+import { users } from '../users/user.schema';
 
 export const roles = pgTable('roles', {
   id: uuid('id').defaultRandom().primaryKey(),
-
   tenantId: uuid('tenant_id')
     .references(() => tenants.id, {
       onDelete: 'cascade',

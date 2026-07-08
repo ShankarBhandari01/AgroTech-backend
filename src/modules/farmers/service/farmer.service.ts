@@ -12,6 +12,7 @@ export class FarmerService {
     private readonly logger: LoggerService,
   ) {}
 
+
   async createFarmer(farmerDto: CreateFarmerDto) {
     this.logger.info('Creating a new farmer', { farmerDto });
     const tenantId = this.context.getStore().tenantId;
@@ -43,10 +44,7 @@ export class FarmerService {
     this.logger.info(
       `Fetching farmers with pagination - Page: ${page}, Limit: ${limit}`,
     );
-    return await this.farmerRepository.getAllFarmersWithPagination(
-      page,
-      limit
-    );
+    return await this.farmerRepository.getAllFarmersWithPagination(page, limit);
   }
 
   async getFarmerById(id: string) {

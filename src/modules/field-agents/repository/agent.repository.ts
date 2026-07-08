@@ -13,4 +13,5 @@ export class AgentRepository extends BaseRepository {
   ) {
     super(dbExecutor, dbService, logger);
   }
+  async createProfileTx(tx: any, data) {}
 }

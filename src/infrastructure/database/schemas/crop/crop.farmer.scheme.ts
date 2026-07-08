@@ -1,5 +1,5 @@
 import { pgTable, uuid, timestamp, primaryKey } from 'drizzle-orm/pg-core';
-import { farmers } from './farmer.schema';
+import { farmersProfiles } from '../users/farmer.schema';
 import { crops } from './crop.schema';
 import { relations } from 'drizzle-orm/relations';
 
@@ -7,7 +7,7 @@ export const farmersCrops = pgTable(
   'farmers_crops',
   {
     farmerId: uuid('farmer_id')
-      .references(() => farmers.id, {
+      .references(() => farmersProfiles.userId, {
         onDelete: 'cascade',
       })
       .notNull(),
@@ -29,9 +29,9 @@ export const farmersCrops = pgTable(
 );
 
 export const farmersCropsRelations = relations(farmersCrops, ({ one }) => ({
-  farmer: one(farmers, {
+  farmer: one(farmersProfiles, {
     fields: [farmersCrops.farmerId],
-    references: [farmers.id],
+    references: [farmersProfiles.userId],
   }),
 
   crop: one(crops, {

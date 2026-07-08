@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   Query,
@@ -10,15 +12,13 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { TenantService } from './tenant.service';
-import { Public } from '../../common/decorators/roles.decorator';
-import { TenantDTO } from './dto/tenant.dto';
 
-import type { FastifyReply } from 'fastify';
+import { RegisterTenantDto } from './dto/tenant.dto';
+import { createResponse } from '../../common/utils/api-response-helper';
 @Controller('/tenant')
 export class TenantController {
   constructor(private readonly tenantService: TenantService) {}
 
-  @Public()
   @Get()
   async getTenantInfo(@Query('id') tenantId: string) {
     const tenant = await this.tenantService.getTenantById(tenantId);
@@ -28,11 +28,9 @@ export class TenantController {
   }
 
   @Post('/create')
-  async createTenant(
-    @Body() dto: TenantDTO,
-    @Res({ passthrough: true }) response: FastifyReply,
-  ) {
-    const result = await this.tenantService.createTenant(dto.name);
-    response.send(result);
+  @HttpCode(HttpStatus.CREATED)
+  async createTenant(@Body() dto: RegisterTenantDto) {
+    const result = await this.tenantService.createTenant(dto);
+    return createResponse(result);
   }
 }

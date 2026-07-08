@@ -7,6 +7,7 @@ body:
   content: |-
     {
       "firstName": "Baba",
+      "age":"2qe",
       "lastName": "Musa",
       "email": "baba.musa@example.com",
       "phoneNumber": "0803 123 4567",

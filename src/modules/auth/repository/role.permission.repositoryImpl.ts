@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { DrizzleService } from '../../../infrastructure/database/drizzle.service';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
-import { permissions } from '../../../infrastructure/database/schema/permissions.schema';
+import { permissions } from '../../../infrastructure/database/schemas/roles/permissions.schema';
 import { eq, inArray, and } from 'drizzle-orm';
 import { DbExecutorService } from '../../../infrastructure/database/db-executor.service';
 import { RolePermissionRepository } from '../repository/role.permission.repository';
-import { rolePermissions } from '../../../infrastructure/database/schema/role.permission.schema';
+import { rolePermissions } from '../../../infrastructure/database/schemas/roles/role.permission.schema';
 
 @Injectable()
 export class RolePermissionRepositoryImpl implements RolePermissionRepository {

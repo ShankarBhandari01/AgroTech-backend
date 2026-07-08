@@ -1,37 +1,42 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { UserRepository } from '../repository/user.repository';
 import { PasswordService } from '../../../common/utils/password.util';
 import { RedisService } from '../../../infrastructure/cache/redis.service';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
-import { JwtService } from '@nestjs/jwt';
 import {
   REDIS_KEYS,
   REDIS_TTL,
 } from '../../../infrastructure/cache/redis.constants';
 import { InvalidCredentialsException } from '../../../common/custom exceptions/InvalidCredentialsException';
-import { roles } from '../../../infrastructure/database/schema/role.schema';
-import { ConfigService } from '@nestjs/config';
 import { JwtTokenService } from '../service/jwt.token.service';
-import { Permission } from '../../../shared/constants/permissions.constants';
-import { Exception } from 'bullmq';
-import { permissions } from '../../../infrastructure/database/schema/permissions.schema';
-import { PermissionDto } from '../../../common/dto/permission.dto';
+import { RequestContextService } from '../../../common/request-context/request-context.service';
+import { TenantRepository } from '../../tenant/repository/tenant.repository';
 
 @Injectable()
 export class LoginUserUseCase {
   constructor(
+    private readonly tenantsRepository: TenantRepository,
     private readonly jwtTokenService: JwtTokenService,
     private readonly redis: RedisService,
     private readonly userRepository: UserRepository,
     private readonly passwordService: PasswordService,
     private readonly logger: LoggerService,
+    private readonly ctx: RequestContextService,
   ) {}
 
   async execute(email: string, password: string) {
-    this.logger.info(`Attempting to log in user with email: ${email}`);
+    const slug = this.ctx.getStore().tenantSlug;
+    this.logger.info(
+      `Attempting to log in user with email: ${email} and Slug: ${slug}`,
+    );
 
+    if (!slug) {
+      throw new NotFoundException('Slug name not found');
+    }
+    const tenant = await this.tenantsRepository.findTenantsBySlug(slug);
     const user = await this.userRepository.findByEmail(
       email.toLocaleLowerCase(),
+      tenant.id,
     );
 
     if (!user) {

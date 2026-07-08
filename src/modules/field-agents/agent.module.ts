@@ -7,6 +7,8 @@ import { DbExecutorService } from '../../infrastructure/database/db-executor.ser
 import { PasswordService } from '../../common/utils/password.util';
 import { RegisterUserUseCase } from '../../modules/auth/use-cases/register-user.usecase';
 import { AuthModule } from '../auth/auth.module';
+import { FarmerService } from '../farmers/service/farmer.service';
+import { FarmerRepository } from '../farmers/repository/farmer.repository';
 
 @Module({
   imports: [AuthModule],
@@ -18,5 +20,6 @@ import { AuthModule } from '../auth/auth.module';
     DbExecutorService,
     RegisterUserUseCase,
   ],
+  exports: [AgentModule],
 })
 export class AgentModule {}

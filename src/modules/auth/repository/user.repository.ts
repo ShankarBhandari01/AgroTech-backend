@@ -1,20 +1,25 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import { DrizzleService } from '../../../infrastructure/database/drizzle.service';
-import { users } from '../../../infrastructure/database/schema/user.schema';
+import { users } from '../../../infrastructure/database/schemas/users/user.schema';
 import { DbExecutorService } from '../../../infrastructure/database/db-executor.service';
 import { User } from '../../../common/types/user-type';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
-import { roles } from '../../../infrastructure/database/schema/role.schema';
+import { roles } from '../../../infrastructure/database/schemas/roles/role.schema';
+import { RoleEnum } from '../../../common/enums/role.enum';
 
 const joins = {
   tenant: true,
-  role: {
+  roles: {
     with: {
-      rolePermissions: {
+      role: {
         with: {
-          permission: true,
+          rolePermissions: {
+            with: {
+              permission: true,
+            },
+          },
         },
       },
     },
@@ -38,19 +43,25 @@ export class UserRepository extends BaseRepository {
       });
     });
   }
-  async findByEmail(email: string): Promise<User | null> {
+  async findByEmail(email: string, tenantId: string): Promise<User | null> {
     return this.dbExecutor.execute(async () => {
       return this.dbService.db.query.users.findFirst({
-        where: eq(users.email, email.toLocaleLowerCase()),
+        where: and(
+          eq(users.email, email.toLocaleLowerCase()),
+          eq(users.tenantId, tenantId),
+        ),
         with: joins,
       });
     });
   }
 
-  async findUserByPhoneNumber(phone: string): Promise<User | null> {
+  async findUserByPhoneNumber(
+    phone: string,
+    tenants: string,
+  ): Promise<User | null> {
     return this.dbExecutor.execute(async () => {
       return this.dbService.db.query.users.findFirst({
-        where: eq(users.phone, phone),
+        where: and(eq(users.phone, phone), eq(users.tenantId, tenants)),
       });
     });
   }
@@ -68,7 +79,6 @@ export class UserRepository extends BaseRepository {
     phone: string;
     passwordHash: string;
     tenantId: string;
-    roleId: string;
   }) {
     const [user] = await this.dbService.db
       .insert(users)
@@ -76,5 +86,16 @@ export class UserRepository extends BaseRepository {
       .returning();
 
     return user;
+  }
+
+  async createProfileTx(tx: any, data: any, profileType: string) {
+    switch(profileType){
+      case RoleEnum.FARMER:
+        break;
+      case RoleEnum.OFFICE_USER:
+        break;
+      case RoleEnum.EXTENSION_WORKER:
+        break;
+    }
   }
 }

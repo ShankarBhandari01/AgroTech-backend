@@ -4,23 +4,30 @@ import {
   MinLength,
   IsString,
   Matches,
+  IsOptional,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { RoleEnum } from '../enums/role.enum';
 
 export class RegisterDto {
   @IsNotEmpty()
   firstName!: string;
+
   @IsNotEmpty()
   lastName!: string;
+
   @IsNotEmpty()
   phone!: string;
+
   @IsNotEmpty()
   address!: string;
+
   @IsNotEmpty()
-  roleId!: string;
+  roles?: RoleEnum[];
 
   @IsEmail()
   @IsString()
+  @Transform(({ value }) => value.trim())
   email!: string;
 
   @IsString()
@@ -32,4 +39,7 @@ export class RegisterDto {
   })
   @Transform(({ value }) => value.trim())
   password!: string;
+
+  @IsOptional()
+  userProfile: any;
 }

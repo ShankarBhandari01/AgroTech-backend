@@ -1,10 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { DrizzleService } from '../../infrastructure/database/drizzle.service';
 import { LoggerService } from '../../infrastructure/logger/logger.service';
 import { DbExecutorService } from '../../infrastructure/database/db-executor.service';
-import { eq, and } from 'drizzle-orm';
-import { roles } from '../../infrastructure/database/schema/role.schema';
-import { users } from '../../infrastructure/database/schema/user.schema';
+import { eq, and, inArray } from 'drizzle-orm';
+import { roles } from '../../infrastructure/database/schemas/roles/role.schema';
+import { users } from '../../infrastructure/database/schemas/users/user.schema';
+import { DBTransaction } from '../../infrastructure/database/types/database.types';
+import { RoleEnum } from '../../common/enums/role.enum';
+import { userRoles } from '../../infrastructure/database/schemas/roles/user.roles';
 @Injectable()
 export class BaseRepository {
   constructor(
@@ -30,9 +33,30 @@ export class BaseRepository {
       phone: string;
       passwordHash: string;
       tenantId: string;
-      roleId: string;
     },
   ): Promise<any> {
-    return await tx.insert(users).values(data).returning();
+    const [user] = await tx.insert(users).values(data).returning();
+    return user;
+  }
+
+  async assignRolesTx(
+    tx: DBTransaction,
+    userId: string,
+    roleNames: RoleEnum[],
+  ) {
+    const rolesnames = await tx
+      .select()
+      .from(roles)
+      .where(inArray(roles.name, roleNames));
+
+    if (rolesnames.length !== roleNames.length) {
+      throw new ConflictException('One or more roles do not exist');
+    }
+    await tx.insert(userRoles).values(
+      rolesnames.map((role: any) => ({
+        userId,
+        roleId: role.id,
+      })),
+    );
   }
 }

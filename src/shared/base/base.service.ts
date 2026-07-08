@@ -1,16 +1,10 @@
-import {
-  ConflictException,
-  Injectable,
-  InternalServerErrorException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { LoggerService } from '../../infrastructure/logger/logger.service';
 import { RegisterUserUseCase } from '../../modules/auth/use-cases/register-user.usecase';
 import { RegisterDto } from '../../common/dto/register.dto';
 import { Trace } from '../../common/decorators/trace.decorator';
 import { LoginUserUseCase } from '../../modules/auth/use-cases/login.usecase';
-import { Role } from '../../common/types/role.type';
 import { LoginDto } from '../../common/dto/login.dto';
-import { User } from '../../common/types/user-type';
 @Injectable()
 export class BaseService {
   constructor(
@@ -20,26 +14,15 @@ export class BaseService {
   ) {}
 
   @Trace('BaseService.register')
-  async register(dto: RegisterDto): Promise<{
-    id: string;
-    email: string;
-    tenantId: string;
-    slug: string;
-  }> {
+  async register(dto: RegisterDto): Promise<any> {
     try {
-      const { user, tenant } = await this.registerUseCase.execute(dto);
-      return {
-        id: user.id,
-        email: user.email,
-        tenantId: tenant.id,
-        slug: tenant.slug,
-      };
+      const createdUser = await this.registerUseCase.execute(dto);
+      return createdUser;
     } catch (error: any) {
       this.logger.error('Registration error:', error.message);
+
       if (error instanceof ConflictException) throw error;
-      throw new InternalServerErrorException(
-        'Registration failed ' + error.message,
-      );
+      throw new BadRequestException('Registration failed ' + error.message);
     }
   }
 

@@ -4,7 +4,6 @@ import {
   Post,
   HttpStatus,
   HttpCode,
-  Res,
   Body,
   Param,
   Put,
@@ -14,7 +13,6 @@ import {
 import { FarmerService } from '../service/farmer.service';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { CreateFarmerDto } from '../dto/create.farmer.dto';
-import type { FastifyReply } from 'fastify';
 import { ApiResponse } from '../../../common/types/apiResponse';
 import { Farmer } from '../dto/farmer.dto';
 import { createResponse } from '../../../common/utils/api-response-helper';
@@ -35,6 +33,7 @@ export class FarmerController {
     const farmer = await this.farmerService.createFarmer(farmerDto);
     return createResponse(farmer, 'Farmer created successfully');
   }
+
   @Post('/all')
   @HttpCode(HttpStatus.CREATED)
   async createFarmersList(
@@ -50,7 +49,6 @@ export class FarmerController {
   async getAllFarmers(): Promise<ApiResponse<Farmer[]>> {
     this.logger.info('Fetching all farmers');
     const farmers = await this.farmerService.getAllFarmers();
-
     return createResponse(farmers, 'Farmers fetched successfully');
   }
 

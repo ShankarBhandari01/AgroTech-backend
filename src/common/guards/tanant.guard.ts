@@ -5,15 +5,15 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { RequestContextService } from '../request-context/request-context.service';
-import { tenants } from '../../infrastructure/database/schema/tenant.schema';
 
 @Injectable()
 export class TenantGuard implements CanActivate {
   constructor(private readonly context: RequestContextService) {}
   canActivate(context: ExecutionContext): boolean {
-    const tenants = this.context.getStore().tenantId;
+    let tenants = this.context.getStore().tenantId;
+    let slug = this.context.getStore().tenantSlug;
 
-    if (!tenants) {
+    if (!tenants && !slug) {
       throw new ForbiddenException('Tenant missing');
     }
 

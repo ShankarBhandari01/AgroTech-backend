@@ -12,13 +12,13 @@ export function initRequestContext({
   context,
   done,
 }: InitRequestContextOptions) {
+  const requestTenants =
+    typeof req.headers['x-tenant'] === 'string' ? req.headers['x-tenant'] : '';
   context.run(
     {
       requestId: randomUUID(),
-      tenantId:
-        typeof req.headers['x-tenant-id'] === 'string'
-          ? req.headers['x-tenant-id']
-          : undefined,
+      tenantId: '',
+      tenantSlug: requestTenants,
     },
     done,
   );

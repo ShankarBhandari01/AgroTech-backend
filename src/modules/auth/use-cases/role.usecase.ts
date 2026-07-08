@@ -1,15 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { RoleRepository } from '../repository/role.repository';
-import { RedisService } from '../../../infrastructure/cache/redis.service';
-import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { PermissionDto } from '../../../common/dto/permission.dto';
 import { RoleDto } from '../../../common/dto/role.dto';
 
 @Injectable()
 export class RoleUseCase {
   constructor(
-    private readonly logger: LoggerService,
-    private readonly redis: RedisService,
     private readonly roleRepository: RoleRepository,
   ) {}
 

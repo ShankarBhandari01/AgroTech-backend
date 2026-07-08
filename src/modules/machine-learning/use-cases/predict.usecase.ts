@@ -49,7 +49,7 @@ export class PredictUseCase {
       weather: openMeteoWeatherData,
     };
     const predictDto = this.farmerFeatureMapper.toPredictDto(farmer, extra);
-
+    
     return this.enqueuePrediction(predictDto);
   }
 

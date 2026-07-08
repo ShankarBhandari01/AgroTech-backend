@@ -3,7 +3,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 export interface RequestContextData {
   requestId: string;
-  tenantId?: string;
+  tenantId: string | '';
+  tenantSlug: string | '';
   userId?: string;
   roleName?: string;
   permissions?: string[];
@@ -21,6 +22,8 @@ export class RequestContextService {
   getStore(): RequestContextData {
     const store = this.als.getStore() ?? {
       requestId: '',
+      tenantId: '',
+      tenantSlug: '',
     };
     return store;
   }

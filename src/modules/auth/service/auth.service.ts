@@ -5,13 +5,10 @@ import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { RoleUseCase } from '../use-cases/role.usecase';
 import { RoleDto } from '../../../common/dto/role.dto';
 import { AssignPermissionsToRoleUseCase } from '../use-cases/assign-permissions-to-role.usecase';
-import { rolePermissions } from '../../../infrastructure/database/schema/role.permission.schema';
 import { AssignPermissionsDto } from '../../../common/dto/assign.permissions.dto';
-import { Role } from '../../../common/types/role.type';
 import { Trace } from '../../../common/decorators/trace.decorator';
 import { BaseService } from '../../../shared/base/base.service';
 import { RedisService } from '../../../infrastructure/cache/redis.service';
-import { RequestContextService } from '../../../common/request-context/request-context.service';
 import { UserUseCase } from '../use-cases/user.usecase';
 
 @Injectable()

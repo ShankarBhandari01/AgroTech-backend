@@ -1,14 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { DrizzleService } from '../../../infrastructure/database/drizzle.service';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { RoleDto } from '../../../common/dto/role.dto';
-import { roles } from '../../../infrastructure/database/schema/role.schema';
-import { permissions } from '../../../infrastructure/database/schema/permissions.schema';
-import { eq, inArray, and } from 'drizzle-orm';
+import { roles } from '../../../infrastructure/database/schemas/roles/role.schema';
+import { permissions } from '../../../infrastructure/database/schemas/roles/permissions.schema';
+import { eq, inArray } from 'drizzle-orm';
 import { DbExecutorService } from '../../../infrastructure/database/db-executor.service';
-import { RolePermissionRepository } from '../repository/role.permission.repository';
-import { rolePermissions } from '../../../infrastructure/database/schema/role.permission.schema';
+import { userRoles } from '../../../infrastructure/database/schemas/roles/user.roles';
+import { DBTransaction } from '../../../infrastructure/database/types/database.types';
+import { RoleEnum } from '../../../common/enums/role.enum';
 
 @Injectable()
 export class RoleRepository extends BaseRepository {
@@ -38,4 +39,5 @@ export class RoleRepository extends BaseRepository {
       });
     });
   }
+
 }

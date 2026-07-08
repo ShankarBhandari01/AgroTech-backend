@@ -1,4 +1,27 @@
 $kind: http-request
-url: ""
-method: GET
+name: create Tenants
+url: "{{BaseUrl}}/tenant/create"
+method: POST
+body:
+  type: json
+  content: |-
+    {   // org name
+        "name": "Green Farmers Cooperative",
+        "type": "COOPERATIVE",
+        // org
+        "phone": "+449800000000",
+        "email": "info@greenfarmers.com",
+        "address": "Kathmandu",
+        "country": "Nepal",
+        // owner
+        "firstName": "Ram",
+        "lastName": "Sharma",
+        "ownerEmail": "ram@greenfarmers.com",
+        "ownerPhone": "+449811111111",
+        "password": "strongpassword"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
 order: 1781909339720

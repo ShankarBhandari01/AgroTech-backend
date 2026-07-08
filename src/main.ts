@@ -18,6 +18,8 @@ import secureSession from '@fastify/secure-session';
 import rateLimit from '@fastify/rate-limit';
 
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { DrizzleService } from './infrastructure/database/drizzle.service';
+import { seedMainFunction } from './infrastructure/database/seeds/seed';
 
 async function bootstrap() {
   console.log('Node Environment: ', process.env.NODE_ENV);
@@ -97,6 +99,9 @@ async function bootstrap() {
   await app.init();
   const fastify = app.getHttpAdapter().getInstance();
   const context = app.get(RequestContextService);
+  // setup seeds
+  const databaseService = app.get(DrizzleService);
+  await seedMainFunction(databaseService);
 
   fastify.addHook('onRequest', (req, reply, done) => {
     initRequestContext({
@@ -105,6 +110,7 @@ async function bootstrap() {
       done,
     });
   });
+  
   await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
 }
 

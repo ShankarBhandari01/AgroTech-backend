@@ -2,7 +2,7 @@ import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import { schema } from './schema/schema';
+import { schema } from './schemas/schema';
 import { ConfigService } from '@nestjs/config';
 import { LoggerService } from '../logger/logger.service';
 

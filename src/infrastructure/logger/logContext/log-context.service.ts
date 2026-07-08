@@ -13,6 +13,7 @@ export class LogContextService {
         requestId: 'bootstrap',
         tenantId: undefined,
         userId: undefined,
+        roleName: '',
       };
     }
   }

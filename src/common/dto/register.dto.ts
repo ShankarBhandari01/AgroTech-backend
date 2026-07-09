@@ -9,7 +9,7 @@ import {
 import { Transform } from 'class-transformer';
 import { RoleEnum } from '../enums/role.enum';
 
-export class RegisterDto {
+export class RegisterDto<T> {
   @IsNotEmpty()
   firstName!: string;
 
@@ -41,5 +41,5 @@ export class RegisterDto {
   password!: string;
 
   @IsOptional()
-  userProfile: any;
+  userProfile?: T;
 }

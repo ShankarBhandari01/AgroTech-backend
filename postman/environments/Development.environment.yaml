@@ -6,4 +6,6 @@ values:
     value: ''
   - key: token
     secret: true
+  - key: BaseUrlLive
+    value: ''
 color: 120

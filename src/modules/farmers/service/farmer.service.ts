@@ -1,8 +1,11 @@
+import { RegisterDto } from '../../../common/dto/register.dto';
 import { RequestContextService } from '../../../common/request-context/request-context.service';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
+import { RegisterUserUseCase } from '../../auth/use-cases/register-user.usecase';
 import { CreateFarmerDto } from '../dto/create.farmer.dto';
 import { FarmerRepository } from '../repository/farmer.repository';
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { FarmerUseCase } from '../useCases/farmer.usecase';
 
 @Injectable()
 export class FarmerService {
@@ -10,29 +13,32 @@ export class FarmerService {
     private readonly farmerRepository: FarmerRepository,
     private readonly context: RequestContextService,
     private readonly logger: LoggerService,
+    private readonly farmerUsecase: FarmerUseCase,
   ) {}
 
-
-  async createFarmer(farmerDto: CreateFarmerDto) {
+  async createFarmer(farmerDto: RegisterDto<CreateFarmerDto>) {
     this.logger.info('Creating a new farmer', { farmerDto });
-    const tenantId = this.context.getStore().tenantId;
-    Object.assign(farmerDto, { tenantId });
-    return this.farmerRepository.createFarmer(farmerDto);
+    if (!farmerDto.userProfile) {
+      throw new BadRequestException('Farmer profile data not present.');
+    }
+    return this.farmerUsecase.createFarmer(farmerDto);
   }
 
-  async createFarmersList(farmersDtos: CreateFarmerDto[]) {
+  async createFarmersList(farmersDtos: RegisterDto<CreateFarmerDto>[]) {
     this.logger.info('Creating a list of farmers', { farmersDtos });
-    const tenantId = this.context.getStore().tenantId;
 
-    if (!tenantId) {
-      throw new Error('Tenant ID is required to create farmers');
+    const hasInvalidProfile = farmersDtos.some(
+      (dto) => dto.userProfile == null,
+    );
+    if (hasInvalidProfile) {
+      throw new BadRequestException(
+        'Farmer profile data is missing for one or more farmers.',
+      );
     }
-
-    const farmersWithTenantId = farmersDtos.map((farmerDto) => ({
-      ...farmerDto,
-      tenantId,
-    }));
-    return await this.farmerRepository.createFarmersList(farmersWithTenantId);
+    
+    return Promise.all(
+      farmersDtos.map((dto) => this.farmerUsecase.createFarmer(dto)),
+    );
   }
 
   async getAllFarmers() {

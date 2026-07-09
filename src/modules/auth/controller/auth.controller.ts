@@ -95,7 +95,7 @@ export class AuthController {
   // this register is for tenants user
   @Post('/register-tenant-user')
   @HttpCode(HttpStatus.CREATED)
-  async register(@Body() dto: RegisterDto) {
+  async register(@Body() dto: RegisterDto<any>) {
     const user = await this.authService.register(dto);
     return createResponse(user, 'Registration successful');
   }

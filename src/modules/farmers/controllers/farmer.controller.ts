@@ -16,6 +16,7 @@ import { CreateFarmerDto } from '../dto/create.farmer.dto';
 import { ApiResponse } from '../../../common/types/apiResponse';
 import { Farmer } from '../dto/farmer.dto';
 import { createResponse } from '../../../common/utils/api-response-helper';
+import { RegisterDto } from '../../../common/dto/register.dto';
 
 @Controller('farmers')
 export class FarmerController {
@@ -27,7 +28,7 @@ export class FarmerController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   async createFarmer(
-    @Body() farmerDto: CreateFarmerDto,
+    @Body() farmerDto: RegisterDto<CreateFarmerDto>,
   ): Promise<ApiResponse<Farmer>> {
     this.logger.info('Creating a new farmer', { farmerDto });
     const farmer = await this.farmerService.createFarmer(farmerDto);
@@ -37,8 +38,8 @@ export class FarmerController {
   @Post('/all')
   @HttpCode(HttpStatus.CREATED)
   async createFarmersList(
-    @Body() farmersDtos: CreateFarmerDto[],
-  ): Promise<ApiResponse<Farmer[]>> {
+    @Body() farmersDtos: RegisterDto<CreateFarmerDto>[],
+  ): Promise<ApiResponse<any>> {
     this.logger.info('Creating a list of farmers', { farmersDtos });
     const farmers = await this.farmerService.createFarmersList(farmersDtos);
     return createResponse(farmers, 'Farmers created successfully');
@@ -75,9 +76,7 @@ export class FarmerController {
 
   @Get(':id')
   @HttpCode(HttpStatus.OK)
-  async getFarmerById(
-    @Param('id') id: string,
-  ): Promise<ApiResponse<Farmer>> {
+  async getFarmerById(@Param('id') id: string): Promise<ApiResponse<Farmer>> {
     this.logger.info(`Fetching farmer with ID: ${id}`);
     const farmer = await this.farmerService.getFarmerById(id);
     return createResponse(farmer, 'Farmer fetched successfully');
@@ -96,9 +95,7 @@ export class FarmerController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
-  async deleteFarmer(
-    @Param('id') id: string,
-  ): Promise<ApiResponse<boolean>> {
+  async deleteFarmer(@Param('id') id: string): Promise<ApiResponse<boolean>> {
     this.logger.info(`Deleting farmer with ID: ${id}`);
     const result = await this.farmerService.deleteFarmer(id);
     return createResponse(result, 'Farmer deleted successfully');

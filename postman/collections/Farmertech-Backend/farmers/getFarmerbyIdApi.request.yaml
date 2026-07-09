@@ -1,0 +1,8 @@
+$kind: http-request
+name: getFarmerbyIdApi
+url: "{{BaseUrl}}/farmers/:id"
+method: GET
+pathVariables:
+  - key: id
+    value: 7b476942-9f75-47bc-8142-1183a5d52248
+order: 4462631495220622

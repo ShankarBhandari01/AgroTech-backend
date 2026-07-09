@@ -1,21 +1,6 @@
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class CreateFarmerDto {
-  @IsNotEmpty()
-  @IsString()
-  firstName!: string;
-
-  @IsNotEmpty()
-  @IsString()
-  lastName!: string;
-
-  @IsNotEmpty()
-  @IsString()
-  email!: string;
-
-  @IsNotEmpty()
-  @IsString()
-  phone!: string;
 
   @IsNotEmpty()
   @IsString()
@@ -33,14 +18,10 @@ export class CreateFarmerDto {
   @IsString()
   lga!: string;
 
-  @IsNotEmpty()
-  @IsString()
-  tenantId!: string;
-
   @IsString()
   status?: string;
 
   @IsOptional()
-  profilePicture?: string; // Optional field for profile picture URL
+  profilePicture?: string; 
 
 }

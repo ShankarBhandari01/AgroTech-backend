@@ -15,6 +15,7 @@ import { RoleRepository } from '../repository/role.repository';
 import { RequestContextService } from '../../../common/request-context/request-context.service';
 import { Trace } from '../../../common/decorators/trace.decorator';
 import { RoleEnum } from '../../../common/enums/role.enum';
+import { CreateFarmerDto } from '../../farmers/dto/create.farmer.dto';
 
 @Injectable()
 export class RegisterUserUseCase {
@@ -29,7 +30,7 @@ export class RegisterUserUseCase {
   ) {}
 
   @Trace('RegisterUserUseCase.RegisterDto')
-  async execute(dto: RegisterDto) {
+  async execute(dto: RegisterDto<any>) {
     return this.transaction.run(
       async (tx: DBTransaction) => {
         this.logger.info('User registeration requested');
@@ -65,8 +66,6 @@ export class RegisterUserUseCase {
           tenantId: tenantid,
         });
 
-        // assign roles to user,
-        // create profile of the user,
         if (dto.roles) {
           await this.RoleRepository.assignRolesTx(tx, user.id, dto.roles);
 
@@ -77,7 +76,7 @@ export class RegisterUserUseCase {
                   tx,
                   {
                     userId: user.id,
-                    ...dto.userProfile,
+                    ...dto.userProfile as CreateFarmerDto,
                   },
                   RoleEnum.FARMER,
                 );

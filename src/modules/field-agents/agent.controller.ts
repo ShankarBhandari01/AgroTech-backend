@@ -29,7 +29,7 @@ export class AgentController {
   @HttpCode(HttpStatus.CREATED)
   @Post('/create-agent')
   async createAgent(
-    @Body() agents: RegisterDto,
+    @Body() agents: RegisterDto<any>,
     @Res({ passthrough: true }) response: FastifyReply,
   ) {
     const agent = await this.agentService.register(agents);

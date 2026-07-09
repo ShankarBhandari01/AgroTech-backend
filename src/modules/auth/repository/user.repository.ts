@@ -8,6 +8,8 @@ import { BaseRepository } from '../../../shared/base/base.repository';
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { roles } from '../../../infrastructure/database/schemas/roles/role.schema';
 import { RoleEnum } from '../../../common/enums/role.enum';
+import { CreateFarmerDto } from '../../farmers/dto/create.farmer.dto';
+import { farmersProfiles } from '../../../infrastructure/database/schemas/users/farmer.schema';
 
 const joins = {
   tenant: true,
@@ -89,8 +91,13 @@ export class UserRepository extends BaseRepository {
   }
 
   async createProfileTx(tx: any, data: any, profileType: string) {
-    switch(profileType){
+    switch (profileType) {
       case RoleEnum.FARMER:
+        const [profile] = await tx
+          .insert(farmersProfiles)
+          .values(data)
+          .returning();
+        return profile;
         break;
       case RoleEnum.OFFICE_USER:
         break;

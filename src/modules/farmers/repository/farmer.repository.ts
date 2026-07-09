@@ -3,9 +3,10 @@ import { farmersProfiles } from '../../../infrastructure/database/schemas/users/
 import { eq, count } from 'drizzle-orm';
 import { DrizzleService } from '../../../infrastructure/database/drizzle.service';
 import { DbExecutorService } from '../../../infrastructure/database/db-executor.service';
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { farmerMlProfiles } from '../../../infrastructure/database/schemas/farmersML/farmer-ml-profiles.schema';
 import { Farmer } from '../dto/farmer.dto';
+import { users } from '../../../infrastructure/database/schemas/users/user.schema';
 
 @Injectable()
 export class FarmerRepository {
@@ -13,35 +14,44 @@ export class FarmerRepository {
     readonly dbExecutor: DbExecutorService,
     readonly dbService: DrizzleService,
   ) {}
-  async createProfileTx(tx: any, data) {}
 
-  async createFarmer(farmerDto: CreateFarmerDto) {
-    const farmer = await this.dbService.db
-      .insert(farmersProfiles)
-      .values(farmerDto)
-      .returning();
-    return farmer[0];
-  }
-
-  async createFarmersList(farmersDtos: CreateFarmerDto[]) {
-    const farmerslist = await this.dbService.db
-      .insert(farmersProfiles)
-      .values(farmersDtos)
-      .returning();
-    return farmerslist;
-  }
   async getAllFarmers() {
-    const farmersList = await this.dbService.db.select().from(farmersProfiles);
+    const farmersList = await this.dbService.db
+      .select()
+      .from(farmersProfiles)
+      .innerJoin(users, eq(users.id, farmersProfiles.userId));
     return farmersList;
   }
 
   async getFarmerById(id: string): Promise<Farmer> {
     const farmer = await this.dbService.db
-      .select()
+      .select({
+        id: users.id,
+        tenantId: users.tenantId,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        phone: users.phone,
+
+        location: farmersProfiles.location,
+        state: farmersProfiles.state,
+        lga: farmersProfiles.lga,
+        farmSize: farmersProfiles.farmSize,
+        status: farmersProfiles.status,
+        profilePicture: farmersProfiles.profilePicture,
+        createdAt: farmersProfiles.createdAt,
+        latitude: farmersProfiles.latitude,
+        longitude: farmersProfiles.longitude,
+      })
       .from(farmersProfiles)
+      .innerJoin(users, eq(users.id, farmersProfiles.userId))
       .where(eq(farmersProfiles.userId, id));
-    return farmer[0];
+
+    return {
+      ...farmer[0],
+      createdAt: farmer[0].createdAt.toISOString(),
+    };
   }
+
   async getFarmerMlProfileByFarmerId(farmerId: string) {
     const farmerMlProfile = await this.dbService.db
       .select()
@@ -69,15 +79,32 @@ export class FarmerRepository {
 
   async getAllFarmersWithPagination(page = 1, limit = 10) {
     if (page <= 0 || limit <= 0) {
-      throw new Error('Page and limit must be greater than 0');
+      throw new BadRequestException('Page and limit must be greater than 0');
     }
 
     const offset = (page - 1) * limit;
 
     const [farmersList, totalResult] = await Promise.all([
       this.dbService.db
-        .select()
+        .select({
+          id: users.id,
+          tenantId: users.tenantId,
+          firstName: users.firstName,
+          lastName: users.lastName,
+          phone: users.phone,
+
+          location: farmersProfiles.location,
+          state: farmersProfiles.state,
+          lga: farmersProfiles.lga,
+          farmSize: farmersProfiles.farmSize,
+          status: farmersProfiles.status,
+          profilePicture: farmersProfiles.profilePicture,
+          createdAt: farmersProfiles.createdAt,
+          latitude: farmersProfiles.latitude,
+          longitude: farmersProfiles.longitude,
+        })
         .from(farmersProfiles)
+        .innerJoin(users, eq(users.id, farmersProfiles.userId))
         .limit(limit)
         .offset(offset),
 
@@ -88,7 +115,10 @@ export class FarmerRepository {
     const totalPages = Math.ceil(total / limit);
 
     return {
-      data: farmersList,
+      data: farmersList.map((farmer) => ({
+        ...farmer,
+        createdAt: farmer.createdAt.toISOString(),
+      })),
       pagination: {
         page,
         limit,

@@ -15,6 +15,13 @@ export interface User {
   roleId: string;
   tenantId: string;
 
-  role: Role;
+  roles: UserRolesList[];
   tenant: any;
+}
+
+export interface UserRolesList {
+  userId: string;
+  roleId: string;
+  createdAt: string;
+  role: Role;
 }

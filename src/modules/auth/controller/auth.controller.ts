@@ -23,12 +23,10 @@ import { RegisterDto } from '../../../common/dto/register.dto';
 import { RoleDto } from '../../../common/dto/role.dto';
 import { PermissionDto } from '../../../common/dto/permission.dto';
 import { AssignPermissionsDto } from '../../../common/dto/assign.permissions.dto';
-import { JwtAuthGuard } from '../../../common/guards/auth.guard';
 import { PermissionsGuard } from '../../../common/guards/permissions.guard';
 import { RoleEnum } from '../../../common/enums/role.enum';
 import { Permission } from '../../../shared/constants/permissions.constants';
 import { assignAuthCookies, logout } from '../../../common/utils/cookies.util';
-import { CurrentUser } from '../../../common/decorators/current.user';
 import { createResponse } from '../../../common/utils/api-response-helper';
 
 @Controller('/auth')

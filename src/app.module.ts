@@ -14,7 +14,6 @@ import { BullmqModule } from './infrastructure/bullmq/bullmq.module';
 import { WorkerModule } from './modules/workers/worker.module';
 import { TelemetryModule } from './infrastructure/observability/telemetry.module';
 import { AllExceptionsFilter } from './common/custom exceptions/AllExceptionsFilter';
-import { AgentModule } from './modules/field-agents/agent.module';
 import { TraceInterceptor } from './common/interceptors/open-telemetry-trace.Interceptor';
 import { RequestContextModule } from './common/request-context/request-context.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
@@ -22,6 +21,7 @@ import { FarmerModule } from './modules/farmers/farmer.module';
 import { HttpModuleLocal } from './infrastructure/http/http.module';
 import { IntegrationModule } from './integrations/integration.module';
 import { WeatherModule } from './modules/weather/weather.module';
+import { ExtensionWorkerModule } from './modules/extensionAgents/ExtensionWorker.module';
 
 @Module({
   imports: [
@@ -41,7 +41,7 @@ import { WeatherModule } from './modules/weather/weather.module';
     BullmqModule,
     WorkerModule,
     TelemetryModule,
-    AgentModule,
+    ExtensionWorkerModule,
     DashboardModule,
     FarmerModule,
     HttpModuleLocal,

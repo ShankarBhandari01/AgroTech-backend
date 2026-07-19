@@ -1,3 +1,4 @@
+import { roles } from './../../infrastructure/database/schemas/roles/role.schema';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
@@ -22,9 +23,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
     return {
       userId: payload.sub,
-      role: payload.role,
+      roles: payload.roles,
       tenantId: payload.tenantId,
-      permissions: payload.permissions,
     };
   }
 }

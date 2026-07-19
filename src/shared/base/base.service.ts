@@ -14,7 +14,7 @@ export class BaseService {
   ) {}
 
   @Trace('BaseService.register')
-  async register(dto: RegisterDto): Promise<any> {
+  async register(dto: RegisterDto<any>): Promise<any> {
     try {
       const createdUser = await this.registerUseCase.execute(dto);
       return createdUser;

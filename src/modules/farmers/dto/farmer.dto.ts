@@ -5,7 +5,7 @@ export interface Farmer {
   tenantId: string;
   firstName: string;
   lastName: string;
-  phone: string | null;
+  phone: string;
   location: string;
   state: string;
   lga: string;

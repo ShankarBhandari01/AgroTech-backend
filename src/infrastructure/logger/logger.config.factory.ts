@@ -30,7 +30,13 @@ export const createLoggerConfig = (logContext: LogContextService): Params => {
               colorize: true,
             },
           }
-        : undefined,
+        : {
+            target: 'pino-pretty',
+            options: {
+              singleLine: false,
+              colorize: true,
+            },
+          },
     },
   };
 };

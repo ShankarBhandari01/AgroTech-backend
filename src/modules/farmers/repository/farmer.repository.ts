@@ -8,6 +8,24 @@ import { farmerMlProfiles } from '../../../infrastructure/database/schemas/farme
 import { Farmer } from '../dto/farmer.dto';
 import { users } from '../../../infrastructure/database/schemas/users/user.schema';
 
+const farmerSelection = {
+  id: users.id,
+  tenantId: users.tenantId,
+  firstName: users.firstName,
+  lastName: users.lastName,
+  phone: users.phone,
+
+  location: farmersProfiles.location,
+  state: farmersProfiles.state,
+  lga: farmersProfiles.lga,
+  farmSize: farmersProfiles.farmSize,
+  status: farmersProfiles.status,
+  profilePicture: farmersProfiles.profilePicture,
+  createdAt: farmersProfiles.createdAt,
+  latitude: farmersProfiles.latitude,
+  longitude: farmersProfiles.longitude,
+};
+
 @Injectable()
 export class FarmerRepository {
   constructor(
@@ -17,7 +35,7 @@ export class FarmerRepository {
 
   async getAllFarmers() {
     const farmersList = await this.dbService.db
-      .select()
+      .select(farmerSelection)
       .from(farmersProfiles)
       .innerJoin(users, eq(users.id, farmersProfiles.userId));
     return farmersList;
@@ -25,31 +43,12 @@ export class FarmerRepository {
 
   async getFarmerById(id: string): Promise<Farmer> {
     const farmer = await this.dbService.db
-      .select({
-        id: users.id,
-        tenantId: users.tenantId,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        phone: users.phone,
-
-        location: farmersProfiles.location,
-        state: farmersProfiles.state,
-        lga: farmersProfiles.lga,
-        farmSize: farmersProfiles.farmSize,
-        status: farmersProfiles.status,
-        profilePicture: farmersProfiles.profilePicture,
-        createdAt: farmersProfiles.createdAt,
-        latitude: farmersProfiles.latitude,
-        longitude: farmersProfiles.longitude,
-      })
+      .select(farmerSelection)
       .from(farmersProfiles)
       .innerJoin(users, eq(users.id, farmersProfiles.userId))
       .where(eq(farmersProfiles.userId, id));
 
-    return {
-      ...farmer[0],
-      createdAt: farmer[0].createdAt.toISOString(),
-    };
+    return farmer[0];
   }
 
   async getFarmerMlProfileByFarmerId(farmerId: string) {
@@ -86,23 +85,7 @@ export class FarmerRepository {
 
     const [farmersList, totalResult] = await Promise.all([
       this.dbService.db
-        .select({
-          id: users.id,
-          tenantId: users.tenantId,
-          firstName: users.firstName,
-          lastName: users.lastName,
-          phone: users.phone,
-
-          location: farmersProfiles.location,
-          state: farmersProfiles.state,
-          lga: farmersProfiles.lga,
-          farmSize: farmersProfiles.farmSize,
-          status: farmersProfiles.status,
-          profilePicture: farmersProfiles.profilePicture,
-          createdAt: farmersProfiles.createdAt,
-          latitude: farmersProfiles.latitude,
-          longitude: farmersProfiles.longitude,
-        })
+        .select(farmerSelection)
         .from(farmersProfiles)
         .innerJoin(users, eq(users.id, farmersProfiles.userId))
         .limit(limit)
@@ -115,10 +98,7 @@ export class FarmerRepository {
     const totalPages = Math.ceil(total / limit);
 
     return {
-      data: farmersList.map((farmer) => ({
-        ...farmer,
-        createdAt: farmer.createdAt.toISOString(),
-      })),
+      data: farmersList,
       pagination: {
         page,
         limit,

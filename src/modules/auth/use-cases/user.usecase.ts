@@ -15,10 +15,14 @@ export class UserUseCase {
     }
 
     const userId = store.userId;
+    const tenants = store.tenantId;
     if (!userId) {
       throw new Error('User ID is not available in the request context');
     }
-    const user = await this.userRepository.findById(userId);
+    if (!tenants) {
+      throw new Error('Tenants name is not available in the request context');
+    }
+    const user = await this.userRepository.findById(userId, tenants);
     if (!user) {
       throw new Error(`User with ID ${userId} not found`);
     }

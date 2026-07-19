@@ -5,7 +5,7 @@ import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import { DbExecutorService } from '../../../infrastructure/database/db-executor.service';
 
 @Injectable()
-export class AgentRepository extends BaseRepository {
+export class ExtensionWorkerRepository extends BaseRepository {
   constructor(
     readonly dbExecutor: DbExecutorService,
     readonly dbService: DrizzleService,

@@ -1,0 +1,27 @@
+$kind: http-request
+name: add extension worker profiles
+url: "{{BaseUrl}}/agents/create-agent"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "email": "extensionWorker@gmail.com",
+        "password": "Coventry@123",
+        "firstName": "Extension",
+        "lastName": "Worker",
+        "phone": "+447700900126",
+        "address": "123 High Street, Belfast",
+        "roles": [
+            "EXTENSION_WORKER"
+        ],
+        "userProfile": {
+           "regionId":"5f6bc07f-0153-4f30-a8a6-396edb878b28",
+           "active_cases":10
+        }
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+order: 4502766490267811

@@ -30,8 +30,8 @@ export class LoginUserUseCase {
       `Attempting to log in user with email: ${email} and Slug: ${slug}`,
     );
 
-    if (!slug) {
-      throw new NotFoundException('Slug name not found');
+    if (!slug || slug == 'undefined') {
+      throw new NotFoundException('tenant name not found');
     }
     const tenant = await this.tenantsRepository.findTenantsBySlug(slug);
     const user = await this.userRepository.findByEmail(
@@ -52,14 +52,10 @@ export class LoginUserUseCase {
       throw new InvalidCredentialsException();
     }
 
-    const permissions =
-      user?.role?.rolePermissions?.map((rp: any) => rp.permission.name) ?? [];
-
     const payload = {
       sub: user.id,
       tenantId: user.tenantId,
-      role: user.role?.name,
-      permissions,
+      roles: user.roles,
     };
 
     const tokens = await this.jwtTokenService.generateTokens(payload);

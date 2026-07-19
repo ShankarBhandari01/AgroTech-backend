@@ -10,6 +10,8 @@ import { roles } from '../../../infrastructure/database/schemas/roles/role.schem
 import { RoleEnum } from '../../../common/enums/role.enum';
 import { CreateFarmerDto } from '../../farmers/dto/create.farmer.dto';
 import { farmersProfiles } from '../../../infrastructure/database/schemas/users/farmer.schema';
+import { extensionWorkerProfiles } from '../../../infrastructure/database/schemas/users/extension-worker-profiles';
+import { officeUserProfiles } from '../../../infrastructure/database/schemas/users/office-user-profiles';
 
 const joins = {
   tenant: true,
@@ -37,10 +39,10 @@ export class UserRepository extends BaseRepository {
   ) {
     super(dbExecutor, dbService, loggerService);
   }
-  async findById(id: string): Promise<User | null> {
+  async findById(id: string, tenantId: string): Promise<User | null> {
     return this.dbExecutor.execute(async () => {
       return this.dbService.db.query.users.findFirst({
-        where: eq(users.id, id),
+        where: and(eq(users.id, id), eq(users.tenantId, tenantId)),
         with: joins,
       });
     });
@@ -91,18 +93,21 @@ export class UserRepository extends BaseRepository {
   }
 
   async createProfileTx(tx: any, data: any, profileType: string) {
+    let profile: any;
     switch (profileType) {
       case RoleEnum.FARMER:
-        const [profile] = await tx
-          .insert(farmersProfiles)
-          .values(data)
-          .returning();
-        return profile;
+        profile = await tx.insert(farmersProfiles).values(data).returning();
         break;
       case RoleEnum.OFFICE_USER:
+        profile = await tx.insert(officeUserProfiles).values(data).returning();
         break;
       case RoleEnum.EXTENSION_WORKER:
+        profile = await tx
+          .insert(extensionWorkerProfiles)
+          .values(data)
+          .returning();
         break;
     }
+    return [profile];
   }
 }

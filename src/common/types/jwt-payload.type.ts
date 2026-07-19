@@ -1,8 +1,7 @@
-import { Role } from './role.type';
+import { UserRolesList } from './user-type';
 
 export type JwtPayload = {
   sub: string;
   tenantId: string;
-  role: string;
-  permissions: string[];
+  roles: UserRolesList[];
 };

@@ -16,6 +16,7 @@ import { RequestContextService } from '../../../common/request-context/request-c
 import { Trace } from '../../../common/decorators/trace.decorator';
 import { RoleEnum } from '../../../common/enums/role.enum';
 import { CreateFarmerDto } from '../../farmers/dto/create.farmer.dto';
+import { CreateExtensionWorkerDto } from '../../extensionAgents/dto/extension.worker.create.dto';
 
 @Injectable()
 export class RegisterUserUseCase {
@@ -68,41 +69,42 @@ export class RegisterUserUseCase {
 
         if (dto.roles) {
           await this.RoleRepository.assignRolesTx(tx, user.id, dto.roles);
+          if (dto.userProfile) {
+            for (const role of dto.roles) {
+              switch (role) {
+                case RoleEnum.FARMER:
+                  await this.userRepository.createProfileTx(
+                    tx,
+                    {
+                      userId: user.id,
+                      ...(dto.userProfile as CreateFarmerDto),
+                    },
+                    RoleEnum.FARMER,
+                  );
+                  break;
 
-          for (const role of dto.roles) {
-            switch (role) {
-              case RoleEnum.FARMER:
-                await this.userRepository.createProfileTx(
-                  tx,
-                  {
-                    userId: user.id,
-                    ...dto.userProfile as CreateFarmerDto,
-                  },
-                  RoleEnum.FARMER,
-                );
-                break;
+                case RoleEnum.EXTENSION_WORKER:
+                  await this.userRepository.createProfileTx(
+                    tx,
+                    {
+                      userId: user.id,
+                      ...(dto.userProfile as CreateExtensionWorkerDto),
+                    },
+                    RoleEnum.EXTENSION_WORKER,
+                  );
+                  break;
 
-              case RoleEnum.EXTENSION_WORKER:
-                await this.userRepository.createProfileTx(
-                  tx,
-                  {
-                    userId: user.id,
-                    ...dto.userProfile,
-                  },
-                  RoleEnum.EXTENSION_WORKER,
-                );
-                break;
-
-              case 'OFFICE_USER':
-                await this.userRepository.createProfileTx(
-                  tx,
-                  {
-                    userId: user.id,
-                    ...dto.userProfile,
-                  },
-                  RoleEnum.OFFICE_USER,
-                );
-                break;
+                case 'OFFICE_USER':
+                  await this.userRepository.createProfileTx(
+                    tx,
+                    {
+                      userId: user.id,
+                      ...dto.userProfile,
+                    },
+                    RoleEnum.OFFICE_USER,
+                  );
+                  break;
+              }
             }
           }
         }

@@ -38,8 +38,9 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     Object.assign(store, {
       userId: user.userId,
       tenantId: user.tenantId,
-      roleName: user.role,
-      permissions: user.permissions,
+      roleName: user.roles,
+      permissions: user.roles.map(
+        (r)=>r.role.rolePermissions),
     });
     return user;
   }

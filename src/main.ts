@@ -50,7 +50,7 @@ async function bootstrap() {
     origin: [
       'http://localhost:3000',
       'http://localhost:3001',
-      'https://agro-tech-frontend-fawn.vercel.app/',
+      'https://agro-tech-frontend-fawn.vercel.app',
     ],
     credentials: true,
   });

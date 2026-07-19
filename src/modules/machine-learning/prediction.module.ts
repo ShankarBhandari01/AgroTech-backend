@@ -12,6 +12,7 @@ import { MLService } from '../../integrations/ML/ML.client';
 import { WeatherService } from '../weather/service/weather.service';
 import { PredictionListener } from './events/prediction.listener';
 import { PredictionRepository } from './repository/prediction.repository';
+import { PredictionGateway } from './gateway/prediction.gateway';
 
 @Module({
   controllers: [PredictionController],
@@ -29,6 +30,7 @@ import { PredictionRepository } from './repository/prediction.repository';
     PredictionListener,
     PredictionRepository,
     PredictionProducer,
+    PredictionGateway,
   ],
 
   exports: [PredictionService],

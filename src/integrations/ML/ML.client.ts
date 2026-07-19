@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   GatewayTimeoutException,
+  HttpException,
   Injectable,
 } from '@nestjs/common';
 
@@ -39,9 +40,14 @@ export class MLService {
 
       async () => {
         try {
+          const pythonPayload = {
+            farmer_id: data.farmerId,
+            model_name: data.modelName || 'farmerXential_model',
+            model_alias: data.modelAlias || 'prod',
+          };
           return await this.httpClient.post<PredictionResponse>(
-            `${this.baseUrl}/predict`,
-            data,
+            `${this.baseUrl}/predict/farmer`,
+            pythonPayload,
             {
               headers: {
                 Authorization: this.authorization,
@@ -55,12 +61,16 @@ export class MLService {
             throw new GatewayTimeoutException('AI service timeout');
           }
 
-          throw new BadGatewayException({
-            message:
-              error.response?.data ?? error.message ?? 'AI service unavailable',
+          const statusCode = error.response?.status || 502;
+          const errorMessage = error.response?.data?.detail || error.response?.data?.message || error.message || 'AI service unavailable';
 
-            service: 'fastapi-ml',
-          });
+          throw new HttpException(
+            {
+              message: errorMessage,
+              service: 'fastapi-ml',
+            },
+            statusCode,
+          );
         }
       },
 
@@ -79,5 +89,41 @@ export class MLService {
         Authorization: this.authorization,
       },
     });
+  }
+
+  async getCropHealth() {
+    const start = Date.now();
+    return this.telemetry.trace(
+      'ai-service-crop-health',
+      async () => {
+        try {
+          return await this.httpClient.get(
+            `${this.baseUrl}/predict/crop-health`,
+            {
+              headers: {
+                Authorization: this.authorization,
+              },
+            },
+          );
+        } catch (error: any) {
+          this.logger.error(`Crop health fetch failed: ${error.message}`);
+          const statusCode = error.response?.status || 502;
+          const errorMessage = error.response?.data?.detail || error.response?.data?.message || error.message || 'AI service unavailable';
+
+          throw new HttpException(
+            {
+              message: errorMessage,
+              service: 'fastapi-ml',
+            },
+            statusCode,
+          );
+        }
+      },
+      {
+        service: 'fastapi-ml',
+        endpoint: '/predict/crop-health',
+        durationMs: Date.now() - start,
+      },
+    );
   }
 }

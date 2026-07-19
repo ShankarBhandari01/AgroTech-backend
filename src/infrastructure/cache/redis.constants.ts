@@ -8,4 +8,5 @@ export const REDIS_KEYS = {
 export const REDIS_TTL = {
   OTP: 60 * 5,
   REFRESH_TOKEN: 60 * 60 * 24 * 7,
+  USER_SESSION: 60 * 60 * 24 * 7,
 };

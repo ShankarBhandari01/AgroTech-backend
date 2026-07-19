@@ -66,6 +66,13 @@ export class LoginUserUseCase {
       REDIS_TTL.REFRESH_TOKEN,
     );
 
+    // Cache the user session to avoid hitting the DB for getCurrentUser
+    await this.redis.set(
+      `${REDIS_KEYS.USER_SESSION}:${user.id}`,
+      user,
+      REDIS_TTL.USER_SESSION,
+    );
+
     this.logger.info(`User ${user.email} logged in successfully`);
     return tokens;
   }

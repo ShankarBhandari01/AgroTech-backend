@@ -4,7 +4,6 @@ import { DrizzleService } from '../../../infrastructure/database/drizzle.service
 import { LoggerService } from '../../../infrastructure/logger/logger.service';
 import {
   extensionWorkers,
-  regions,
   cropHealth,
   dashboardStats,
   interventions,
@@ -13,6 +12,7 @@ import {
   alerts,
   alertTrendData,
 } from '../../../shared/constants/data';
+import { regions as regionsSchema } from '../../../infrastructure/database/schemas/regions/regions';
 
 @Injectable()
 export class AdminDashboardRepository {
@@ -45,6 +45,6 @@ export class AdminDashboardRepository {
     return extensionWorkers;
   }
   async getRegions() {
-    return regions;
+    return await this.dbService.db.select().from(regionsSchema);
   }
 }

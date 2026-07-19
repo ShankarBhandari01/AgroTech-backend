@@ -58,4 +58,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   async exists(key: string) {
     return this.client.exists(key);
   }
+
+  async keys(pattern: string): Promise<string[]> {
+    return await this.client.keys(pattern);
+  }
 }

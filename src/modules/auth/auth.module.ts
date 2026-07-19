@@ -18,6 +18,7 @@ import { RolePermissionRepositoryImpl } from './repository/role.permission.repos
 import { RolePermissionRepository } from './repository/role.permission.repository';
 import { JwtTokenService } from './service/jwt.token.service';
 import { UserUseCase } from './use-cases/user.usecase';
+import { RefreshTokenUseCase } from './use-cases/refresh-token.usecase';
 
 @Module({
   imports: [ConfigModule, JwtModule.register({})],
@@ -27,6 +28,7 @@ import { UserUseCase } from './use-cases/user.usecase';
     LoginUserUseCase,
     RegisterUserUseCase,
     UserUseCase,
+    RefreshTokenUseCase,
     AssignPermissionsToRoleUseCase,
     AuthService,
     JwtStrategy,

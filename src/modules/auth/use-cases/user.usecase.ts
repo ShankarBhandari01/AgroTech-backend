@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { RequestContextService } from '../../../common/request-context/request-context.service';
 import { UserRepository } from '../repository/user.repository';
+import { RedisService } from '../../../infrastructure/cache/redis.service';
+import { REDIS_KEYS, REDIS_TTL } from '../../../infrastructure/cache/redis.constants';
+
 @Injectable()
 export class UserUseCase {
   constructor(
     private readonly userRepository: UserRepository,
     private readonly context: RequestContextService,
+    private readonly redis: RedisService,
   ) {}
 
   async getCurrentUser() {
@@ -22,10 +26,25 @@ export class UserUseCase {
     if (!tenants) {
       throw new Error('Tenants name is not available in the request context');
     }
+
+    // Try to fetch user from Redis session
+    const cachedUser = await this.redis.get<any>(`${REDIS_KEYS.USER_SESSION}:${userId}`);
+    if (cachedUser) {
+      return cachedUser;
+    }
+
     const user = await this.userRepository.findById(userId, tenants);
     if (!user) {
       throw new Error(`User with ID ${userId} not found`);
     }
+
+    // Cache the user in Redis session for future requests
+    await this.redis.set(
+      `${REDIS_KEYS.USER_SESSION}:${userId}`,
+      user,
+      REDIS_TTL.USER_SESSION,
+    );
+
     return user;
   }
 }

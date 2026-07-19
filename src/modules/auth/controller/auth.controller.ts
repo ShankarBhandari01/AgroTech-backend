@@ -133,6 +133,28 @@ export class AuthController {
     });
   }
 
+  @Public()
+  @Post('/refresh')
+  @HttpCode(HttpStatus.OK)
+  async refresh(
+    @Req() request: FastifyRequest,
+    @Body() body: { refreshToken?: string },
+    @Res({ passthrough: true }) response: FastifyReply,
+  ) {
+    const token = body.refreshToken || request.cookies['refreshToken'];
+    if (!token) {
+      return response.status(HttpStatus.UNAUTHORIZED).send({ message: 'Refresh token is required' });
+    }
+
+    const tokens = await this.authService.refreshToken(token);
+    assignAuthCookies(response, tokens);
+
+    response.send({
+      message: 'Token refreshed successfully',
+      tokens,
+    });
+  }
+
   @HttpCode(HttpStatus.OK)
   @Get('/csrf/token')
   async getToken(@Req() req: FastifyRequest) {

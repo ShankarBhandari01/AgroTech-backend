@@ -10,6 +10,7 @@ import { Trace } from '../../../common/decorators/trace.decorator';
 import { BaseService } from '../../../shared/base/base.service';
 import { RedisService } from '../../../infrastructure/cache/redis.service';
 import { UserUseCase } from '../use-cases/user.usecase';
+import { RefreshTokenUseCase } from '../use-cases/refresh-token.usecase';
 
 @Injectable()
 export class AuthService extends BaseService {
@@ -21,8 +22,14 @@ export class AuthService extends BaseService {
     readonly logger: LoggerService,
     readonly redis: RedisService,
     readonly userUseCase: UserUseCase,
+    readonly refreshTokenUseCase: RefreshTokenUseCase,
   ) {
     super(registerUseCase, loginUseCase, logger);
+  }
+
+  @Trace('AuthService.refreshToken')
+  async refreshToken(token: string) {
+    return await this.refreshTokenUseCase.execute(token);
   }
   @Trace('AuthService.getCurrentUser')
   async getCurrentUser() {

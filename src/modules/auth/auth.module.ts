@@ -1,6 +1,7 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConfigModule } from '@nestjs/config';
+import { PredictionModule } from '../machine-learning/prediction.module';
 
 import { AuthController } from './controller/auth.controller';
 import { AuthService } from './service/auth.service';
@@ -20,9 +21,12 @@ import { JwtTokenService } from './service/jwt.token.service';
 import { UserUseCase } from './use-cases/user.usecase';
 import { RefreshTokenUseCase } from './use-cases/refresh-token.usecase';
 
+import { SessionController } from './controller/session.controller';
+import { SessionService } from './service/session.service';
+
 @Module({
-  imports: [ConfigModule, JwtModule.register({})],
-  controllers: [AuthController],
+  imports: [ConfigModule, JwtModule.register({}), forwardRef(() => PredictionModule)],
+  controllers: [AuthController, SessionController],
   providers: [
     RoleUseCase,
     LoginUserUseCase,
@@ -31,6 +35,7 @@ import { RefreshTokenUseCase } from './use-cases/refresh-token.usecase';
     RefreshTokenUseCase,
     AssignPermissionsToRoleUseCase,
     AuthService,
+    SessionService,
     JwtStrategy,
     JwtTokenService,
     UserRepository,
@@ -45,6 +50,7 @@ import { RefreshTokenUseCase } from './use-cases/refresh-token.usecase';
   ],
   exports: [
     JwtModule,
+    JwtTokenService,
     PasswordService,
     LoginUserUseCase,
     RegisterUserUseCase,
@@ -52,6 +58,7 @@ import { RefreshTokenUseCase } from './use-cases/refresh-token.usecase';
     RoleRepository,
     UserRepository,
     TenantRepository,
+    AssignPermissionsToRoleUseCase,
   ],
 })
 export class AuthModule {}

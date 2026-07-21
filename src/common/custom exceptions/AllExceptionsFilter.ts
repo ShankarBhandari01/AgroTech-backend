@@ -10,6 +10,7 @@ import { FastifyReply } from 'fastify';
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
+    console.error('AllExceptionsFilter caught:', exception);
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<FastifyReply>();
 
@@ -37,8 +38,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
         type = (res as any).error ?? type;
       }
     } else if (exception instanceof Error) {
+      status = (exception as any).statusCode || status;
       message = exception.message;
       type = exception.name;
+      if (status === 429) {
+        type = 'RateLimitException';
+      }
+    } else if (typeof exception === 'object' && exception !== null && 'statusCode' in exception) {
+      status = (exception as any).statusCode;
+      message = (exception as any).message || message;
+      type = (exception as any).error || 'RateLimitException';
     }
 
     response.status(status).send({

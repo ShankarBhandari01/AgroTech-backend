@@ -61,8 +61,10 @@ export class PredictionProcessor implements OnModuleInit {
       'ml-prediction-job',
       async () => {
         const result = await this.aiService.watchPrediction(job.data);
-
-        return result;
+        return {
+          farmerId: job.data.farmerId,
+          prediction: result,
+        };
       },
       {
         queue: QUEUES.PREDICTION,

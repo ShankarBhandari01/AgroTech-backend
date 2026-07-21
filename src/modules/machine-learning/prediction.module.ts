@@ -12,9 +12,12 @@ import { MLService } from '../../integrations/ML/ML.client';
 import { WeatherService } from '../weather/service/weather.service';
 import { PredictionListener } from './events/prediction.listener';
 import { PredictionRepository } from './repository/prediction.repository';
-import { PredictionGateway } from './gateway/prediction.gateway';
+import { MLHealthMonitor } from './service/ml-health-monitor.service';
+import { BatchInferenceCronService } from './service/batch-inference.cron.service';
+import { TenantModule } from '../tenant/tenant.module';
 
 @Module({
+  imports: [TenantModule],
   controllers: [PredictionController],
 
   providers: [
@@ -30,9 +33,10 @@ import { PredictionGateway } from './gateway/prediction.gateway';
     PredictionListener,
     PredictionRepository,
     PredictionProducer,
-    PredictionGateway,
+    MLHealthMonitor,
+    BatchInferenceCronService,
   ],
 
-  exports: [PredictionService],
+  exports: [PredictionService, MLHealthMonitor, PredictionRepository],
 })
 export class PredictionModule {}

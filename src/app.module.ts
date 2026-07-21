@@ -12,6 +12,7 @@ import envConfig from './infrastructure/config/env.config';
 import { PredictionModule } from './modules/machine-learning/prediction.module';
 import { BullmqModule } from './infrastructure/bullmq/bullmq.module';
 import { WorkerModule } from './modules/workers/worker.module';
+import { ScheduleModule } from '@nestjs/schedule';
 import { TelemetryModule } from './infrastructure/observability/telemetry.module';
 import { AllExceptionsFilter } from './common/custom exceptions/AllExceptionsFilter';
 import { TraceInterceptor } from './common/interceptors/open-telemetry-trace.Interceptor';
@@ -22,6 +23,9 @@ import { HttpModuleLocal } from './infrastructure/http/http.module';
 import { IntegrationModule } from './integrations/integration.module';
 import { WeatherModule } from './modules/weather/weather.module';
 import { ExtensionWorkerModule } from './modules/extensionAgents/ExtensionWorker.module';
+import { WebsocketModule } from './infrastructure/websocket/websocket.module';
+import { UsersModule } from './modules/users/users.module';
+import { RolesModule } from './modules/roles/roles.module';
 
 @Module({
   imports: [
@@ -40,13 +44,17 @@ import { ExtensionWorkerModule } from './modules/extensionAgents/ExtensionWorker
     PredictionModule,
     BullmqModule,
     WorkerModule,
+    ScheduleModule.forRoot(),
     TelemetryModule,
     ExtensionWorkerModule,
     DashboardModule,
+    UsersModule,
+    RolesModule,
     FarmerModule,
     HttpModuleLocal,
     IntegrationModule,
     WeatherModule,
+    WebsocketModule,
   ],
   // globle
   providers: [

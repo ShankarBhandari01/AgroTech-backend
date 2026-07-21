@@ -1,4 +1,7 @@
 export enum PredictionStatus {
   QUEUED = 'queued',
-  RUNNING='running',
+  RUNNING = 'running',
+  COMPLETED = 'completed',
+  FAILED = 'failed',
+  PENDING = 'pending',
 }

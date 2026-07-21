@@ -17,7 +17,9 @@ import { Trace } from '../../../common/decorators/trace.decorator';
 import { RoleEnum } from '../../../common/enums/role.enum';
 import { CreateFarmerDto } from '../../farmers/dto/create.farmer.dto';
 import { CreateExtensionWorkerDto } from '../../extensionAgents/dto/extension.worker.create.dto';
-
+import { eq } from 'drizzle-orm';
+import { farmersProfiles } from '../../../infrastructure/database/schemas/users/farmer.schema';
+import { PredictionProducer } from '../../workers/prediction.producer';
 @Injectable()
 export class RegisterUserUseCase {
   constructor(
@@ -28,6 +30,7 @@ export class RegisterUserUseCase {
     private readonly passwordService: PasswordService,
     private readonly logger: LoggerService,
     private readonly ctx: RequestContextService,
+    private readonly predictionProducer: PredictionProducer,
   ) {}
 
   @Trace('RegisterUserUseCase.RegisterDto')
@@ -35,12 +38,23 @@ export class RegisterUserUseCase {
     return this.transaction.run(
       async (tx: DBTransaction) => {
         this.logger.info('User registeration requested');
-        const tenantid = this.ctx.getStore().tenantId;
-        // if tenant exits
-        const ifTenants = await this.tenants.findById(tenantid);
-        if (!ifTenants) {
+        let tenantid = this.ctx.getStore().tenantId;
+        const tenantSlug = this.ctx.getStore().tenantSlug;
+        
+        let ifTenants;
+        if (tenantid) {
+          ifTenants = await this.tenants.findById(tenantid);
+        } else if (tenantSlug) {
+          ifTenants = await this.tenants.findTenantsBySlug(tenantSlug);
+          if (ifTenants) {
+            tenantid = ifTenants.id;
+          }
+        }
+        
+        if (!ifTenants || !tenantid) {
           throw new NotFoundException('Tenant not found.');
         }
+        
         const existing = await this.userRepository.findByEmail(
           dto.email,
           tenantid,
@@ -65,7 +79,8 @@ export class RegisterUserUseCase {
           phone: dto.phone,
           passwordHash: hash,
           tenantId: tenantid,
-        });
+          createdBy: this.ctx.getStore()?.userId || null,
+        } as any);
 
         if (dto.roles) {
           await this.RoleRepository.assignRolesTx(tx, user.id, dto.roles);
@@ -73,14 +88,23 @@ export class RegisterUserUseCase {
             for (const role of dto.roles) {
               switch (role) {
                 case RoleEnum.FARMER:
+                  let autoApprove = false;
+                  const settings = await this.tenants.getTenantSettings(tenantid);
+                  autoApprove = settings?.autoApproveFarmers ?? false;
+
                   await this.userRepository.createProfileTx(
                     tx,
                     {
                       userId: user.id,
                       ...(dto.userProfile as CreateFarmerDto),
+                      verificationStatus: autoApprove ? 'APPROVED' : 'PENDING',
                     },
                     RoleEnum.FARMER,
                   );
+                  // Enqueue prediction job asynchronously through MQ
+                  await this.predictionProducer.enqueuePrediction({ farmerId: user.id }).catch(error => {
+                    this.logger.error(`Failed to enqueue vulnerability prediction for farmer ${user.id}:`, error);
+                  });
                   break;
 
                 case RoleEnum.EXTENSION_WORKER:

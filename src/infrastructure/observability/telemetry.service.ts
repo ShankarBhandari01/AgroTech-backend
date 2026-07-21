@@ -12,7 +12,7 @@ export class TelemetryService {
     private readonly context: RequestContextService,
   ) {
     this.tracer = trace.getTracer(
-      config.getOrThrow<string>('opentelemetry.serviceName'),
+      config.get<string>('opentelemetry.serviceName') || 'default-service',
     );
   }
 

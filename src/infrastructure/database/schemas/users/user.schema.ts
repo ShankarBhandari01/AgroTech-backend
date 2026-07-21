@@ -38,6 +38,9 @@ export const users = pgTable(
     passwordHash: varchar('password_hash', {
       length: 255,
     }).notNull(),
+
+    status: varchar('status', { length: 20 }).notNull().default('active'),
+    createdBy: uuid('created_by'),
   },
   (table) => [
     // same email and phone allowed in different tenants

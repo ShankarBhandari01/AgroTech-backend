@@ -42,4 +42,7 @@ export class RegisterDto<T> {
 
   @IsOptional()
   userProfile?: T;
+  
+  @IsOptional()
+  tenantId?: string;
 }

@@ -53,6 +53,7 @@ async function bootstrap() {
       'https://agro-tech-frontend-fawn.vercel.app',
     ],
     credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
   });
 
   await app.register(helmet as any, {

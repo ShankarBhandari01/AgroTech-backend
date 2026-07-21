@@ -11,8 +11,10 @@ import { AdminDashboardCropHealthUseCase } from './usecase/admin-dashboard-crop-
 import { AdminDashboardActiveAlertsUseCase } from './usecase/admin-dashboard-active-alerts.usecase';
 import { AdminDashboardWeatherTodaysUseCase } from './usecase/admin-dashboard-weather-today.usecase';
 import { AdminDashboardIntervationsUseCase } from './usecase/admin-dashboard-intervations.usecase';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
+  imports: [AuthModule],
   controllers: [AdminDashboardController],
   providers: [
     AdminDashboardIntervationsUseCase,
@@ -26,6 +28,6 @@ import { AdminDashboardIntervationsUseCase } from './usecase/admin-dashboard-int
     DrizzleService,
     DbExecutorService,
   ],
-  exports: [],
+  exports: [AdminDashboardRepository],
 })
 export class DashboardModule {}

@@ -1,8 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { roles } from '../../infrastructure/database/schemas/roles/role.schema';
 import { RoleEnum } from '../enums/role.enum';
-import { boolean } from 'drizzle-orm/gel-core';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -15,7 +13,13 @@ export class RolesGuard implements CanActivate {
       return true;
     }
     const { user } = context.switchToHttp().getRequest();
-    const userRoles = new Set(user.roles.map((r: any) => r.role.name));
+    // Prefer lightweight role names from the token; fall back to the roles tree
+    // rehydrated from the session.
+    const roleNames: string[] =
+      user.roleNames?.length
+        ? user.roleNames
+        : (user.roles || []).map((r: any) => r.role?.name).filter(Boolean);
+    const userRoles = new Set(roleNames);
     if (userRoles.has(RoleEnum.SUPER_ADMIN)) {
       return true;
     }

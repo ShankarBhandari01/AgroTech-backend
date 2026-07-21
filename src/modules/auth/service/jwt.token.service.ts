@@ -30,10 +30,18 @@ export class JwtTokenService {
   }
 
   async verifyAccessToken(token: string) {
-    return this.jwtService.verifyAsync(token);
+    const tokenOptions = this.config.get<JwtSigningOptions>('jwt.accessToken')!;
+    return this.jwtService.verifyAsync(token, {
+      secret: tokenOptions.secret,
+    });
   }
 
   async verifyRefreshToken(token: string) {
-    return this.jwtService.verifyAsync(token);
+    const refreshOptions =
+      this.config.get<JwtSigningOptions>('jwt.refreshToken')!;
+
+    return this.jwtService.verifyAsync(token, {
+      secret: refreshOptions.secret,
+    });
   }
 }

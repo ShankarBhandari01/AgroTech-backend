@@ -1,6 +1,7 @@
 import { relations } from 'drizzle-orm';
 import { pgTable, uuid, varchar, integer, decimal } from 'drizzle-orm/pg-core';
 import { extensionWorkerProfiles } from '../users/extension-worker-profiles';
+import { cropHealth } from '../crop/crop-health.schema';
 
 export const regions = pgTable('regions', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -14,4 +15,5 @@ export const regions = pgTable('regions', {
 
 export const regionRelations = relations(regions, ({ many }) => ({
   extensionWorkers: many(extensionWorkerProfiles),
+  cropHealth: many(cropHealth),
 }));

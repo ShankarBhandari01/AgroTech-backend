@@ -9,6 +9,8 @@ import {
 import { PredictPayload } from '../machine-learning/interfaces/prediction.interface';
 import { LoggerService } from '../../infrastructure/logger/logger.service';
 import { PredictionEvents } from '../../common/events/prediction.events';
+import { PredictionRepository } from '../machine-learning/repository/prediction.repository';
+import { PredictionStatus } from '../../shared/constants/prediction-status';
 
 @Injectable()
 export class PredictionProducer implements OnModuleInit, OnModuleDestroy {
@@ -18,6 +20,7 @@ export class PredictionProducer implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly loggerService: LoggerService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly predictionRepository: PredictionRepository,
   ) {
     this.queue = createQueueProducerConnection(QUEUES.PREDICTION);
     this.queueEvents = new QueueEvents(QUEUES.PREDICTION, {
@@ -26,11 +29,25 @@ export class PredictionProducer implements OnModuleInit, OnModuleDestroy {
   }
 
   async enqueuePrediction(data: PredictPayload) {
+    // this can be removed as PredictionEvents.REQUESTED events is listend
+    // in the eventlistner where log is created
+    //  Log the prediction to the database audit table first
+    const predictionRecord = await this.predictionRepository.create({
+      bullJobId: '',
+      farmerId: data.farmerId,
+      modelVersion: 'v1.0',
+      status: PredictionStatus.QUEUED,
+      payload: data,
+    });
+
+    // Enqueue using the database record ID as the jobId
     const job = await this.queue.add(JOBS.PREDICT, data, {
       priority: 1,
       attempts: 3,
+      jobId: predictionRecord.id, // Link BullMQ job to Database UUID
     });
-    // send events
+
+    // 3. Send events
     await this.eventEmitter.emitAsync(PredictionEvents.REQUESTED, {
       job: job.id,
       farmerId: data.farmerId,

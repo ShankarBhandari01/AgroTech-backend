@@ -19,7 +19,7 @@ const farmerSelection = {
   state: farmersProfiles.state,
   lga: farmersProfiles.lga,
   farmSize: farmersProfiles.farmSize,
-  status: farmersProfiles.status,
+  status: users.status,
   profilePicture: farmersProfiles.profilePicture,
   createdAt: farmersProfiles.createdAt,
   latitude: farmersProfiles.latitude,
@@ -62,7 +62,11 @@ export class FarmerRepository {
   async updateFarmer(id: string, updateFarmerDto: CreateFarmerDto) {
     const farmer = await this.dbService.db
       .update(farmersProfiles)
-      .set(updateFarmerDto)
+      .set({
+        ...updateFarmerDto,
+        verificationStatus: 'PENDING',
+        rejectionReason: null,
+      })
       .where(eq(farmersProfiles.userId, id))
       .returning();
     return farmer[0];
@@ -104,8 +108,8 @@ export class FarmerRepository {
         limit,
         total,
         totalPages,
-        hasNextPage: page < totalPages,
-        hasPreviousPage: page > 1,
+        hasNextPage: Number(page) < totalPages,
+        hasPreviousPage: Number(page) > 1,
       },
     };
   }

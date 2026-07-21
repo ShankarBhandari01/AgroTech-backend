@@ -1,6 +1,18 @@
-import { Controller, Get, Delete, Param, Res, HttpStatus, HttpCode, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  Query,
+  Res,
+  HttpStatus,
+  HttpCode,
+  UseGuards,
+} from '@nestjs/common';
 import { DashboardController } from '../interfaces/dashboard-controller.interface';
-import type { FastifyReply } from 'fastify';
 import { AdminDashboardService } from '../service/admin-dashboard.service';
 import { JwtAuthGuard } from '../../../common/guards/auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
@@ -86,25 +98,14 @@ export class AdminDashboardController implements DashboardController {
       data: results,
     };
   }
-
   @Roles(RoleEnum.ADMIN, RoleEnum.SUPER_ADMIN)
-  @Get('/sessions')
+  @Get('/tenants')
   @HttpCode(HttpStatus.OK)
-  async getActiveSessions() {
-    const sessions = await this.dashboardService.getActiveSessions();
+  async getTenants() {
+    const results = await this.dashboardService.getTenants();
     return {
-      message: 'Active sessions retrieved successfully.',
-      data: sessions,
-    };
-  }
-
-  @Roles(RoleEnum.ADMIN, RoleEnum.SUPER_ADMIN)
-  @Delete('/sessions/:userId')
-  @HttpCode(HttpStatus.OK)
-  async revokeSession(@Param('userId') userId: string) {
-    await this.dashboardService.revokeSession(userId);
-    return {
-      message: 'Session revoked successfully.',
+      message: 'Tenants fetched successfully.',
+      data: results,
     };
   }
 }

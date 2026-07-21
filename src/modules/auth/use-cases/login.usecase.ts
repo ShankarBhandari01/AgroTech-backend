@@ -11,6 +11,7 @@ import { InvalidCredentialsException } from '../../../common/custom exceptions/I
 import { JwtTokenService } from '../service/jwt.token.service';
 import { RequestContextService } from '../../../common/request-context/request-context.service';
 import { TenantRepository } from '../../tenant/repository/tenant.repository';
+import { randomUUID } from 'node:crypto';
 
 @Injectable()
 export class LoginUserUseCase {
@@ -24,7 +25,7 @@ export class LoginUserUseCase {
     private readonly ctx: RequestContextService,
   ) {}
 
-  async execute(email: string, password: string) {
+  async execute(email: string, password: string, meta?: { userAgent: string; ipAddress: string }) {
     const slug = this.ctx.getStore().tenantSlug;
     this.logger.info(
       `Attempting to log in user with email: ${email} and Slug: ${slug}`,
@@ -52,26 +53,42 @@ export class LoginUserUseCase {
       throw new InvalidCredentialsException();
     }
 
+    const sessionId = randomUUID();
+    // Keep the JWT small: embed only role NAMES, not the full permissions tree.
+    const roleNames = (user.roles || [])
+      .map((r: any) => r.role?.name)
+      .filter(Boolean);
     const payload = {
       sub: user.id,
       tenantId: user.tenantId,
-      roles: user.roles,
+      roleNames,
+      sessionId,
     };
 
     const tokens = await this.jwtTokenService.generateTokens(payload);
 
     await this.redis.set(
-      `${REDIS_KEYS.REFRESH_TOKEN}:${user.id}`,
+      `${REDIS_KEYS.REFRESH_TOKEN}:${sessionId}`,
       tokens.refreshToken,
       REDIS_TTL.REFRESH_TOKEN,
     );
 
-    // Cache the user session to avoid hitting the DB for getCurrentUser
+    // Cache the user session (without sensitive fields) to avoid hitting the DB for getCurrentUser
+    const { passwordHash: _, ...sessionUser } = user as any;
     await this.redis.set(
-      `${REDIS_KEYS.USER_SESSION}:${user.id}`,
-      user,
+      `${REDIS_KEYS.USER_SESSION}:${sessionId}`,
+      {
+        ...sessionUser,
+        sessionId,
+        userAgent: meta?.userAgent || 'Unknown Device',
+        ipAddress: meta?.ipAddress || 'Unknown IP',
+        lastActiveAt: new Date().toISOString(),
+      },
       REDIS_TTL.USER_SESSION,
     );
+
+    // Add session to user's set of active sessions
+    await this.redis.getClient().sAdd(`${REDIS_KEYS.USER_SESSIONS_SET}:${user.id}`, sessionId);
 
     this.logger.info(`User ${user.email} logged in successfully`);
     return tokens;

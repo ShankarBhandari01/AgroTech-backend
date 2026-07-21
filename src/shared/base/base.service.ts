@@ -27,7 +27,7 @@ export class BaseService {
   }
 
   @Trace('BaseService.login')
-  async login(dto: LoginDto) {
-    return this.loginUseCase.execute(dto.email, dto.password);
+  async login(dto: LoginDto, meta?: { userAgent: string; ipAddress: string }) {
+    return this.loginUseCase.execute(dto.email, dto.password, meta);
   }
 }

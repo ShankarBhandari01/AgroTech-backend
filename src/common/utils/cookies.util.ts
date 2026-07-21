@@ -3,26 +3,25 @@ import { COOKIE_CONFIG } from '../../infrastructure/config/cookies.config';
 
 export function assignAuthCookies(
   reply: FastifyReply,
-  tokens: { accessToken: string; refreshToken: string },
+  tokens: { refreshToken: string },
+  remember?: boolean,
 ) {
   const secure = process.env.NODE_ENV === 'production';
 
-  reply.setCookie('accessToken', tokens.accessToken, {
-    ...COOKIE_CONFIG.accessToken,
-    secure,
-  });
-
-  reply.setCookie('refreshToken', tokens.refreshToken, {
+  (reply as any).setCookie('refreshToken', tokens.refreshToken, {
     ...COOKIE_CONFIG.refreshToken,
     secure,
+    maxAge: remember ? COOKIE_CONFIG.refreshToken.maxAge : undefined, // undefined makes it a session cookie
   });
 }
 
 export function logout(request: FastifyRequest, response: FastifyReply) {
   const secure = process.env.NODE_ENV === 'production';
-  request.session.delete();
-  response.clearCookie('accessToken', {
-    ...COOKIE_CONFIG.accessToken,
+  const session = (request as any).session;
+  session.delete();
+  (response as any).clearCookie('refreshToken', {
+    ...COOKIE_CONFIG.refreshToken,
     secure,
+    maxAge: 0,
   });
 }

@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Post,
+  Delete,
   Req,
   Param,
   Res,
@@ -26,7 +27,7 @@ import { AssignPermissionsDto } from '../../../common/dto/assign.permissions.dto
 import { PermissionsGuard } from '../../../common/guards/permissions.guard';
 import { RoleEnum } from '../../../common/enums/role.enum';
 import { Permission } from '../../../shared/constants/permissions.constants';
-import { assignAuthCookies, logout } from '../../../common/utils/cookies.util';
+import { logout, assignAuthCookies } from '../../../common/utils/cookies.util';
 import { createResponse } from '../../../common/utils/api-response-helper';
 
 @Controller('/auth')
@@ -91,6 +92,7 @@ export class AuthController {
     });
   }
   // this register is for tenants user
+  @Public()
   @Post('/register-tenant-user')
   @HttpCode(HttpStatus.CREATED)
   async register(@Body() dto: RegisterDto<any>) {
@@ -103,19 +105,22 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(TenantGuard)
   async login(
+    @Req() request: FastifyRequest,
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) response: FastifyReply,
   ) {
-    const userloginRes = await this.authService.login(dto);
+    const userAgent = request.headers['user-agent'] || 'Unknown Device';
+    const ipAddress = request.ip || request.headers['x-forwarded-for'] || 'Unknown IP';
+    
+    const userloginRes = await this.authService.login(dto, { userAgent, ipAddress: ipAddress as string });
     const { accessToken, refreshToken } = userloginRes;
 
-    assignAuthCookies(response, { accessToken, refreshToken });
+    assignAuthCookies(response, { refreshToken }, dto.remember);
 
     response.send({
       message: 'Login successful',
       tokens: {
         accessToken,
-        refreshToken,
       },
     });
   }
@@ -133,6 +138,33 @@ export class AuthController {
     });
   }
 
+  @Get('/sessions')
+  @HttpCode(HttpStatus.OK)
+  async getSessions() {
+    const sessions = await this.authService.getUserSessions();
+    return {
+      message: 'Active sessions retrieved successfully.',
+      data: sessions,
+    };
+  }
+
+  @Delete('/sessions/:id')
+  @HttpCode(HttpStatus.OK)
+  async revokeSession(@Param('id') id: string) {
+    const success = await this.authService.revokeSession(id);
+    if (!success) {
+      return { message: 'Session not found or could not be revoked.' };
+    }
+    return { message: 'Session revoked successfully.' };
+  }
+
+  @Delete('/sessions')
+  @HttpCode(HttpStatus.OK)
+  async revokeAllOtherSessions() {
+    await this.authService.revokeAllOtherSessions();
+    return { message: 'All other sessions revoked successfully.' };
+  }
+
   @Public()
   @Post('/refresh')
   @HttpCode(HttpStatus.OK)
@@ -141,17 +173,20 @@ export class AuthController {
     @Body() body: { refreshToken?: string },
     @Res({ passthrough: true }) response: FastifyReply,
   ) {
-    const token = body.refreshToken || request.cookies['refreshToken'];
+    const token = body.refreshToken || (request as any).cookies?.['refreshToken'];
     if (!token) {
       return response.status(HttpStatus.UNAUTHORIZED).send({ message: 'Refresh token is required' });
     }
 
     const tokens = await this.authService.refreshToken(token);
-    assignAuthCookies(response, tokens);
+
+    assignAuthCookies(response, { refreshToken: tokens.refreshToken }, true); // Keep it persistent if it was
 
     response.send({
       message: 'Token refreshed successfully',
-      tokens,
+      tokens: {
+        accessToken: tokens.accessToken,
+      },
     });
   }
 

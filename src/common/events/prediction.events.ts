@@ -6,6 +6,7 @@ export enum PredictionEvents {
   COMPLETED = 'prediction.completed',
   FAILED = 'prediction.failed',
   PROCESSING = 'prediction.processing',
+  HIGH_RISK_FARMER_DETECTED = 'HIGH_RISK_FARMER_DETECTED',
 }
 
 export interface PredictionFailedEvent {

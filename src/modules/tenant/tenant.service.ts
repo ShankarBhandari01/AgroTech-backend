@@ -34,4 +34,12 @@ export class TenantService {
   async findTenantsBySlug(slug: string) {
     return await this.findTenantsBySlug(slug);
   }
+
+  async getTenantSettings(tenantId: string) {
+    return await this.tenantRepository.getTenantSettings(tenantId);
+  }
+
+  async upsertTenantSettings(tenantId: string, data: any) {
+    return await this.tenantRepository.upsertTenantSettings(tenantId, data);
+  }
 }

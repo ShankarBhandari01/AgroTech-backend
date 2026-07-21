@@ -17,5 +17,6 @@ import { PasswordService } from '../../common/utils/password.util';
     DbExecutorService,
     PasswordService,
   ],
+  exports: [TenantRepository],
 })
 export class TenantModule {}

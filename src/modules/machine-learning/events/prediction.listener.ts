@@ -15,6 +15,7 @@ export class PredictionListener {
     await this.repository.create({
       bullJobId: event.jobId,
       farmerId: event.farmerId,
+        modelVersion: 'v1.0',
       status: PredictionStatus.QUEUED,
       payload: event.payload,
     });
@@ -32,7 +33,7 @@ export class PredictionListener {
 
   @OnEvent(PredictionEvents.COMPLETED)
   async completed(event: any) {
-    await this.repository.complete(event.jobId, event.result);
+    await this.repository.complete(event.jobId, event.results);
   }
 
   @OnEvent(PredictionEvents.FAILED)

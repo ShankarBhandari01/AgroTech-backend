@@ -6,7 +6,8 @@ export interface RequestContextData {
   tenantId: string | '';
   tenantSlug: string | '';
   userId?: string;
-  roleName?: string;
+  sessionId?: string;
+  roleName?: string[];
   permissions?: string[];
 }
 

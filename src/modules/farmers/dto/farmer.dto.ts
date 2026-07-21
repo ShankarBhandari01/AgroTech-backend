@@ -1,4 +1,3 @@
-export type FarmerStatus = 'Active' | 'Inactive' | 'Suspended';
 
 export interface Farmer {
   id: string;
@@ -10,7 +9,7 @@ export interface Farmer {
   state: string;
   lga: string;
   farmSize: string;
-  status: FarmerStatus;
+  status: string;
   profilePicture: string;
   createdAt: string;
   age?: number;

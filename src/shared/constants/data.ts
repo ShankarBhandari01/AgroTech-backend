@@ -5,26 +5,26 @@
 
 export const regions = [
   {
-    id: 'r1',
-    name: 'Region 1',
-    district: 'District A',
-    coordinates: { lat: 20.5937, lng: 78.9629 },
+    id: '11111111-1111-1111-1111-111111111111',
+    name: 'Kano State',
+    district: 'Kano Municipal',
+    coordinates: { lat: 12.0022, lng: 8.5920 },
     area_hectares: 15000,
     farmers_count: 450,
   },
   {
-    id: 'r2',
-    name: 'Region 2',
-    district: 'District B',
-    coordinates: { lat: 22.3193, lng: 79.1005 },
+    id: '22222222-2222-2222-2222-222222222222',
+    name: 'Kaduna State',
+    district: 'Kaduna North',
+    coordinates: { lat: 10.5222, lng: 7.4383 },
     area_hectares: 18000,
     farmers_count: 520,
   },
   {
-    id: 'r3',
-    name: 'Region 3',
-    district: 'District C',
-    coordinates: { lat: 23.1815, lng: 79.9864 },
+    id: '33333333-3333-3333-3333-333333333333',
+    name: 'Niger State',
+    district: 'Chanchaga',
+    coordinates: { lat: 9.9322, lng: 5.5975 },
     area_hectares: 12000,
     farmers_count: 380,
   },
@@ -33,8 +33,8 @@ export const regions = [
 export const alerts = [
   {
     id: '1',
-    region_id: 'r1',
-    region_name: 'Region 1',
+    region_id: '11111111-1111-1111-1111-111111111111',
+    region_name: 'Kano State',
     title: 'High Temperature Alert',
     description: 'Temperature exceeding safe limits for wheat cultivation',
     level: 'high' as const,
@@ -49,8 +49,8 @@ export const alerts = [
   },
   {
     id: '2',
-    region_id: 'r2',
-    region_name: 'Region 2',
+    region_id: '22222222-2222-2222-2222-222222222222',
+    region_name: 'Kaduna State',
     title: 'Low Soil Moisture',
     description: 'Critical soil moisture levels detected',
     level: 'critical' as const,
@@ -65,8 +65,8 @@ export const alerts = [
   },
   {
     id: '3',
-    region_id: 'r3',
-    region_name: 'Region 3',
+    region_id: '33333333-3333-3333-3333-333333333333',
+    region_name: 'Niger State',
     title: 'Pest Infestation Risk',
     description: 'Armyworm population detected in crop fields',
     level: 'medium' as const,
@@ -83,8 +83,8 @@ export const alerts = [
 
 export const weatherData = [
   {
-    region_id: 'r1',
-    region_name: 'Region 1',
+    region_id: '11111111-1111-1111-1111-111111111111',
+    region_name: 'Kano State',
     date: new Date().toISOString(),
     temperature_max: 32,
     temperature_min: 18,
@@ -95,8 +95,8 @@ export const weatherData = [
     flood_risk: 0.1,
   },
   {
-    region_id: 'r2',
-    region_name: 'Region 2',
+    region_id: '22222222-2222-2222-2222-222222222222',
+    region_name: 'Kaduna State',
     date: new Date().toISOString(),
     temperature_max: 30,
     temperature_min: 20,
@@ -107,8 +107,8 @@ export const weatherData = [
     flood_risk: 0.05,
   },
   {
-    region_id: 'r3',
-    region_name: 'Region 3',
+    region_id: '33333333-3333-3333-3333-333333333333',
+    region_name: 'Niger State',
     date: new Date().toISOString(),
     temperature_max: 28,
     temperature_min: 16,
@@ -122,7 +122,7 @@ export const weatherData = [
 
 export const cropHealth = [
   {
-    region_id: 'r1',
+    region_id: '11111111-1111-1111-1111-111111111111',
     crop: 'wheat' as const,
     ndvi_score: 0.85,
     pest_pressure: 15,
@@ -131,7 +131,7 @@ export const cropHealth = [
     stage: 'grain_fill' as const,
   },
   {
-    region_id: 'r2',
+    region_id: '22222222-2222-2222-2222-222222222222',
     crop: 'maize' as const,
     ndvi_score: 0.72,
     pest_pressure: 35,
@@ -140,7 +140,7 @@ export const cropHealth = [
     stage: 'flowering' as const,
   },
   {
-    region_id: 'r3',
+    region_id: '33333333-3333-3333-3333-333333333333',
     crop: 'rice' as const,
     ndvi_score: 0.88,
     pest_pressure: 8,
@@ -156,7 +156,7 @@ export const interventions = [
     alert_id: '1',
     worker_id: 'w1',
     worker_name: 'John Doe',
-    region_name: 'Region 1',
+    region_name: 'Kano State',
     type: 'irrigation' as const,
     status: 'in_progress' as const,
     scheduled_date: new Date().toISOString(),
@@ -167,7 +167,7 @@ export const interventions = [
     alert_id: '2',
     worker_id: 'w2',
     worker_name: 'Jane Smith',
-    region_name: 'Region 2',
+    region_name: 'Kaduna State',
     type: 'pest_control' as const,
     status: 'completed' as const,
     scheduled_date: new Date(
@@ -234,7 +234,7 @@ export const extensionWorkers = [
   {
     id: '1',
     name: 'John Doe',
-    region_id: 'r1',
+    region_id: '11111111-1111-1111-1111-111111111111',
     phone: '+1234567890',
     email: 'john@example.com',
     active_cases: 5,

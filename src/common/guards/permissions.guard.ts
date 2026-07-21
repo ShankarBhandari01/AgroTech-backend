@@ -20,6 +20,10 @@ export class PermissionsGuard implements CanActivate {
     const userPermissions = this.context.getStore().permissions ?? [];
 
 
+    if (userPermissions.includes('*:*')) {
+      return true;
+    }
+
     return required.some((requiredPerm) => {
       if (requiredPerm.endsWith(':*')) {
         const prefix = requiredPerm.split(':')[0];

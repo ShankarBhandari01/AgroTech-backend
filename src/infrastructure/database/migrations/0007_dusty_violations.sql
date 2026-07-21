@@ -1,0 +1,1 @@
+ALTER TABLE "tenant_settings" ADD COLUMN "high_risk_threshold" integer DEFAULT 70 NOT NULL;

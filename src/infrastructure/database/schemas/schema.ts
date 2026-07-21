@@ -1,11 +1,13 @@
 import * as user from './users/user.schema';
 import * as tenant from './tenants/tenant.schema';
+import * as tenantSettings from './tenants/tenant-settings.schema';
 import * as farmers from './users/farmer.schema';
 import * as role from './roles/role.schema';
 import * as permission from './roles/permissions.schema';
 import * as rolePermissions from './roles/role.permission.schema';
 import * as crop from './crop/crop.schema';
 import * as farmersCrops from './crop/crop.farmer.scheme';
+import * as cropHealth from './crop/crop-health.schema';
 import * as farmerMlProfiles from './farmersML/farmer-ml-profiles.schema';
 import * as farmerPredictions from './farmersML/farmer.predictions';
 import * as regions from './regions/regions';
@@ -14,10 +16,12 @@ import * as extensionWorkerSpecialties from './speciality/extension-worker-speci
 import * as specialties from './speciality/specialties.schema';
 import * as extensionWorkerProfiles from './users/extension-worker-profiles';
 import * as officeUserProfiles from './users/office-user-profiles';
+import * as modules from './roles/modules.schema';
 
 // need to register all the schemas here to make sure they are available in the application
 export const schema = {
   ...tenant,
+  ...tenantSettings,
   ...user,
   ...farmers,
   ...role,
@@ -25,6 +29,7 @@ export const schema = {
   ...rolePermissions,
   ...crop,
   ...farmersCrops,
+  ...cropHealth,
   ...farmerMlProfiles,
   ...farmerPredictions,
   ...regions,
@@ -33,4 +38,5 @@ export const schema = {
   ...specialties,
   ...extensionWorkerProfiles,
   ...officeUserProfiles,
+  ...modules,
 };

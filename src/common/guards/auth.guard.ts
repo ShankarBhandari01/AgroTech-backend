@@ -38,9 +38,14 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     Object.assign(store, {
       userId: user.userId,
       tenantId: user.tenantId,
-      roleName: user.roles,
-      permissions: user.roles.map(
-        (r)=>r.role.rolePermissions),
+      sessionId: user.sessionId,
+      roleName: user.roleNames,
+      // Permissions are resolved from the roles tree rehydrated from the
+      // session (the JWT itself no longer carries them).
+      permissions: (user.roles || [])
+        .flatMap((r: any) => r.role?.rolePermissions || [])
+        .map((rp: any) => rp.permission?.name)
+        .filter(Boolean),
     });
     return user;
   }

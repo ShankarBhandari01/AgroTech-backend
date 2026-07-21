@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { RequestContextService } from '../../../common/request-context/request-context.service';
 import { UserRepository } from '../repository/user.repository';
 import { RedisService } from '../../../infrastructure/cache/redis.service';
-import { REDIS_KEYS, REDIS_TTL } from '../../../infrastructure/cache/redis.constants';
+import {
+  REDIS_KEYS,
+  REDIS_TTL,
+} from '../../../infrastructure/cache/redis.constants';
 
 @Injectable()
 export class UserUseCase {
@@ -19,32 +22,29 @@ export class UserUseCase {
     }
 
     const userId = store.userId;
+    const sessionId = store.sessionId;
     const tenants = store.tenantId;
-    if (!userId) {
+    if (!userId || !sessionId) {
       throw new Error('User ID is not available in the request context');
     }
     if (!tenants) {
       throw new Error('Tenants name is not available in the request context');
     }
 
-    // Try to fetch user from Redis session
-    const cachedUser = await this.redis.get<any>(`${REDIS_KEYS.USER_SESSION}:${userId}`);
-    if (cachedUser) {
-      return cachedUser;
-    }
-
+    // Fetch fresh user with latest roles & role permissions from DB
     const user = await this.userRepository.findById(userId, tenants);
     if (!user) {
       throw new Error(`User with ID ${userId} not found`);
     }
 
-    // Cache the user in Redis session for future requests
+    // Cache the updated user in Redis session (without sensitive fields)
+    const { passwordHash: _, ...sessionUser } = user as any;
     await this.redis.set(
-      `${REDIS_KEYS.USER_SESSION}:${userId}`,
-      user,
+      `${REDIS_KEYS.USER_SESSION}:${sessionId}`,
+      { ...sessionUser, sessionId, lastActiveAt: new Date().toISOString() },
       REDIS_TTL.USER_SESSION,
     );
 
-    return user;
+    return sessionUser;
   }
 }

@@ -11,5 +11,6 @@ import { PredictionProducer } from './prediction.producer';
 @Module({
   imports: [PredictionModule, TelemetryModule],
   providers: [PredictionProcessor, PredictionProducer, LoggerService],
+  exports: [PredictionProducer],
 })
 export class WorkerModule {}

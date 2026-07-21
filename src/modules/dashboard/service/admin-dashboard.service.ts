@@ -11,6 +11,8 @@ import { REDIS_KEYS } from '../../../infrastructure/cache/redis.constants';
 
 import { AdminDashboardRepository } from '../repository/admin-dashboard.repository';
 
+
+
 @Injectable()
 export class AdminDashboardService {
   constructor(
@@ -21,7 +23,10 @@ export class AdminDashboardService {
     private readonly intervationUsecase: AdminDashboardIntervationsUseCase,
     private readonly redisService: RedisService,
     private readonly adminRepository: AdminDashboardRepository,
+
   ) {}
+
+
 
   @Trace('AdminDashboardService.getDashboardStatsReports')
   async getDashboardStatsReports() {
@@ -51,24 +56,8 @@ export class AdminDashboardService {
     return await this.adminRepository.getRegions();
   }
 
-  @Trace('AdminDashboardService.getActiveSessions')
-  async getActiveSessions() {
-    const keys = await this.redisService.keys(`*${REDIS_KEYS.USER_SESSION}:*`);
-    const sessions: any[] = [];
-    for (const key of keys) {
-      // The actual key might be prefixed by ioredis, or exactly REDIS_KEYS.USER_SESSION:userId
-      const user = await this.redisService.get<any>(key);
-      if (user) {
-        sessions.push(user);
-      }
-    }
-    return sessions;
-  }
-
-  @Trace('AdminDashboardService.revokeSession')
-  async revokeSession(userId: string) {
-    await this.redisService.delete(`${REDIS_KEYS.USER_SESSION}:${userId}`);
-    await this.redisService.delete(`${REDIS_KEYS.REFRESH_TOKEN}:${userId}`);
-    return true;
+  @Trace('AdminDashboardService.getTenants')
+  async getTenants() {
+    return await this.adminRepository.getTenants();
   }
 }

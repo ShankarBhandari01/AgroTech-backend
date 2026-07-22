@@ -24,27 +24,6 @@ export class UsersService {
     private readonly transaction: TransactionService,
   ) {}
 
-  private async invalidateUserSessions(userId: string) {
-    try {
-      const sessionIds = await this.redisService
-        .getClient()
-        .sMembers(`${REDIS_KEYS.USER_SESSIONS_SET}:${userId}`);
-      if (sessionIds && sessionIds.length > 0) {
-        for (const sid of sessionIds) {
-          await this.redisService.delete(`${REDIS_KEYS.USER_SESSION}:${sid}`);
-        }
-        await this.redisService
-          .getClient()
-          .del(`${REDIS_KEYS.USER_SESSIONS_SET}:${userId}`);
-      }
-    } catch (err) {
-      console.error(
-        `[UsersService] Failed to invalidate Redis sessions for user ${userId}:`,
-        err,
-      );
-    }
-  }
-
   @Trace('UsersService.getAllUsers')
   async getAllUsers(status?: string, page = 1, limit = 10, search?: string) {
     const tenantId = this.requestContext.getStore()?.tenantId;
@@ -113,8 +92,6 @@ export class UsersService {
         }
       }
 
-      // Invalidate stale user sessions in Redis so role/permission changes take effect immediately
-      await this.invalidateUserSessions(id);
       return this.getUserById(id);
     });
   }
@@ -123,7 +100,6 @@ export class UsersService {
   async updateUserStatus(id: string, dto: AdminUpdateUserStatusDto) {
     const tenantId = this.requestContext.getStore()?.tenantId;
     await this.userRepository.updateUserStatus(id, tenantId, dto.status);
-    await this.invalidateUserSessions(id);
     return this.getUserById(id);
   }
 
@@ -131,7 +107,6 @@ export class UsersService {
   async deleteUser(id: string) {
     const tenantId = this.requestContext.getStore()?.tenantId;
     await this.userRepository.deleteUser(id, tenantId);
-    await this.invalidateUserSessions(id);
     return { success: true };
   }
 

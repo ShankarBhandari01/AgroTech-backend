@@ -23,6 +23,7 @@ import { RefreshTokenUseCase } from './use-cases/refresh-token.usecase';
 
 import { SessionController } from './controller/session.controller';
 import { SessionService } from './service/session.service';
+import { SessionRepository } from './repository/session.repository';
 
 @Module({
   imports: [ConfigModule, JwtModule.register({}), forwardRef(() => PredictionModule)],
@@ -36,6 +37,7 @@ import { SessionService } from './service/session.service';
     AssignPermissionsToRoleUseCase,
     AuthService,
     SessionService,
+    SessionRepository,
     JwtStrategy,
     JwtTokenService,
     UserRepository,
@@ -58,6 +60,7 @@ import { SessionService } from './service/session.service';
     RoleRepository,
     UserRepository,
     TenantRepository,
+    SessionRepository,
     AssignPermissionsToRoleUseCase,
   ],
 })

@@ -26,6 +26,7 @@ import { ExtensionWorkerModule } from './modules/extensionAgents/ExtensionWorker
 import { WebsocketModule } from './infrastructure/websocket/websocket.module';
 import { UsersModule } from './modules/users/users.module';
 import { RolesModule } from './modules/roles/roles.module';
+import { AuditModule } from './modules/audit/audit.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { RolesModule } from './modules/roles/roles.module';
       load: [envConfig],
     }),
     RequestContextModule,
+    AuditModule,
     AuthModule,
     TenantModule,
     DrizzleModule,

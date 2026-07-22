@@ -57,6 +57,20 @@
       "when": 1784593923392,
       "tag": "0007_dusty_violations",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1784680311999,
+      "tag": "0008_blue_slapstick",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1784700482695,
+      "tag": "0009_friendly_wilson_fisk",
+      "breakpoints": true
     }
   ]
 }

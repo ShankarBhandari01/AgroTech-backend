@@ -7,7 +7,7 @@
   "license": "LICENSED",
   "scripts": {
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "ts-node src/infrastructure/database/scripts/migrate.ts",
     "db:push": "drizzle-kit push",
     "build": "nest build",
     "start": "cross-env NODE_ENV=production nest start",

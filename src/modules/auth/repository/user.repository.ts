@@ -15,6 +15,8 @@ import { officeUserProfiles } from '../../../infrastructure/database/schemas/use
 import { userRoles } from '../../../infrastructure/database/schemas/roles/user.roles';
 import { farmerMlProfiles } from '../../../infrastructure/database/schemas/farmersML/farmer-ml-profiles.schema';
 
+import { extensionWorkerSpecialties } from '../../../infrastructure/database/schemas/speciality/extension-worker-specialties';
+
 const joins = {
   tenant: true,
   roles: {
@@ -30,6 +32,22 @@ const joins = {
       },
     },
   },
+  extensionWorker: {
+    with: {
+      region: true,
+      specialties: {
+        with: {
+          specialty: true,
+        },
+      },
+    },
+  },
+  farmer: {
+    with: {
+      region: true,
+    },
+  },
+  officeProfile: true,
 };
 
 @Injectable()
@@ -102,15 +120,36 @@ export class UserRepository extends BaseRepository {
         // create empty ML profile
         await tx.insert(farmerMlProfiles).values({ farmerId: data.userId });
         break;
-      case RoleEnum.OFFICE_USER:
-        profile = await tx.insert(officeUserProfiles).values(data).returning();
+      case RoleEnum.OFFICE_USER: {
+        const mappedData = {
+          userId: data.userId,
+          department: data.department || data.employeeCode || data.employee_code || data.employeeId,
+          designation: data.designation || data.jobTitle || data.job_title,
+          employeeCode: data.employeeCode || data.employee_code || data.department || data.employeeId,
+          jobTitle: data.jobTitle || data.job_title || data.designation,
+        };
+        profile = await tx.insert(officeUserProfiles).values(mappedData).returning();
         break;
-      case RoleEnum.EXTENSION_WORKER:
-        profile = await tx
+      }
+      case RoleEnum.EXTENSION_WORKER: {
+        const { specialtyIds, specialties: specList, ...workerData } = data;
+        const [extProfile] = await tx
           .insert(extensionWorkerProfiles)
-          .values(data)
+          .values(workerData)
           .returning();
+
+        const sIds = specialtyIds || specList;
+        if (sIds && Array.isArray(sIds) && extProfile) {
+          for (const sId of sIds) {
+            await tx
+              .insert(extensionWorkerSpecialties)
+              .values({ workerId: extProfile.id, specialtyId: sId })
+              .onConflictDoNothing();
+          }
+        }
+        profile = extProfile;
         break;
+      }
     }
     return [profile];
   }
@@ -143,14 +182,7 @@ export class UserRepository extends BaseRepository {
       const [data, totalResult] = await Promise.all([
         this.dbService.db.query.users.findMany({
           where: and(...conditions),
-          with: {
-            tenant: true,
-            roles: {
-              with: {
-                role: true,
-              },
-            },
-          },
+          with: joins,
           orderBy: (users, { desc }) => [desc(users.createdAt), desc(users.id)],
           limit: limit,
           offset: offset,
@@ -237,15 +269,44 @@ export class UserRepository extends BaseRepository {
             : profileData.activeCases;
 
         const mappedData = {
-          regionId: profileData.regionId,
+          regionId: profileData.regionId || profileData.region_id,
           activeCases: activeCases || 0,
         };
 
-        await tx
+        const [profile] = await tx
           .insert(extensionWorkerProfiles)
           .values({ userId, ...mappedData })
           .onConflictDoUpdate({
             target: extensionWorkerProfiles.userId,
+            set: { ...mappedData, updatedAt: new Date() },
+          })
+          .returning();
+
+        const sIds = profileData.specialtyIds || profileData.specialties;
+        if (sIds && Array.isArray(sIds) && profile) {
+          await tx
+            .delete(extensionWorkerSpecialties)
+            .where(eq(extensionWorkerSpecialties.workerId, profile.id));
+
+          for (const sId of sIds) {
+            await tx
+              .insert(extensionWorkerSpecialties)
+              .values({ workerId: profile.id, specialtyId: sId })
+              .onConflictDoNothing();
+          }
+        }
+      } else if (roleName === 'OFFICE_USER' || roleName === 'ADMIN' || roleName === 'SUPER_ADMIN') {
+        const mappedData = {
+          department: profileData.department || profileData.dept || '',
+          designation: profileData.designation || profileData.jobTitle || profileData.job_title || '',
+          employeeCode: profileData.employeeCode || profileData.employee_code || profileData.employeeId || '',
+          jobTitle: profileData.jobTitle || profileData.job_title || profileData.designation || '',
+        };
+        await tx
+          .insert(officeUserProfiles)
+          .values({ userId, ...mappedData })
+          .onConflictDoUpdate({
+            target: officeUserProfiles.userId,
             set: { ...mappedData, updatedAt: new Date() },
           });
       }

@@ -11,6 +11,7 @@ import { AdminDashboardCropHealthUseCase } from './usecase/admin-dashboard-crop-
 import { AdminDashboardActiveAlertsUseCase } from './usecase/admin-dashboard-active-alerts.usecase';
 import { AdminDashboardWeatherTodaysUseCase } from './usecase/admin-dashboard-weather-today.usecase';
 import { AdminDashboardIntervationsUseCase } from './usecase/admin-dashboard-intervations.usecase';
+import { TenantRepository } from '../tenant/repository/tenant.repository';
 import { AuthModule } from '../auth/auth.module';
 
 @Module({
@@ -24,6 +25,7 @@ import { AuthModule } from '../auth/auth.module';
     AdminDashboardService,
     AdminDashboardStatsUseCase,
     AdminDashboardRepository,
+    TenantRepository,
     LoggerService,
     DrizzleService,
     DbExecutorService,

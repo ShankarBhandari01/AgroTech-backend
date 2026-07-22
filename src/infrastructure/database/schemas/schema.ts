@@ -17,6 +17,9 @@ import * as specialties from './speciality/specialties.schema';
 import * as extensionWorkerProfiles from './users/extension-worker-profiles';
 import * as officeUserProfiles from './users/office-user-profiles';
 import * as modules from './roles/modules.schema';
+import * as userSessions from './users/session.schema';
+import * as userActivityLogs from './users/activity-log.schema';
+import * as interventions from './interventions/interventions.schema';
 
 // need to register all the schemas here to make sure they are available in the application
 export const schema = {
@@ -39,4 +42,7 @@ export const schema = {
   ...extensionWorkerProfiles,
   ...officeUserProfiles,
   ...modules,
+  ...userSessions,
+  ...userActivityLogs,
+  ...interventions,
 };

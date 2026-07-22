@@ -25,6 +25,12 @@ export const officeUserProfiles = pgTable('office_user_profiles', {
   jobTitle: varchar('job_title', {
     length: 100,
   }),
+  department: varchar('department', {
+    length: 100,
+  }),
+  designation: varchar('designation', {
+    length: 100,
+  }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });

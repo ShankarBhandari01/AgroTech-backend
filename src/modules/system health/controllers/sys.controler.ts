@@ -1,6 +1,6 @@
-import { Get, HttpCode, HttpStatus, Injectable } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus, Injectable } from '@nestjs/common';
 
-@Injectable()
+@Controller()
 export class SysController {
   constructor() {}
   @Get('/')

@@ -1,0 +1,52 @@
+package com.farmerxential.agri.modules.dashboard.usecase
+
+import com.farmerxential.agri.core.utils.TenantResolver
+import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.modules.dashboard.dto.response.ExtensionWorkerReportItem
+import com.farmerxential.agri.modules.extensionagents.domain.port.ExtensionWorkerRepositoryPort
+import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
+import com.farmerxential.agri.modules.specialties.domain.port.SpecialtyRepositoryPort
+import kotlinx.coroutines.flow.toList
+import org.springframework.stereotype.Component
+
+@Component
+class AdminDashboardExtensionWorkersReportUseCase(
+    private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
+    private val specialtyRepository: SpecialtyRepositoryPort,
+    private val userRepository: UserRepositoryPort,
+    private val regionRepository: RegionRepositoryPort,
+    private val tenantResolver: TenantResolver
+) {
+    suspend fun execute(tenantId: String): List<ExtensionWorkerReportItem> {
+        val tenantUuid = tenantResolver.resolve(tenantId) ?: return emptyList()
+        val workers = extensionWorkerRepository.findAllByTenantId(tenantUuid).toList()
+        if (workers.isEmpty()) return emptyList()
+
+        val usersById = userRepository.findAllById(workers.map { it.userId }.distinct())
+            .toList()
+            .associateBy { it.id }
+        val regionsById = regionRepository.findAllById(workers.map { it.regionId }.distinct())
+            .toList()
+            .associateBy { it.id }
+
+        return workers.map { worker ->
+            val user = usersById[worker.userId]
+            val region = regionsById[worker.regionId]
+            val specialtyNames = extensionWorkerRepository.findSpecialtyIdsForWorker(worker.id!!)
+                .toList()
+                .mapNotNull { specialtyRepository.findById(it)?.name }
+
+            ExtensionWorkerReportItem(
+                id = worker.id.toString(),
+                userId = worker.userId.toString(),
+                name = user?.let { "${it.firstName} ${it.lastName}" } ?: "Extension Agent",
+                email = user?.email ?: "",
+                phone = user?.phone ?: "",
+                regionId = worker.regionId.toString(),
+                regionName = region?.name ?: "Unassigned",
+                activeCases = worker.activeCases,
+                specialties = specialtyNames.ifEmpty { listOf("Agronomy") }
+            )
+        }
+    }
+}

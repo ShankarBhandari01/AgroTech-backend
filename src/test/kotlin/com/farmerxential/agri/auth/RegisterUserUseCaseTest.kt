@@ -1,0 +1,225 @@
+package com.farmerxential.agri.auth
+
+import com.farmerxential.agri.core.enums.RoleEnum
+import com.farmerxential.agri.core.utils.TenantResolver
+import com.farmerxential.agri.modules.tenant.domain.model.TenantSettings
+import com.farmerxential.agri.modules.auth.domain.model.User
+import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
+import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
+import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
+import com.farmerxential.agri.modules.extensionagents.domain.model.ExtensionWorker
+import com.farmerxential.agri.modules.extensionagents.domain.port.ExtensionWorkerRepositoryPort
+import com.farmerxential.agri.modules.extensionagents.dto.request.ExtensionWorkerProfileRequest
+import com.farmerxential.agri.modules.farmers.domain.model.Farmer
+import com.farmerxential.agri.modules.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.modules.farmers.dto.request.CreateFarmerProfileRequest
+import com.farmerxential.agri.modules.machinelearning.domain.usecase.PredictionService
+import com.farmerxential.agri.modules.roles.domain.model.Role
+import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.modules.users.domain.port.OfficeUserProfileRepositoryPort
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import java.util.UUID
+
+class RegisterUserUseCaseTest {
+
+    private lateinit var userRepository: UserRepositoryPort
+    private lateinit var roleRepository: RoleRepositoryPort
+    private lateinit var tenantResolver: TenantResolver
+    private lateinit var tenantSettingsRepository: TenantSettingsRepositoryPort
+    private lateinit var farmerRepository: FarmerRepositoryPort
+    private lateinit var extensionWorkerRepository: ExtensionWorkerRepositoryPort
+    private lateinit var officeUserProfileRepository: OfficeUserProfileRepositoryPort
+    private lateinit var predictionService: PredictionService
+    private lateinit var useCase: RegisterUserUseCase
+
+    private val tenantIdHeader = "farmerxential-org"
+    private val tenantId = UUID.randomUUID()
+
+    @BeforeEach
+    fun setUp() {
+        userRepository = mockk()
+        roleRepository = mockk()
+        tenantResolver = mockk()
+        tenantSettingsRepository = mockk()
+        farmerRepository = mockk()
+        extensionWorkerRepository = mockk()
+        officeUserProfileRepository = mockk()
+        predictionService = mockk()
+
+        useCase = RegisterUserUseCase(
+            userRepository, roleRepository, tenantResolver, tenantSettingsRepository,
+            farmerRepository, extensionWorkerRepository,
+            officeUserProfileRepository, predictionService, jacksonObjectMapper()
+        )
+
+        coEvery { tenantResolver.resolve(tenantIdHeader) } returns tenantId
+        coEvery { userRepository.findByTenantIdAndEmail(tenantId, any()) } returns null
+        coEvery { userRepository.findByTenantIdAndPhone(tenantId, any()) } returns null
+    }
+
+    @Test
+    fun `execute throws when email is already taken`() = runTest {
+        coEvery { userRepository.findByTenantIdAndEmail(tenantId, "taken@example.com") } returns mockk()
+
+        assertThrows<IllegalArgumentException> {
+            kotlinx.coroutines.runBlocking {
+                useCase.execute(
+                    RegisterUserRequest<Unit>(
+                        firstName = "A", lastName = "B", email = "taken@example.com",
+                        phone = "111", password = "pw", roles = listOf(RoleEnum.FARMER.name)
+                    ),
+                    tenantIdHeader
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `execute throws when phone is already taken`() = runTest {
+        coEvery { userRepository.findByTenantIdAndPhone(tenantId, "222") } returns mockk()
+
+        assertThrows<IllegalArgumentException> {
+            kotlinx.coroutines.runBlocking {
+                useCase.execute(
+                    RegisterUserRequest<Unit>(
+                        firstName = "A", lastName = "B", email = "new@example.com",
+                        phone = "222", password = "pw", roles = listOf(RoleEnum.FARMER.name)
+                    ),
+                    tenantIdHeader
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `execute creates a FARMER profile and enqueues a prediction`() = runTest {
+        // Arrange
+        val userId = UUID.randomUUID()
+        val roleId = UUID.randomUUID()
+        val newUser = User(
+            id = userId, tenantId = tenantId, firstName = "Jane", lastName = "Doe",
+            email = "jane@example.com", phone = "333", passwordHash = "hashed"
+        )
+        coEvery { userRepository.save(any()) } returns newUser
+        coEvery { roleRepository.findByName(RoleEnum.FARMER.name) } returns Role(id = roleId, tenantId = tenantId, name = "FARMER")
+        coEvery { roleRepository.assignUserRole(any(), any()) } returns Unit
+        coEvery { tenantSettingsRepository.findByTenantId(tenantId) } returns TenantSettings(tenantId = tenantId, autoApproveFarmers = false)
+        coEvery { farmerRepository.create(any()) } answers {
+            (it.invocation.args[0] as Farmer)
+        }
+        coEvery { predictionService.enqueueFarmerPrediction(tenantId.toString(), userId) } returns "job-1"
+
+        // Act
+        val result = useCase.execute(
+            RegisterUserRequest(
+                firstName = "Jane", lastName = "Doe", email = "jane@example.com", phone = "333",
+                password = "pw", roles = listOf(RoleEnum.FARMER.name),
+                userProfile = CreateFarmerProfileRequest(state = "Kaduna")
+            ),
+            tenantIdHeader
+        )
+
+        // Assert
+        assertEquals(userId, result.id)
+        coVerify(exactly = 1) { roleRepository.assignUserRole(userId, roleId) }
+        coVerify(exactly = 1) { farmerRepository.create(any()) }
+        coVerify(exactly = 1) { predictionService.enqueueFarmerPrediction(tenantId.toString(), userId) }
+    }
+
+    @Test
+    fun `execute auto-approves the farmer when tenant settings allow it`() = runTest {
+        // Arrange
+        val userId = UUID.randomUUID()
+        val newUser = User(
+            id = userId, tenantId = tenantId, firstName = "Jane", lastName = "Doe",
+            email = "jane2@example.com", phone = "444", passwordHash = "hashed"
+        )
+        coEvery { userRepository.save(any()) } returns newUser
+        coEvery { roleRepository.findByName(RoleEnum.FARMER.name) } returns Role(id = UUID.randomUUID(), tenantId = tenantId, name = "FARMER")
+        coEvery { roleRepository.assignUserRole(any(), any()) } returns Unit
+        coEvery { tenantSettingsRepository.findByTenantId(tenantId) } returns TenantSettings(tenantId = tenantId, autoApproveFarmers = true)
+        val savedSlot = mutableListOf<Farmer>()
+        coEvery { farmerRepository.create(capture(savedSlot)) } answers { savedSlot.last() }
+        coEvery { predictionService.enqueueFarmerPrediction(any(), any()) } returns "job-1"
+
+        // Act
+        useCase.execute(
+            RegisterUserRequest(
+                firstName = "Jane", lastName = "Doe", email = "jane2@example.com", phone = "444",
+                password = "pw", roles = listOf(RoleEnum.FARMER.name),
+                userProfile = CreateFarmerProfileRequest()
+            ),
+            tenantIdHeader
+        )
+
+        // Assert
+        assertEquals("APPROVED", savedSlot.last().verificationStatus)
+    }
+
+    @Test
+    fun `execute creates an EXTENSION_WORKER profile with regionId and active_cases`() = runTest {
+        // Arrange
+        val userId = UUID.randomUUID()
+        val regionId = UUID.randomUUID()
+        val newUser = User(
+            id = userId, tenantId = tenantId, firstName = "Field", lastName = "Agent",
+            email = "agent@example.com", phone = "555", passwordHash = "hashed"
+        )
+        coEvery { userRepository.save(any()) } returns newUser
+        coEvery { roleRepository.findByName(RoleEnum.EXTENSION_WORKER.name) } returns Role(id = UUID.randomUUID(), tenantId = tenantId, name = "EXTENSION_WORKER")
+        coEvery { roleRepository.assignUserRole(any(), any()) } returns Unit
+        val savedWorkerSlot = mutableListOf<ExtensionWorker>()
+        coEvery { extensionWorkerRepository.create(capture(savedWorkerSlot)) } answers {
+            savedWorkerSlot.last().copy(id = UUID.randomUUID())
+        }
+        coEvery { extensionWorkerRepository.assignSpecialty(any(), any()) } returns Unit
+
+        // Act — matches the real wire payload: snake_case "active_cases"
+        useCase.execute(
+            RegisterUserRequest(
+                firstName = "Field", lastName = "Agent", email = "agent@example.com", phone = "555",
+                password = "pw", roles = listOf(RoleEnum.EXTENSION_WORKER.name),
+                userProfile = ExtensionWorkerProfileRequest(regionId = regionId, activeCases = 7)
+            ),
+            tenantIdHeader
+        )
+
+        // Assert
+        assertEquals(regionId, savedWorkerSlot.last().regionId)
+        assertEquals(7, savedWorkerSlot.last().activeCases)
+    }
+
+    @Test
+    fun `execute skips profile creation for unknown roles without failing registration`() = runTest {
+        // Arrange
+        val userId = UUID.randomUUID()
+        val newUser = User(
+            id = userId, tenantId = tenantId, firstName = "Guest", lastName = "User",
+            email = "guest@example.com", phone = "666", passwordHash = "hashed"
+        )
+        coEvery { userRepository.save(any()) } returns newUser
+        coEvery { roleRepository.findByName("GUEST") } returns null
+
+        // Act
+        val result = useCase.execute(
+            RegisterUserRequest<Unit>(
+                firstName = "Guest", lastName = "User", email = "guest@example.com", phone = "666",
+                password = "pw", roles = listOf("GUEST")
+            ),
+            tenantIdHeader
+        )
+
+        // Assert
+        assertEquals(userId, result.id)
+        coVerify(exactly = 0) { roleRepository.assignUserRole(any(), any()) }
+    }
+}

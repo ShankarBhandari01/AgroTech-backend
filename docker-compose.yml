@@ -1,0 +1,67 @@
+# NOTE: this compose file's postgres service starts an EMPTY, schema-less container named
+# `agrotech` (matching the real database's name/credentials for consistency). It does NOT
+# contain the real data — the actual UAT data (tenants, users, farmers, predictions, etc.) lives
+# in a separately, natively-running local Postgres instance that the Nest app originally
+# populated. Local dev currently talks to that native instance directly (see application.yml's
+# defaults), not to this container. Use this service only when you need a fresh, disposable
+# agrotech-shaped database (e.g. CI) and are prepared to run migrations/restore a dump into it.
+version: '3.8'
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: agri-postgres
+    restart: always
+    environment:
+      POSTGRES_DB: agrotech
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d agrotech"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: agri-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  agri-kotlin-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agri-kotlin-backend
+    restart: always
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_R2DBC_URL: r2dbc:postgresql://postgres:5432/agrotech
+      SPRING_FLYWAY_URL: jdbc:postgresql://postgres:5432/agrotech
+      DB_USER: postgres
+      DB_PASSWORD: postgrespassword
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: super-secret-jwt-key-for-farmerxential-platform-2026-high-security
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:

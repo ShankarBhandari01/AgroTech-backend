@@ -1,0 +1,112 @@
+package com.farmerxential.agri.roles
+
+import com.farmerxential.agri.core.enums.TenantType
+import com.farmerxential.agri.core.utils.TenantResolver
+import com.farmerxential.agri.modules.tenant.domain.model.Tenant
+import com.farmerxential.agri.modules.roles.domain.model.Permission
+import com.farmerxential.agri.modules.roles.domain.model.PlatformModule
+import com.farmerxential.agri.modules.roles.domain.model.Role
+import com.farmerxential.agri.modules.roles.domain.port.ModuleRepositoryPort
+import com.farmerxential.agri.modules.roles.domain.port.PermissionRepositoryPort
+import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.modules.roles.domain.usecase.RolesService
+import com.farmerxential.agri.modules.roles.domain.usecase.RolesServiceImpl
+import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
+import com.farmerxential.agri.shared.constants.PermissionConstants
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.util.UUID
+
+class RolesServiceTest {
+
+    private lateinit var roleRepository: RoleRepositoryPort
+    private lateinit var tenantRepository: TenantRepositoryPort
+    private lateinit var permissionRepository: PermissionRepositoryPort
+    private lateinit var moduleRepository: ModuleRepositoryPort
+    private lateinit var tenantResolver: TenantResolver
+    private lateinit var rolesService: RolesService
+
+    @BeforeEach
+    fun setUp() {
+        roleRepository = mockk()
+        tenantRepository = mockk()
+        permissionRepository = mockk()
+        moduleRepository = mockk()
+        tenantResolver = mockk()
+        rolesService = RolesServiceImpl(
+            roleRepository, tenantRepository, permissionRepository, moduleRepository, tenantResolver
+        )
+    }
+
+    @Test
+    fun `createRole creates new role when role name is unique`() = runTest {
+        // Arrange
+        val name = "AGRICULTURAL_OFFICER"
+        val platformTenantId = UUID.randomUUID()
+        val platformTenant = Tenant(id = platformTenantId, name = "farmerxential", slug = "farmerxential-org")
+        val mockRole = Role(
+            id = UUID.randomUUID(),
+            tenantId = platformTenantId,
+            name = name,
+            description = "Field Officer"
+        )
+
+        coEvery { roleRepository.findByName(name) } returns null
+        coEvery { tenantRepository.findFirstByType(TenantType.PLATFORM.name) } returns platformTenant
+        coEvery { roleRepository.save(any()) } returns mockRole
+
+        // Act
+        val result = rolesService.createRole(name, "Field Officer")
+
+        // Assert
+        assertNotNull(result)
+        assertEquals(name, result.name)
+
+        coVerify(exactly = 1) { roleRepository.save(any()) }
+    }
+
+    @Test
+    fun `createRole throws when no platform tenant is configured`() = runTest {
+        val name = "AGRICULTURAL_OFFICER"
+        coEvery { roleRepository.findByName(name) } returns null
+        coEvery { tenantRepository.findFirstByType(TenantType.PLATFORM.name) } returns null
+
+        assertThrows(IllegalStateException::class.java) {
+            kotlinx.coroutines.runBlocking { rolesService.createRole(name) }
+        }
+    }
+
+    @Test
+    fun `getAllPermissions auto-seeds missing base and module-derived permissions`() = runTest {
+        // Arrange
+        val existingPermission = Permission(id = UUID.randomUUID(), name = "user:read", description = "Can read users")
+        val weatherModule = PlatformModule(id = UUID.randomUUID(), name = "Weather", tenantId = UUID.randomUUID())
+
+        every { moduleRepository.findAll() } returns flowOf(weatherModule)
+        every { permissionRepository.findAll() } returns flowOf(existingPermission)
+        val savedSlot = slot<List<Permission>>()
+        coEvery { permissionRepository.saveAll(capture(savedSlot)) } returns emptyList()
+
+        // Act
+        rolesService.getAllPermissions().toList()
+
+        // Assert: base RESOURCES x ACTIONS plus one dynamic "weather" resource x ACTIONS,
+        // minus the one permission ("user:read") that already exists.
+        val expectedMissingCount =
+            (PermissionConstants.RESOURCES.size + 1) * PermissionConstants.ACTIONS.size - 1
+        val saved = savedSlot.captured
+
+        assertEquals(expectedMissingCount, saved.size)
+        assertTrue(saved.none { it.name == "user:read" })
+        assertTrue(saved.any { it.name == "weather:manage" })
+    }
+}

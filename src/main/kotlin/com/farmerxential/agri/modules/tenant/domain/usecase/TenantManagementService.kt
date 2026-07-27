@@ -1,0 +1,123 @@
+package com.farmerxential.agri.modules.tenant.domain.usecase
+
+import com.farmerxential.agri.core.enums.TenantStatus
+import com.farmerxential.agri.core.enums.TenantType
+import com.farmerxential.agri.core.exception.TenantNotFoundException
+import com.farmerxential.agri.modules.tenant.domain.model.Tenant
+import com.farmerxential.agri.modules.audit.domain.port.AuditLogRepositoryPort
+import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.modules.tenant.dto.request.CreateTenantManageRequest
+import com.farmerxential.agri.modules.tenant.dto.request.UpdateTenantManageRequest
+import com.farmerxential.agri.core.dto.PagedResponse
+import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
+import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
+import com.farmerxential.agri.modules.tenant.dto.response.TenantManageSummary
+import kotlinx.coroutines.flow.toList
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+interface TenantManagementService {
+    suspend fun listTenants(page: Int, limit: Int, search: String?, status: TenantStatus?, type: TenantType?): PagedResponse<TenantManageSummary>
+    suspend fun getTenantById(id: UUID): TenantManageSummary
+    suspend fun createTenant(request: CreateTenantManageRequest): Tenant
+    suspend fun updateTenant(id: UUID, request: UpdateTenantManageRequest): Tenant
+    suspend fun updateTenantStatus(id: UUID, status: TenantStatus): Tenant
+    suspend fun deleteTenant(id: UUID)
+}
+
+/**
+ * Backs the SUPER_ADMIN/OWNER-only /admin-dashboard/tenants-manage endpoints — distinct from
+ * the plain self-service TenantService (which only handles lookup/self-registration). Matches
+ * Nest's split between TenantService and AdminDashboardService's tenant-manage-* methods
+ * (both ultimately backed by the same TenantRepository there; here the same TenantRepositoryPort
+ * is extended with the filtered/paginated queries those admin views need).
+ */
+@Service
+class TenantManagementServiceImpl(
+    private val tenantRepository: TenantRepositoryPort,
+    private val userRepository: UserRepositoryPort,
+    private val tenantSettingsRepository: TenantSettingsRepositoryPort,
+    private val roleRepository: RoleRepositoryPort,
+    private val auditLogRepository: AuditLogRepositoryPort
+) : TenantManagementService {
+
+    override suspend fun listTenants(
+        page: Int,
+        limit: Int,
+        search: String?,
+        status: TenantStatus?,
+        type: TenantType?
+    ): PagedResponse<TenantManageSummary> {
+        val offset = (page - 1) * limit
+        val tenants = tenantRepository.findAllFiltered(status?.name, type?.name, search, limit, offset).toList()
+        val total = tenantRepository.countAllFiltered(status?.name, type?.name, search)
+        val summaries = tenants.map { it.toSummary(userRepository.countByTenantId(it.id!!)) }
+        return PagedResponse(summaries, page, limit, total)
+    }
+
+    override suspend fun getTenantById(id: UUID): TenantManageSummary {
+        val tenant = tenantRepository.findById(id) ?: throw TenantNotFoundException("Tenant not found: $id")
+        return tenant.toSummary(userRepository.countByTenantId(id))
+    }
+
+    override suspend fun createTenant(request: CreateTenantManageRequest): Tenant {
+        val slug = slugify(request.slug ?: request.name)
+        val existing = tenantRepository.findBySlug(slug)
+        if (existing != null) {
+            throw IllegalArgumentException("Tenant with slug $slug already exists")
+        }
+        return tenantRepository.insertTenant(request.name, slug, TenantStatus.ACTIVE.name, request.type.name)
+    }
+
+    override suspend fun updateTenant(id: UUID, request: UpdateTenantManageRequest): Tenant {
+        val existing = tenantRepository.findById(id) ?: throw TenantNotFoundException("Tenant not found: $id")
+        return tenantRepository.updateTenantRow(
+            id = id,
+            name = request.name ?: existing.name,
+            slug = request.slug?.let { slugify(it) } ?: existing.slug,
+            status = existing.status.name,
+            type = (request.type ?: existing.type).name
+        ) ?: throw TenantNotFoundException("Tenant not found: $id")
+    }
+
+    override suspend fun updateTenantStatus(id: UUID, status: TenantStatus): Tenant {
+        val existing = tenantRepository.findById(id) ?: throw TenantNotFoundException("Tenant not found: $id")
+        return tenantRepository.updateTenantRow(
+            id = id,
+            name = existing.name,
+            slug = existing.slug,
+            status = status.name,
+            type = existing.type.name
+        ) ?: throw TenantNotFoundException("Tenant not found: $id")
+    }
+
+    // Hard cascading delete, matching Nest's TenantRepository.deleteTenant exactly (settings ->
+    // activity logs -> users -> roles -> tenant) rather than using the TenantStatus.DELETED enum
+    // value as a soft-delete — the shipped Nest behavior really does remove the rows, and this is
+    // a SUPER_ADMIN/OWNER-only admin action, not something reachable by an ordinary user.
+    @Transactional
+    override suspend fun deleteTenant(id: UUID) {
+        tenantRepository.findById(id) ?: throw TenantNotFoundException("Tenant not found: $id")
+        tenantSettingsRepository.deleteByTenantId(id)
+        auditLogRepository.deleteAllByTenantId(id)
+        userRepository.deleteAllByTenantId(id)
+        roleRepository.deleteAllByTenantId(id)
+        tenantRepository.deleteById(id)
+    }
+
+    private fun Tenant.toSummary(usersCount: Long) = TenantManageSummary(
+        id = id!!,
+        name = name,
+        slug = slug,
+        status = status,
+        type = type,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        usersCount = usersCount
+    )
+
+    private fun slugify(value: String): String =
+        value.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+}

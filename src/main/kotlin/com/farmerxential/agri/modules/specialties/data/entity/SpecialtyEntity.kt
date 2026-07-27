@@ -1,0 +1,22 @@
+package com.farmerxential.agri.modules.specialties.data.entity
+
+import org.springframework.data.annotation.Id
+import org.springframework.data.relational.core.mapping.Column
+import org.springframework.data.relational.core.mapping.Table
+import java.time.LocalDateTime
+import java.util.UUID
+
+@Table("specialties")
+data class SpecialtyEntity(
+    @Id
+    val id: UUID? = null,
+
+    @Column("name")
+    val name: String,
+
+    @Column("description")
+    val description: String? = null,
+
+    @Column("created_at")
+    val createdAt: LocalDateTime = LocalDateTime.now()
+)

@@ -1,0 +1,216 @@
+server:
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/plain,text/css,text/javascript
+    min-response-size: 2KB
+
+  port: 8080
+  max-http-request-header-size: 64KB
+
+  shutdown: graceful
+
+reactor:
+  Netty:
+    pool:
+      max-connections: 500
+      acquire-timeout: 45s
+
+spring:
+  config:
+    import: "optional:file:.env[.properties]"
+  application:
+    name: agri-saas-kotlin-backend
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  webflux:
+    base-path: /api/v1
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:agrotech}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+    pool:
+      initial-size: 10
+      max-size: 50
+      max-idle-time: 30m
+      max-life-time: 30m
+  flyway:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:agrotech}
+    user: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+    baseline-on-migrate: true
+    baseline-version: "1"
+    baseline-description: "agrotech schema as created by Nest/Drizzle (pre-Kotlin cutover)"
+  data:
+    redis:
+      port: ${REDIS_PORT:6379}
+      host: ${REDIS_HOST:localhost}
+
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "health,info,metrics,prometheus,env"
+  endpoint:
+    health:
+      show-details: always
+    Prometheus:
+      enabled: true
+  metrics:
+    tags:
+      application: agri-saas-kotlin-backend
+      environment: production
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+jwt:
+  secret: ${JWT_SECRET:super-secret-jwt-key-for-farmerxential-platform-2026-high-security}
+  expirationMs: ${JWT_EXPIRATION_MS:86400000} # 24 hours
+  issuer: ${JWT_ISSUER:farmerxential-agri-api}
+  audience: ${JWT_AUDIENCE:farmerxential-agri-clients}
+
+app:
+  security:
+    # Cookies (accessToken/refreshToken) are marked Secure — never sent over plain HTTP — in any
+    # profile except local dev, where the app is served over http://localhost.
+    cookie-secure: ${COOKIE_SECURE:true}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3001}
+  rate-limit:
+    # Tighter, IP-keyed budget on the public auth routes (login/register/refresh have no identity
+    # to key on yet, and are exactly what credential-stuffing/registration-spam bots hit first).
+    auth:
+      limit: ${RATE_LIMIT_AUTH_LIMIT:10}
+      window-seconds: ${RATE_LIMIT_AUTH_WINDOW_SECONDS:60}
+    # Everything else, keyed by authenticated user id (falls back to IP if unauthenticated).
+    default:
+      limit: ${RATE_LIMIT_DEFAULT_LIMIT:100}
+      window-seconds: ${RATE_LIMIT_DEFAULT_WINDOW_SECONDS:60}
+
+fastapi:
+  ml:
+    url: ${FASTAPI_ML_URL:http://localhost:8000}
+
+external:
+  soilgrids:
+    url: ${SOILGRIDS_URL:https://rest.isric.org/soilgrids/v2.0/properties/query}
+  nasapower:
+    url: ${NASA_POWER_URL:https://power.larc.nasa.gov/api/temporal/daily/point}
+  openmeteo:
+    url: ${OPEN_METEO_URL:https://api.open-meteo.com/v1/forecast}
+  chirps:
+    url: ${CHIRPS_URL:}
+  gdo:
+    url: ${GDO_URL:}
+  sentinel:
+    token-url: ${SENTINEL_TOKEN_URL:}
+    process-url: ${SENTINEL_PROCESS_URL:}
+    client-id: ${SENTINEL_CLIENT_ID:}
+    client-secret: ${SENTINEL_CLIENT_SECRET:}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 5
+        automatic-transition-from-open-to-half-open-enabled: true
+    instances:
+      fastapi-ml:
+        base-config: default
+      weather-api:
+        base-config: default
+      sentinel2-api:
+        base-config: default
+      chirps-api:
+        base-config: default
+      soilgrids-api:
+        base-config: default
+      gdo-api:
+        base-config: default
+      nasapower-api:
+        base-config: default
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+    instances:
+      fastapi-ml:
+        base-config: default
+      weather-api:
+        base-config: default
+      sentinel2-api:
+        base-config: default
+      chirps-api:
+        base-config: default
+      soilgrids-api:
+        base-config: default
+      gdo-api:
+        base-config: default
+      nasapower-api:
+        base-config: default
+  bulkhead:
+    configs:
+      default:
+        # SEMAPHORE (the default type), not THREADPOOL — these clients are all suspend functions
+        # already running on WebFlux's event-loop/coroutine dispatchers, so a semaphore permit
+        # count is what actually caps concurrent in-flight calls to a given downstream without
+        # introducing a second thread pool to manage.
+        max-concurrent-calls: 20
+        max-wait-duration: 0
+    instances:
+      fastapi-ml:
+        base-config: default
+      weather-api:
+        base-config: default
+      sentinel2-api:
+        base-config: default
+      chirps-api:
+        base-config: default
+      soilgrids-api:
+        base-config: default
+      gdo-api:
+        base-config: default
+      nasapower-api:
+        base-config: default
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 5s
+        cancel-running-future: true
+    instances:
+      fastapi-ml:
+        base-config: default
+      weather-api:
+        base-config: default
+      sentinel2-api:
+        base-config: default
+      chirps-api:
+        base-config: default
+      soilgrids-api:
+        base-config: default
+      gdo-api:
+        base-config: default
+      nasapower-api:
+        base-config: default
+
+logging:
+  level:
+    root: INFO
+    com.farmerxential.agri: DEBUG
+    com.farmerxential.agri.core.filter: INFO
+    com.farmerxential.agri.core.aspect: INFO
+    # Harmless noise, not an error: Spring Data checks every repository interface against both
+    # enabled modules (R2DBC + Redis) since both are on the classpath, and logs one INFO line per
+    # interface the Redis module doesn't claim. R2DBC already claimed all of them (see the
+    # "Bootstrapping Spring Data R2DBC repositories" / "Found N repository interfaces" lines).
+    org.springframework.data.repository.config.RepositoryConfigurationExtensionSupport: WARN

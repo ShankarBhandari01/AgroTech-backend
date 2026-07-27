@@ -1,0 +1,11 @@
+package com.farmerxential.agri.modules.farmers.repository
+
+import com.farmerxential.agri.infra.database.entity.FarmersMlProfileEntity
+import org.springframework.data.repository.kotlin.CoroutineCrudRepository
+import org.springframework.stereotype.Repository
+import java.util.UUID
+
+@Repository
+interface FarmersMlProfileR2dbcRepository : CoroutineCrudRepository<FarmersMlProfileEntity, UUID> {
+    suspend fun findByFarmerId(farmerId: UUID): FarmersMlProfileEntity?
+}

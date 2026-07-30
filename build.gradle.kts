@@ -67,6 +67,9 @@ dependencies {
         "net.logstash.logback:logstash-logback-encoder:8.0"
     )
 
+    // OpenAPI / Swagger documentation support for API Contract Interfaces
+    implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:2.6.0")
+
     // Testing
     testImplementation("org.springframework.boot:spring-boot-starter-test") {
         exclude(group = "org.mockito", module = "mockito-core")

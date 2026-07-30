@@ -1,13 +1,13 @@
 package com.farmerxential.agri.integration
 
-import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.enums.PredictionStatus
 import com.farmerxential.agri.infra.database.config.R2dbcJsonJacksonModule
-import com.farmerxential.agri.modules.machinelearning.controller.PredictionController
+import com.farmerxential.agri.infra.ml.FastApiMlClient
+import com.farmerxential.agri.modules.machinelearning.controller.impl.PredictionController
 import com.farmerxential.agri.modules.machinelearning.domain.model.FarmerPrediction
+import com.farmerxential.agri.modules.machinelearning.domain.usecase.PredictionService
 import com.farmerxential.agri.modules.machinelearning.dto.request.ColdstartPredictRequest
 import com.farmerxential.agri.modules.machinelearning.dto.response.ColdstartPredictResponse
-import com.farmerxential.agri.modules.machinelearning.domain.usecase.PredictionService
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.r2dbc.postgresql.codec.Json
@@ -23,17 +23,14 @@ import java.util.UUID
 class WebTestClientIntegrationTest {
 
     private lateinit var predictionService: PredictionService
+    private lateinit var mlClient: FastApiMlClient
     private lateinit var webTestClient: WebTestClient
 
     @BeforeEach
     fun setUp() {
         predictionService = mockk()
-        val controller = PredictionController(predictionService)
-        // bindToController() doesn't load the app context, so neither Spring Boot's default
-        // Jackson customizations (e.g. JavaTimeModule for LocalDateTime) nor the
-        // R2dbcJsonJacksonModule bean (teaches Jackson to serialize jsonb Json-typed fields) are
-        // registered — wire both into the SERVER-side codecs (the response body is encoded
-        // inside the mock controller handler, not by the test client).
+        mlClient = mockk()
+        val controller = PredictionController(predictionService, mlClient)
         val objectMapper = Jackson2ObjectMapperBuilder.json()
             .modulesToInstall(R2dbcJsonJacksonModule::class.java)
             .build<com.fasterxml.jackson.databind.ObjectMapper>()
@@ -44,7 +41,6 @@ class WebTestClientIntegrationTest {
 
     @Test
     fun `POST coldstart predict endpoint returns 202 ACCEPTED with JSON payload`() {
-        // Arrange
         val request = ColdstartPredictRequest(
             latitude = 9.3265,
             longitude = 12.3984,
@@ -59,7 +55,6 @@ class WebTestClientIntegrationTest {
 
         coEvery { predictionService.enqueueColdstartPrediction(any(), any()) } returns mockResponse
 
-        // Act & Assert
         webTestClient.post()
             .uri("/ml/coldstart/predict")
             .header("X-Tenant", "adamawa-tenant")
@@ -76,7 +71,6 @@ class WebTestClientIntegrationTest {
 
     @Test
     fun `GET predictions endpoint streams prediction history`() {
-        // Arrange
         val tenantUuid = UUID.randomUUID()
         val entity = FarmerPrediction(
             id = UUID.randomUUID(),
@@ -88,7 +82,6 @@ class WebTestClientIntegrationTest {
 
         coEvery { predictionService.getPredictionHistory(any()) } returns flowOf(entity)
 
-        // Act & Assert
         webTestClient.get()
             .uri("/ml/predictions")
             .header("X-Tenant", "adamawa-tenant")

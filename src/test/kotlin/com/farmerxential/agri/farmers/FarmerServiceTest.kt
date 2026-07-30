@@ -5,10 +5,10 @@ import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
 import com.farmerxential.agri.modules.farmers.domain.model.Farmer
 import com.farmerxential.agri.modules.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.modules.farmers.domain.usecase.FarmerService
+import com.farmerxential.agri.modules.farmers.domain.usecase.impl.FarmerServiceImpl
 import com.farmerxential.agri.modules.farmers.dto.request.CreateFarmerProfileRequest
 import com.farmerxential.agri.modules.farmers.dto.request.CreateFarmerRequest
-import com.farmerxential.agri.modules.farmers.domain.usecase.FarmerService
-import com.farmerxential.agri.modules.farmers.domain.usecase.FarmerServiceImpl
 import com.farmerxential.agri.modules.farmers.dto.request.UpdateFarmerProfileRequest
 import com.farmerxential.agri.modules.farmers.dto.request.UpdateFarmerStatusRequest
 import io.mockk.coEvery
@@ -37,7 +37,6 @@ class FarmerServiceTest {
 
     @Test
     fun `updateVerificationStatus updates profile to APPROVED`() = runTest {
-        // Arrange
         val userId = UUID.randomUUID()
         val existingProfile = Farmer(
             userId = userId,
@@ -49,13 +48,11 @@ class FarmerServiceTest {
         coEvery { farmerRepository.findById(userId) } returns existingProfile
         coEvery { farmerRepository.update(any()) } returns updatedProfile
 
-        // Act
         val result = farmerService.updateVerificationStatus(
             userId,
             UpdateFarmerStatusRequest(status = "APPROVED")
         )
 
-        // Assert
         assertNotNull(result)
         assertEquals("APPROVED", result.verificationStatus)
 
@@ -64,7 +61,6 @@ class FarmerServiceTest {
 
     @Test
     fun `createFarmer delegates to RegisterUserUseCase then reads back the created profile`() = runTest {
-        // Arrange
         val tenantIdHeader = "farmerxential-org"
         val userId = UUID.randomUUID()
         val registeredUser = User(
@@ -89,10 +85,8 @@ class FarmerServiceTest {
         coEvery { registerUserUseCase.execute(any(), tenantIdHeader) } returns registeredUser
         coEvery { farmerRepository.findByUserId(userId) } returns savedProfile
 
-        // Act
         val result = farmerService.createFarmer(tenantIdHeader, request)
 
-        // Assert
         assertEquals(userId, result.userId)
         assertEquals("Kaduna", result.state)
         coVerify(exactly = 1) { registerUserUseCase.execute(any(), tenantIdHeader) }
@@ -101,7 +95,6 @@ class FarmerServiceTest {
 
     @Test
     fun `updateFarmerProfile merges provided fields onto existing profile`() = runTest {
-        // Arrange
         val userId = UUID.randomUUID()
         val existing = Farmer(userId = userId, tenantId = UUID.randomUUID(), state = "Kaduna", lga = "Zaria")
         val request = UpdateFarmerProfileRequest(lga = "Sabon Gari")
@@ -109,10 +102,8 @@ class FarmerServiceTest {
         coEvery { farmerRepository.findByUserId(userId) } returns existing
         coEvery { farmerRepository.update(any()) } answers { firstArg() }
 
-        // Act
         val result = farmerService.updateFarmerProfile(userId, request)
 
-        // Assert
         assertEquals("Kaduna", result.state)
         assertEquals("Sabon Gari", result.lga)
         coVerify(exactly = 1) { farmerRepository.update(any()) }
@@ -120,7 +111,6 @@ class FarmerServiceTest {
 
     @Test
     fun `createFarmers creates every element in the list in parallel`() = runTest {
-        // Arrange
         val tenantIdHeader = "farmerxential-org"
         val userIdA = UUID.randomUUID()
         val userIdB = UUID.randomUUID()
@@ -153,10 +143,8 @@ class FarmerServiceTest {
         coEvery { farmerRepository.findByUserId(userIdA) } returns Farmer(userId = userIdA, tenantId = UUID.randomUUID(), state = "Kaduna")
         coEvery { farmerRepository.findByUserId(userIdB) } returns Farmer(userId = userIdB, tenantId = UUID.randomUUID(), state = "Zamfara")
 
-        // Act
         val result = farmerService.createFarmers(tenantIdHeader, listOf(requestA, requestB))
 
-        // Assert
         assertEquals(2, result.size)
         assertTrue(result.any { it.userId == userIdA && it.state == "Kaduna" })
         assertTrue(result.any { it.userId == userIdB && it.state == "Zamfara" })
@@ -165,17 +153,14 @@ class FarmerServiceTest {
 
     @Test
     fun `deleteFarmer removes existing profile`() = runTest {
-        // Arrange
         val userId = UUID.randomUUID()
         val existing = Farmer(userId = userId, tenantId = UUID.randomUUID())
 
         coEvery { farmerRepository.findByUserId(userId) } returns existing
         coEvery { farmerRepository.deleteByUserId(userId) } returns Unit
 
-        // Act
         farmerService.deleteFarmer(userId)
 
-        // Assert
         coVerify(exactly = 1) { farmerRepository.deleteByUserId(userId) }
     }
 }

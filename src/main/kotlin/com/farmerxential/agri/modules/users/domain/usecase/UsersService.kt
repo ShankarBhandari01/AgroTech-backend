@@ -72,9 +72,6 @@ class UsersServiceImpl(
         return PagedResponse(data, page, limit, total)
     }
 
-    // Tenant-scoped on purpose — without this check, any authenticated caller could read/update/
-    // delete another tenant's user just by guessing its UUID (the previous version of this
-    // service didn't check, which is a real cross-tenant data leak).
     override suspend fun getUserById(tenantIdStr: String, userId: UUID): User {
         val tenantUuid = tenantResolver.resolve(tenantIdStr)
         val user = userRepository.findById(userId)

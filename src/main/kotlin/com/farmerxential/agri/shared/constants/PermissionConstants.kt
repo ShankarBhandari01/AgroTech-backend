@@ -1,7 +1,7 @@
 package com.farmerxential.agri.shared.constants
 
 /**
- * Mirrors Nest's common/constants/permissions.ts RESOURCES/ACTIONS matrix — the base set of
+ * the base set of
  * `resource:action` permission strings every tenant gets, before any dynamic module-derived
  * resources are added on top (see RolesServiceImpl.getAllPermissions).
  */

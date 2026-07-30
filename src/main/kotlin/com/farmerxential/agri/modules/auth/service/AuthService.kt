@@ -20,10 +20,6 @@ data class LoginMeta(val userAgent: String = "Unknown Device", val ipAddress: St
 
 interface AuthService {
     suspend fun login(request: LoginRequest, tenantIdHeader: String, meta: LoginMeta = LoginMeta()): LoginResponse
-
-    // Renamed from (userId, ...) — refresh is now session-scoped, not user-scoped, matching
-    // Nest's real per-device session model (see DeviceSessionService). The refresh cookie now
-    // carries a sessionId prefix instead of a userId one.
     suspend fun refreshToken(sessionId: String, presentedRefreshToken: String): RefreshTokenResponse
 }
 
@@ -42,9 +38,6 @@ class AuthServiceImpl(
         val tenantUuid = tenantResolver.resolve(tenantIdHeader.lowercase(getDefault()))
             ?: throw IllegalArgumentException("Invalid credentials")
 
-        // authenticate_user() returns the role names alongside the user row in one round trip,
-        // so there's no separate roles query needed here (unlike refreshToken/getCurrentUser,
-        // which only have a bare user id to start from).
         val user = userRepository.authenticateUser(tenantUuid, request.email)
             ?: throw IllegalArgumentException("Invalid credentials")
 
@@ -62,9 +55,6 @@ class AuthServiceImpl(
             roles = roles,
             sessionId = sessionId
         )
-
-        // New, session-scoped, genuinely multi-device tracking — backs the self-service
-        // GET/DELETE /auth/sessions endpoints (see DeviceSessionService for the full design).
         deviceSessionService.createSession(
             sessionId = sessionId,
             userId = user.userId.toString(),
@@ -74,12 +64,6 @@ class AuthServiceImpl(
         )
         val refreshToken = deviceSessionService.issueRefreshToken(sessionId)
 
-        // Old, single-slot-per-user tracking kept alongside for backward compat — this is what
-        // the existing admin-wide session view (AdminSessionController) and the earlier
-        // self-service /sessions/{userId} controller both still read from. Not removed: the goal
-        // here is adding the new faithful multi-device feature, not breaking the old one. A known
-        // duplication (two parallel session records written per login) worth a follow-up cleanup
-        // pass once the old controller's fate is decided.
         sessionService.createSession(
             userId = user.userId.toString(),
             session = UserSessionInfo(

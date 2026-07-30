@@ -1,7 +1,7 @@
 package com.farmerxential.agri.modules.machinelearning.service
 
 import com.farmerxential.agri.infra.ml.FastApiMlClient
-import com.farmerxential.agri.infra.ml.PythonColdstartPayload
+import com.farmerxential.agri.infra.ml.dto.PythonColdstartPayload
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

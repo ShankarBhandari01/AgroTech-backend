@@ -29,10 +29,6 @@ class TenantServiceImpl(
             throw IllegalArgumentException("Tenant with slug ${request.slug} already exists")
         }
 
-        // Not repository.save(Tenant(...)) — CoroutineCrudRepository's generated INSERT
-        // binds enum columns through Spring Data's own enum-to-String conversion, which strips
-        // the type info the registered EnumCodec needs; Postgres then rejects it ("column is of
-        // type tenant_status but expression is of type character varying"). Confirmed live.
         return tenantRepository.insertTenant(request.name, request.slug, TenantStatus.ACTIVE.name, request.type.name)
     }
 

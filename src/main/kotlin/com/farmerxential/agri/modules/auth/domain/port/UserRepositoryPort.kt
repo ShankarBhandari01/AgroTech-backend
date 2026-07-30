@@ -19,8 +19,6 @@ interface UserRepositoryPort {
     suspend fun delete(user: User)
     suspend fun deleteAllByTenantId(tenantId: UUID)
 
-    // Raw DB-function projections (authenticate_user / get_current_user_profile) — not User
-    // domain objects, kept as passthroughs exactly like the underlying repository.
     suspend fun authenticateUser(tenantId: UUID, email: String): AuthUserProjection?
     suspend fun getCurrentUserProfile(userId: UUID): CurrentUserProjection?
 }

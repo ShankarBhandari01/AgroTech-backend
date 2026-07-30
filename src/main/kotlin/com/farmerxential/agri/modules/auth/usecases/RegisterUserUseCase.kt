@@ -6,6 +6,7 @@ import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.users.domain.model.OfficeUserProfile
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.modules.auth.dto.request.OfficeUserProfileFields
 import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
 import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
 import com.farmerxential.agri.modules.extensionagents.domain.model.ExtensionWorker
@@ -166,10 +167,3 @@ class RegisterUserUseCase(
         )
     }
 }
-
-private data class OfficeUserProfileFields(
-    val employeeCode: String? = null,
-    val jobTitle: String? = null,
-    val department: String? = null,
-    val designation: String? = null
-)

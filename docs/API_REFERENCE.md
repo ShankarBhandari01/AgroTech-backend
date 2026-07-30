@@ -59,6 +59,16 @@ are open to any authenticated caller (or public, as noted).
 | DELETE | `/farmers/{userId}` | — | |
 | PATCH | `/farmers/{farmerId}/status` | `UpdateFarmerStatusRequest{status, reason?}` | |
 
+## Alerts — `AlertsController` (`/alerts`)
+
+| Method | Path | Auth / Role | Body | Notes |
+|---|---|---|---|---|
+| GET | `/alerts` | Authz.ALERTS_READ | — | All alerts for tenant. Optional query param `activeOnly=true` filters to active/acknowledged alerts only. |
+| GET | `/alerts/{id}` | Authz.ALERTS_READ | — | Get single alert details by ID. |
+| POST | `/alerts` | Authz.ALERTS_MANAGE | `CreateAlertRequest{regionId?, level?, type, title, description?, affectedFarmers?, affectedHectares?, crop?, expiresAt?, assignedTo?, riskScore?}` | Create alert for tenant. |
+| PATCH | `/alerts/{id}/status` | Authz.ALERTS_MANAGE | `UpdateAlertStatusRequest{status}` | Update alert status (`active` \| `acknowledged` \| `resolved`). |
+| DELETE | `/alerts/{id}` | Authz.ALERTS_MANAGE | — | Delete alert. |
+
 ## Extension workers — `ExtensionWorkerController` (`/agents`)
 
 | Method | Path | Body | Notes |

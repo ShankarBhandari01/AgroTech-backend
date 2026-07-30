@@ -40,9 +40,6 @@ class RolesServiceImpl(
         return roleRepository.findAll()
     }
 
-    // Roles carry a tenant_id column, but in practice every role is created under the single
-    // platform-owner tenant (name is globally unique) rather than scoped per-tenant, so this
-    // resolves that tenant automatically instead of requiring callers to supply one.
     override suspend fun createRole(name: String, description: String?): Role {
         val existing = roleRepository.findByName(name)
         if (existing != null) {
@@ -58,11 +55,6 @@ class RolesServiceImpl(
             ?: throw IllegalArgumentException("Role not found with ID $id")
     }
 
-    // Mirrors Nest's RoleRepository.getAllPermissions: before returning the list, auto-seeds any
-    // permission that should exist but doesn't yet — the base RESOURCES x ACTIONS matrix plus one
-    // resource per dynamically-created module (module.name.lowercase()) — so creating a new
-    // module immediately makes its user:action/manage-style permissions assignable without a
-    // separate manual step.
     override fun getAllPermissions(): Flow<Permission> = flow {
         val dynamicResources = moduleRepository.findAll().toList().map { it.name.lowercase() }
         val allResources = (PermissionConstants.RESOURCES + dynamicResources).distinct()

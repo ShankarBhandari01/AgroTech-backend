@@ -6,6 +6,7 @@ import org.springframework.boot.actuate.autoconfigure.security.reactive.Endpoint
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.convert.converter.Converter
+import org.springframework.http.HttpMethod
 import org.springframework.security.authentication.AbstractAuthenticationToken
 import org.springframework.security.config.annotation.method.configuration.EnableReactiveMethodSecurity
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity
@@ -50,29 +51,18 @@ class SecurityConfig(
             .formLogin { it.disable() }
             .cors { }
             .headers { headers ->
-                // Pure JSON API — nothing here ever serves HTML/JS/images of its own, so a
-                // maximally restrictive CSP costs nothing and closes the door if any endpoint
-                // ever accidentally reflected content a browser could render (e.g. an error
-                // page). X-Content-Type-Options/X-Frame-Options/Referrer-Policy are already
-                // Spring Security defaults; HSTS is set explicitly (rather than relying on the
-                // default) so the policy is visible here instead of implicit.
                 headers.contentSecurityPolicy { csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'") }
                 headers.hsts { hsts -> hsts.maxAge(Duration.ofDays(365)).includeSubdomains(true).preload(true) }
             }
             .authorizeExchange { exchanges ->
-                // The WebSocket upgrade request never reaches a @PreAuthorize-guarded controller
-                // method (AppNotificationWebSocketHandler.handle isn't invoked through the normal
-                // dispatcher/method-security proxy path), so this one route needs its check here
-                // instead — require a valid JWT before the handshake completes, closing the door
-                // on the previous behavior where any connection (no token at all) was accepted.
-                exchanges.pathMatchers("/","/notifications").authenticated()
-                // health/info are left public — load balancers/uptime checks hit these with no
-                // credentials. Every other actuator endpoint (metrics, prometheus, and env where
-                // still exposed outside prod) can reveal internal topology/config and is
-                // restricted to admins, same as every other admin-only route in this API.
+                exchanges.pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                exchanges.pathMatchers(
+                    "/auth/login", "/auth/register", "/auth/refresh", "/auth/logout", "/health"
+                ).permitAll()
                 exchanges.matchers(EndpointRequest.to("health", "info")).permitAll()
                 exchanges.matchers(EndpointRequest.toAnyEndpoint()).hasAnyRole(RoleEnum.ADMIN.name, RoleEnum.SUPER_ADMIN.name)
-                exchanges.anyExchange().permitAll()
+                exchanges.pathMatchers("/", "/notifications").authenticated()
+                exchanges.anyExchange().authenticated()
             }
             .oauth2ResourceServer { oauth2 ->
                 oauth2.bearerTokenConverter(bearerTokenConverter)
@@ -89,6 +79,10 @@ class SecurityConfig(
         config.allowedMethods = listOf("*")
         config.allowedHeaders = listOf("*")
         config.allowCredentials = true
+        // The Cesium globe fetches Sentinel tiles via XHR with an Authorization header (not a plain
+        // <img>), which triggers a CORS preflight per tile. Cache the preflight for 30 min so a
+        // panning/zooming session doesn't fire an OPTIONS before every tile GET.
+        config.maxAge = Duration.ofMinutes(30).seconds
 
         val source = UrlBasedCorsConfigurationSource()
         source.registerCorsConfiguration("/**", config)

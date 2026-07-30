@@ -2,6 +2,12 @@
 
 Organized by theme rather than chronologically.
 
+## Reactive security Authz refactoring & complete Alerts module (2026-07-30)
+
+- **Centralized Pre-Authorization (`Authz.kt`)**: Added compile-time `Authz` constants for all permission gates (`CROPS_READ`, `ALERTS_READ`, `ALERTS_MANAGE`, `AUDIT_READ`, `REPORTS_READ`, `DASHBOARD_READ`, `SETTINGS_READ`, `ROLES_READ`, `MAP_READ`) to replace SpEL inline strings across controllers. This resolves Spring WebFlux SpEL evaluation errors when combining role-based and reactive permission checks. Verified via `AuthzRoleValidator` at startup.
+- **Alerts Module REST Surface (`AlertsController`)**: Implemented `AlertsController` with endpoints for listing active/all tenant alerts (`GET /alerts`), fetching by ID (`GET /alerts/{id}`), creating alerts (`POST /alerts`), updating alert status (`PATCH /alerts/{id}/status`), and deleting alerts (`DELETE /alerts/{id}`).
+- **Frontend DTO Parity**: Ensured `AlertResponse` uses `@get:JsonProperty` for snake_case field serialization (`region_id`, `region_name`, `affected_farmers`, `affected_hectares`, `issued_at`, `expires_at`, `assigned_to`, `risk_score`) matching the Next.js `agri-ews` frontend `Alert` contract.
+
 ## Sentinel-2 interactive globe — P1/P2 tile endpoint (2026-07-27)
 
 First slice of the interactive Sentinel globe (design in `SENTINEL_GLOBE_PLAN.md`). Added a Kotlin

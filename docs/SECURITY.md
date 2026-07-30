@@ -20,11 +20,9 @@ collection header) would hard-reject an otherwise-public request before it reach
 
 ## Authorization
 
-Expressed with `@PreAuthorize` (`hasRole(...)`/`hasAnyRole(...)`/`isAuthenticated()`) on controller
-methods (`@EnableReactiveMethodSecurity`), not URL-pattern matching — mirrors the original NestJS
-app's per-route `@Roles()`/`@UseGuards()` decorators. `RoleEnum.springAuthority` is the single
-source of truth mapping a role to its Spring-recognized `ROLE_xxx` authority string, avoiding
-scattered string literals.
+Expressed with `@PreAuthorize` on controller methods (`@EnableReactiveMethodSecurity`), not URL-pattern matching — mirrors the original NestJS app's per-route `@Roles()`/`@UseGuards()` decorators. `RoleEnum.springAuthority` is the single source of truth mapping a role to its Spring-recognized `ROLE_xxx` authority string.
+
+Centralized authorization constants in `Authz.kt` combine role-group gates (`ADMINS`, `STAFF`, `MANAGERS`) and permission gates (`resource:action`) in a single Mono call via `@permissionChecker.check(...)`, avoiding SpEL evaluation errors when combining reactive permission checks with role checks under Spring WebFlux. `AuthzRoleValidator` validates at startup that every role token in `Authz` exists in `RoleEnum`, failing fast on typos.
 
 ## Rate limiting
 

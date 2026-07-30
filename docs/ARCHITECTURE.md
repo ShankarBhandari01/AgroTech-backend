@@ -91,6 +91,7 @@ convention):
 | `tenant` | Tenant self-service lookup (`/tenants`), tenant settings, and SUPER_ADMIN/OWNER tenant-manage CRUD (`/admin-dashboard/tenants-manage`) |
 | `regions` / `specialties` / `crops` | Global (non-tenant-scoped) reference-data lookup tables, each with its own admin CRUD controller (crops is read-only) |
 | `dashboard` | Dashboard-widget reads (stats, active alerts, crop health, weather-today, interventions) and reporting/analytics (`/admin-dashboard/reports/*`) |
+| `alerts` | Dedicated `/alerts` CRUD & status transitions (`active` -> `acknowledged` -> `resolved`), backing both standalone alerts management and dashboard widgets |
 | `interventions` | Repository only — the `InterventionEntity`/`InterventionR2dbcRepository` backing dashboard's intervention endpoints; no controller of its own |
 | `audit` | Self-service tenant-scoped audit log (`/audit-logs`) and the admin-wide audit/user-activity views (`/admin-dashboard/audit-logs`, `/admin-dashboard/users/{id}/activity`) |
 | `machinelearning` | Coldstart and farmer-risk prediction job enqueue/status, backed by a Redisson queue consumer that calls the external FastAPI ML service |

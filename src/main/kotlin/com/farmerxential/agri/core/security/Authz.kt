@@ -1,0 +1,80 @@
+package com.farmerxential.agri.core.security
+
+import com.farmerxential.agri.core.enums.RoleEnum
+import jakarta.annotation.PostConstruct
+import org.springframework.stereotype.Component
+
+/**
+ * Central, reusable @PreAuthorize expression fragments, so controllers stop repeating role lists and
+ * the `@permissionChecker.check(...)` boilerplate. Each constant is a full expression combining a
+ * role gate AND a `resource:action` permission gate in one Mono call (see [PermissionChecker.check]
+ * for why the two must live in a single reactive expression).
+ *
+ * These MUST be compile-time `const` — annotation arguments can't be `RoleEnum.name` or a list
+ * lookup — so the role tokens are string literals. To keep [RoleEnum] the source of truth anyway,
+ * [AuthzRoleValidator] asserts at startup that every token here is a real role, failing fast on a
+ * typo or a renamed/removed role. Permission names are `resource:action`; `resource` is plural
+ * (`users`, `farmers`) to match the permissions actually granted to roles in the DB.
+ */
+object Authz {
+    // Role groups (mirror RoleEnum names; validated at startup).
+    const val ADMINS = "ADMIN,SUPER_ADMIN,OWNER"
+    const val STAFF = "ADMIN,SUPER_ADMIN,EXTENSION_WORKER,OFFICE_USER,OWNER"
+    const val MANAGERS = "ADMIN,SUPER_ADMIN,OFFICE_USER,OWNER"
+
+    private const val CHECK = "@permissionChecker.check(authentication, '"
+
+    // users
+    const val USERS_READ = CHECK + ADMINS + "', 'users:read')"
+    const val USERS_MANAGE = CHECK + ADMINS + "', 'users:manage')"
+
+    // farmers
+    const val FARMERS_READ = CHECK + STAFF + "', 'farmers:read')"
+    const val FARMERS_MANAGE = CHECK + MANAGERS + "', 'farmers:manage')"
+    const val FARMERS_REVIEW = CHECK + ADMINS + "', 'farmers:review')"
+
+    // crops
+    const val CROPS_READ = CHECK + STAFF + "', 'crop:read', 'crops:read')"
+    const val CROPS_MANAGE = CHECK + MANAGERS + "', 'crop:manage', 'crops:manage')"
+
+    // alerts
+    const val ALERTS_READ = CHECK + STAFF + "', 'alert:read', 'alerts:read')"
+    const val ALERTS_MANAGE = CHECK + MANAGERS + "', 'alert:manage', 'alerts:manage')"
+
+    // audit & reports
+    const val AUDIT_READ = CHECK + ADMINS + "', 'audit:read', 'reports:read')"
+    const val REPORTS_READ = CHECK + STAFF + "', 'report:read', 'reports:read')"
+    const val DASHBOARD_READ = CHECK + STAFF + "', 'dashboard:read')"
+
+    // settings & roles
+    const val SETTINGS_READ = CHECK + ADMINS + "', 'settings:read')"
+    const val SETTINGS_MANAGE = CHECK + ADMINS + "', 'settings:manage')"
+    const val ROLES_READ = CHECK + ADMINS + "', 'role:read', 'roles:read')"
+    const val ROLES_MANAGE = CHECK + ADMINS + "', 'role:manage', 'roles:manage')"
+
+    // map & gis
+    const val MAP_READ = CHECK + STAFF + "', 'map:read')"
+
+    /** Every distinct role group, for startup validation. */
+    val ALL_ROLE_GROUPS = listOf(ADMINS, STAFF, MANAGERS)
+}
+
+/**
+ * Fails application startup if any role token in [Authz] isn't a real [RoleEnum] value — so the
+ * const authorization strings can never silently drift from the enum.
+ */
+@Component
+class AuthzRoleValidator {
+    @PostConstruct
+    fun validate() {
+        val validRoles = RoleEnum.entries.map { it.name }.toSet()
+        val unknown = Authz.ALL_ROLE_GROUPS
+            .flatMap { it.split(",") }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it !in validRoles }
+            .distinct()
+        require(unknown.isEmpty()) {
+            "Authz references role(s) not in RoleEnum: $unknown (valid: $validRoles)"
+        }
+    }
+}

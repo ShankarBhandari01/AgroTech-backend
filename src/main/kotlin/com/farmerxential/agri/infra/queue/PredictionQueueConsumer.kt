@@ -6,9 +6,9 @@ import com.farmerxential.agri.core.events.PredictionCompletedEvent
 import com.farmerxential.agri.core.events.PredictionFailedEvent
 import com.farmerxential.agri.core.events.PredictionStartedEvent
 import com.farmerxential.agri.infra.ml.FastApiMlClient
-import com.farmerxential.agri.infra.ml.PythonColdstartPayload
-import com.farmerxential.agri.infra.ml.PythonFarmerPayload
-import com.farmerxential.agri.infra.ml.PythonMlResponse
+import com.farmerxential.agri.infra.ml.dto.PythonColdstartPayload
+import com.farmerxential.agri.infra.ml.dto.PythonFarmerPayload
+import com.farmerxential.agri.infra.ml.dto.PythonMlResponse
 import com.farmerxential.agri.infra.websocket.AppNotificationWebSocketHandler
 import com.farmerxential.agri.infra.websocket.NotificationPayload
 import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort

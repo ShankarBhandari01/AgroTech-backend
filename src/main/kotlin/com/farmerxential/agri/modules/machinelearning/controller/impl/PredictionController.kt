@@ -2,7 +2,6 @@ package com.farmerxential.agri.modules.machinelearning.controller.impl
 
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.CurrentTenant
-import com.farmerxential.agri.infra.ml.FastApiMlClient
 import com.farmerxential.agri.modules.machinelearning.controller.PredictionApi
 import com.farmerxential.agri.modules.machinelearning.domain.model.FarmerPrediction
 import com.farmerxential.agri.modules.machinelearning.domain.usecase.PredictionService
@@ -18,13 +17,16 @@ import java.util.UUID
 
 @RestController
 class PredictionController(
-    private val predictionService: PredictionService,
-    private val mlClient: FastApiMlClient
+    private val predictionService: PredictionService
 ) : PredictionApi {
 
     override suspend fun mlHealth(): ApiResponse<Map<String, Boolean>> {
-        val available = !mlClient.getHealth()["status"].equals("unavailable", ignoreCase = true)
-        return ApiResponse(success = true, message = "ML service readiness", data = mapOf("available" to available))
+        val data = predictionService.checkMlServiceHealth()
+        return ApiResponse(
+            success = true,
+            message = "ML service readiness",
+            data = data
+        )
     }
 
     override suspend fun predictColdstart(

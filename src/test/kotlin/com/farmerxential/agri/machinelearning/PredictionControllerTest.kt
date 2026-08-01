@@ -1,6 +1,5 @@
 package com.farmerxential.agri.machinelearning
 
-import com.farmerxential.agri.infra.ml.FastApiMlClient
 import com.farmerxential.agri.modules.machinelearning.controller.impl.PredictionController
 import com.farmerxential.agri.modules.machinelearning.domain.usecase.PredictionService
 import com.farmerxential.agri.modules.machinelearning.dto.request.ColdstartPredictRequest
@@ -15,14 +14,12 @@ import org.junit.jupiter.api.Test
 class PredictionControllerTest {
 
     private lateinit var service: PredictionService
-    private lateinit var mlClient: FastApiMlClient
     private lateinit var controller: PredictionController
 
     @BeforeEach
     fun setUp() {
         service = mockk()
-        mlClient = mockk()
-        controller = PredictionController(service, mlClient)
+        controller = PredictionController(service)
     }
 
     @Test

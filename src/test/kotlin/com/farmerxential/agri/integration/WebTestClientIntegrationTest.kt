@@ -2,7 +2,6 @@ package com.farmerxential.agri.integration
 
 import com.farmerxential.agri.core.enums.PredictionStatus
 import com.farmerxential.agri.infra.database.config.R2dbcJsonJacksonModule
-import com.farmerxential.agri.infra.ml.FastApiMlClient
 import com.farmerxential.agri.modules.machinelearning.controller.impl.PredictionController
 import com.farmerxential.agri.modules.machinelearning.domain.model.FarmerPrediction
 import com.farmerxential.agri.modules.machinelearning.domain.usecase.PredictionService
@@ -23,14 +22,12 @@ import java.util.UUID
 class WebTestClientIntegrationTest {
 
     private lateinit var predictionService: PredictionService
-    private lateinit var mlClient: FastApiMlClient
     private lateinit var webTestClient: WebTestClient
 
     @BeforeEach
     fun setUp() {
         predictionService = mockk()
-        mlClient = mockk()
-        val controller = PredictionController(predictionService, mlClient)
+        val controller = PredictionController(predictionService)
         val objectMapper = Jackson2ObjectMapperBuilder.json()
             .modulesToInstall(R2dbcJsonJacksonModule::class.java)
             .build<com.fasterxml.jackson.databind.ObjectMapper>()

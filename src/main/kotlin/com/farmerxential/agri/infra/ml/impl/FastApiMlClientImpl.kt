@@ -91,7 +91,7 @@ class FastApiMlClientImpl(
         }
     }
 
-    fun healthFallback(ex: Throwable): Any {
+    fun healthFallback(ex: Throwable): Map<String, String> {
         return mapOf("status" to "unavailable")
     }
 

@@ -29,7 +29,7 @@ class SentinelTileController(
         val render = sentinelTileService.renderTile(z, x, y, parseLayer(layer), date, jwt?.subject ?: "anonymous")
 
         val cacheControl = if (render.cacheable) {
-            CacheControl.maxAge(Duration.ofHours(1)).cachePublic()
+            CacheControl.maxAge(Duration.ofHours(24)).cachePublic().immutable()
         } else {
             CacheControl.noStore()
         }

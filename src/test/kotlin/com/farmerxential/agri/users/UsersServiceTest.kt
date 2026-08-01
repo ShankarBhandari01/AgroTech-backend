@@ -5,15 +5,20 @@ import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
 import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
-import com.farmerxential.agri.modules.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.modules.users.farmers.dto.response.RankedFarmerResponse
+import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import com.farmerxential.agri.modules.users.domain.usecase.UsersService
 import com.farmerxential.agri.modules.users.domain.usecase.UsersServiceImpl
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import java.time.LocalDateTime
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -23,9 +28,11 @@ class UsersServiceTest {
 
     private lateinit var userRepository: UserRepositoryPort
     private lateinit var farmerRepository: FarmerRepositoryPort
+    private lateinit var roleRepository: RoleRepositoryPort
     private lateinit var tenantSettingsRepository: TenantSettingsRepositoryPort
     private lateinit var tenantResolver: TenantResolver
     private lateinit var registerUserUseCase: RegisterUserUseCase
+    private lateinit var farmService: com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
     private lateinit var usersService: UsersService
 
     private val tenantIdHeader = "farmerxential-org"
@@ -35,10 +42,12 @@ class UsersServiceTest {
     fun setUp() {
         userRepository = mockk()
         farmerRepository = mockk()
+        roleRepository = mockk()
         tenantSettingsRepository = mockk()
         tenantResolver = mockk()
         registerUserUseCase = mockk()
-        usersService = UsersServiceImpl(userRepository, farmerRepository, tenantSettingsRepository, tenantResolver, registerUserUseCase)
+        farmService = mockk()
+        usersService = UsersServiceImpl(userRepository, farmerRepository, roleRepository, tenantSettingsRepository, tenantResolver, registerUserUseCase, farmService)
 
         coEvery { tenantResolver.resolve(tenantIdHeader) } returns tenantId
     }
@@ -117,4 +126,32 @@ class UsersServiceTest {
         // Assert
         assertEquals("disabled", result.status)
     }
+
+    @Test
+    fun `getAllUsersPaginated enriches each user with role names in one batched lookup`() = runTest {
+        val u1 = UUID.randomUUID()
+        val u2 = UUID.randomUUID()
+        fun mk(id: UUID, first: String) = User(
+            id = id, tenantId = tenantId, firstName = first, lastName = "X",
+            email = "$first@x.com", phone = "0800", passwordHash = "hash"
+        )
+
+        every { userRepository.findAllByTenantFiltered(tenantId, null, null, 10, 0) } returns
+            flowOf(mk(u1, "Ada"), mk(u2, "Bem"))
+        coEvery { userRepository.countAllByTenantFiltered(tenantId, null, null) } returns 2
+        every { roleRepository.findRoleNamesByUserIds(any()) } returns
+            flowOf(u1 to "ADMIN", u1 to "SUPER_ADMIN", u2 to "FARMER")
+
+        val page = usersService.getAllUsersPaginated(tenantIdHeader, null, 1, 10, null)
+
+        assertEquals(2, page.data.size)
+        assertEquals(setOf("ADMIN", "SUPER_ADMIN"), page.data.first { it.firstName == "Ada" }.roles.map { it.name }.toSet())
+        assertEquals(listOf("FARMER"), page.data.first { it.firstName == "Bem" }.roles.map { it.name })
+    }
+
+    // NOTE: the two `getRankedFarmersAdmin` tests that lived here were removed during the Farm/Farmer
+    // normalization. That method had already been dropped from UsersServiceImpl (the ranked-farmers
+    // read now lives in FarmerService.getRankedFarmersPaginated, which returns a typed farms array);
+    // the tests referenced the deleted method and the pre-split flat RankedFarmerResponse shape.
+    // Re-add equivalent coverage against FarmerService if desired.
 }

@@ -9,8 +9,6 @@ import com.farmerxential.agri.modules.auth.service.AuthService
 import com.farmerxential.agri.modules.auth.service.AuthServiceImpl
 import com.farmerxential.agri.modules.auth.service.DeviceSessionService
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
-import com.farmerxential.agri.modules.auth.service.SessionService
-import com.farmerxential.agri.modules.auth.dto.response.UserSessionInfo
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -29,7 +27,6 @@ class AuthServiceTest {
     private lateinit var userRepository: UserRepositoryPort
     private lateinit var roleRepository: RoleRepositoryPort
     private lateinit var jwtTokenProvider: JwtTokenProvider
-    private lateinit var sessionService: SessionService
     private lateinit var deviceSessionService: DeviceSessionService
     private lateinit var tenantResolver: TenantResolver
     private lateinit var authService: AuthService
@@ -40,17 +37,15 @@ class AuthServiceTest {
         userRepository = mockk()
         roleRepository = mockk()
         jwtTokenProvider = mockk()
-        sessionService = mockk()
         deviceSessionService = mockk()
         tenantResolver = mockk()
         authService = AuthServiceImpl(
-            userRepository, roleRepository, jwtTokenProvider, sessionService, deviceSessionService, tenantResolver
+            userRepository, roleRepository, jwtTokenProvider, deviceSessionService, tenantResolver
         )
 
         coEvery { roleRepository.findRoleNamesByUserId(any()) } returns emptyFlow()
         coEvery { deviceSessionService.createSession(any(), any(), any(), any(), any()) } returns Unit
         coEvery { deviceSessionService.issueRefreshToken(any()) } returns "mock-refresh-token"
-        coEvery { sessionService.createSession(any(), any<UserSessionInfo>()) } returns Unit
     }
 
     @Test

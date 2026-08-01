@@ -50,7 +50,7 @@ interface PredictionApi {
     suspend fun getCropHealth(@CurrentTenant tenantId: String): ApiResponse<PredictionJobResponse>
 
     @Operation(summary = "Get prediction job status and result")
-    @GetMapping("/predict_status/{jobId}")
+    @GetMapping(path = ["/predict_status/{jobId}", "/predictions/status/{jobId}"])
     suspend fun getPredictionStatus(@PathVariable jobId: String): ApiResponse<PredictionStatusResponse>
 
     @Operation(summary = "Stream prediction history for tenant")

@@ -89,7 +89,7 @@ class RolesServiceTest {
     fun `getAllPermissions auto-seeds missing base and module-derived permissions`() = runTest {
         // Arrange
         val existingPermission = Permission(id = UUID.randomUUID(), name = "user:read", description = "Can read users")
-        val weatherModule = PlatformModule(id = UUID.randomUUID(), name = "Weather", tenantId = UUID.randomUUID())
+        val weatherModule = PlatformModule(id = UUID.randomUUID(), name = "Weather")
 
         every { moduleRepository.findAll() } returns flowOf(weatherModule)
         every { permissionRepository.findAll() } returns flowOf(existingPermission)
@@ -108,5 +108,48 @@ class RolesServiceTest {
         assertEquals(expectedMissingCount, saved.size)
         assertTrue(saved.none { it.name == "user:read" })
         assertTrue(saved.any { it.name == "weather:manage" })
+    }
+
+    @Test
+    fun `getAllRolesWithPermissions groups each role's assigned permissions`() = runTest {
+        val adminId = UUID.randomUUID()
+        val viewerId = UUID.randomUUID()
+        val tenantId = UUID.randomUUID()
+        val permA = UUID.randomUUID()
+        val permB = UUID.randomUUID()
+
+        every { roleRepository.findAll() } returns flowOf(
+            Role(id = adminId, tenantId = tenantId, name = "ADMIN", description = null),
+            Role(id = viewerId, tenantId = tenantId, name = "VIEWER", description = null)
+        )
+        // One batched query returns (roleId, permissionId, permissionName) triples for all roles.
+        every { permissionRepository.findRolePermissionsByRoleIds(any()) } returns flowOf(
+            Triple(adminId, permA, "users:manage"),
+            Triple(adminId, permB, "users:read"),
+            Triple(viewerId, permB, "users:read")
+        )
+
+        val result = rolesService.getAllRolesWithPermissions()
+
+        val admin = result.first { it.name == "ADMIN" }
+        val viewer = result.first { it.name == "VIEWER" }
+        assertEquals(2, admin.rolePermissions.size)
+        assertEquals(setOf(permA, permB), admin.rolePermissions.map { it.permissionId }.toSet())
+        assertEquals(1, viewer.rolePermissions.size)
+        assertEquals(permB, viewer.rolePermissions.first().permissionId)
+    }
+
+    @Test
+    fun `getAllRolesWithPermissions returns empty permission list for a role with none`() = runTest {
+        val roleId = UUID.randomUUID()
+        every { roleRepository.findAll() } returns flowOf(
+            Role(id = roleId, tenantId = UUID.randomUUID(), name = "GUEST", description = null)
+        )
+        every { permissionRepository.findRolePermissionsByRoleIds(any()) } returns flowOf()
+
+        val result = rolesService.getAllRolesWithPermissions()
+
+        assertEquals(1, result.size)
+        assertTrue(result.first().rolePermissions.isEmpty())
     }
 }

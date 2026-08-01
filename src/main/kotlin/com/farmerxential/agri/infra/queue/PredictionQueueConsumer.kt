@@ -1,7 +1,8 @@
 package com.farmerxential.agri.infra.queue
 
+import com.farmerxential.agri.core.aspect.Trace
 import com.farmerxential.agri.core.enums.MLTaskType
-import com.farmerxential.agri.core.enums.PredictionStatus
+import com.farmerxential.agri.core.events.HighRiskFarmerDetectedEvent
 import com.farmerxential.agri.core.events.PredictionCompletedEvent
 import com.farmerxential.agri.core.events.PredictionFailedEvent
 import com.farmerxential.agri.core.events.PredictionStartedEvent
@@ -9,11 +10,7 @@ import com.farmerxential.agri.infra.ml.FastApiMlClient
 import com.farmerxential.agri.infra.ml.dto.PythonColdstartPayload
 import com.farmerxential.agri.infra.ml.dto.PythonFarmerPayload
 import com.farmerxential.agri.infra.ml.dto.PythonMlResponse
-import com.farmerxential.agri.infra.websocket.AppNotificationWebSocketHandler
-import com.farmerxential.agri.infra.websocket.NotificationPayload
-import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort
 import com.fasterxml.jackson.databind.ObjectMapper
-import io.r2dbc.postgresql.codec.Json
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -24,8 +21,6 @@ import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
-import java.time.LocalDateTime
-import java.util.UUID
 
 private data class ColdstartInputPayload(
     val latitude: Double,
@@ -41,23 +36,12 @@ private data class FarmerInputPayload(
 )
 
 /**
- * The actual worker behind the prediction job lifecycle: polls the Redisson queue that
- * PredictionService enqueues jobs onto, calls the real FastAPI ML service, and persists the
- * queued -> running -> completed/failed transition on the farmer_predictions row (job.jobId is
- * that row's id). Branches on job.taskType to call the right FastAPI endpoint — FARMER_RISK and
- * FARMER_CROP_VULNERABILITY jobs carry a farmerId payload and hit /predict/farmer, everything
- * else is treated as coordinate-based and hits /predict/coldstart (this used to be hardcoded to
- * always call predictColdstart regardless of taskType, silently mishandling every farmer-linked
- * job — including the auto-enqueue fired at farmer registration). Publishes
- * PredictionStartedEvent/PredictionCompletedEvent/PredictionFailedEvent as observability hooks
- * (see PredictionEventListener) — those events aren't what drives the DB write here, this
- * consumer already has direct repository access.
+ * Pure Queue Processor: Polls Redisson queue, executes ML model inference via FastAPI client,
+ * and publishes domain events for listeners to persist state and notify clients.
  */
 @Component
-class PredictionQueueConsumer(
-    private val queueService: RedissonQueueService,
-    private val webSocketHandler: AppNotificationWebSocketHandler,
-    private val predictionRepository: FarmerPredictionRepositoryPort,
+internal class PredictionQueueConsumer(
+    private val queue: MlTaskQueue,
     private val mlClient: FastApiMlClient,
     private val eventPublisher: ApplicationEventPublisher,
     private val objectMapper: ObjectMapper
@@ -70,16 +54,11 @@ class PredictionQueueConsumer(
         CoroutineScope(Dispatchers.IO).launch {
             while (true) {
                 try {
-                    val job = queueService.pollJob(timeoutSeconds = 5)
+                    val job = queue.pollJob(timeoutSeconds = 5)
                     if (job != null) {
                         processJob(job)
                     }
                 } catch (e: RedissonShutdownException) {
-                    // The Redis client is gone for good in this JVM instance (app shutdown, or a
-                    // DevTools restart tearing down the old context) — retrying is pointless, and
-                    // without this special case the catch-all below retries with no backoff,
-                    // spinning this loop as fast as the CPU allows and flooding logs/disk within
-                    // seconds (this has actually happened, twice).
                     logger.warn("[QUEUE CONSUMER] Redisson client is shut down; stopping queue listener")
                     break
                 } catch (e: Exception) {
@@ -89,61 +68,43 @@ class PredictionQueueConsumer(
             }
         }
     }
-
+    @Trace
     private suspend fun processJob(job: QueueTaskJob) {
         logger.info("[QUEUE CONSUMER] Processing job: ${job.jobId} for tenant ${job.tenantId}")
 
-        val predictionId = job.jobId.toUuidOrNull() ?: run {
-            logger.warn("[QUEUE CONSUMER] Job ID ${job.jobId} is not a prediction row UUID, skipping")
-            return
-        }
-        val prediction = predictionRepository.findById(predictionId) ?: run {
-            logger.warn("[QUEUE CONSUMER] No farmer_predictions row for job ${job.jobId}, skipping")
-            return
-        }
-
         eventPublisher.publishEvent(PredictionStartedEvent(job.jobId, job.tenantId, job.taskType))
-        predictionRepository.save(prediction.copy(status = PredictionStatus.RUNNING.dbValue, updatedAt = LocalDateTime.now()))
 
         try {
             val startedAtMs = System.currentTimeMillis()
             val result = callMlService(job)
             val executionTimeMs = (System.currentTimeMillis() - startedAtMs).toInt()
 
-            predictionRepository.save(
-                prediction.copy(
-                    status = PredictionStatus.COMPLETED.dbValue,
-                    result = Json.of(objectMapper.writeValueAsString(result)),
-                    confidence = result.risk_score_percent?.let { it / 100.0 },
-                    executionTimeMs = executionTimeMs,
-                    updatedAt = LocalDateTime.now()
-                )
-            )
-            eventPublisher.publishEvent(PredictionCompletedEvent(job.jobId, job.tenantId, result))
-
-            webSocketHandler.broadcastStatus(
-                NotificationPayload(
-                    status = PredictionStatus.COMPLETED.dbValue,
+            eventPublisher.publishEvent(
+                PredictionCompletedEvent(
                     jobId = job.jobId,
                     tenantId = job.tenantId,
                     taskType = job.taskType,
-                    result = result
+                    result = result,
+                    executionTimeMs = executionTimeMs
                 )
             )
+
+            // Trigger high risk alert event if risk score exceeds threshold (>= 70%)
+            val riskScore = result.risk_score_percent ?: 0.0
+            if (riskScore >= 70.0) {
+                eventPublisher.publishEvent(
+                    HighRiskFarmerDetectedEvent(
+                        farmerId = job.jobId,
+                        tenantId = job.tenantId,
+                        riskScore = riskScore,
+                        diseaseType = result.disease_type
+                    )
+                )
+            }
         } catch (e: Exception) {
             logger.error("[QUEUE CONSUMER] Job ${job.jobId} failed", e)
-            predictionRepository.save(
-                prediction.copy(
-                    status = PredictionStatus.FAILED.dbValue,
-                    errorMessage = e.message,
-                    updatedAt = LocalDateTime.now()
-                )
-            )
-            eventPublisher.publishEvent(PredictionFailedEvent(job.jobId, job.tenantId, e.message ?: "Unknown error"))
-
-            webSocketHandler.broadcastStatus(
-                NotificationPayload(
-                    status = PredictionStatus.FAILED.dbValue,
+            eventPublisher.publishEvent(
+                PredictionFailedEvent(
                     jobId = job.jobId,
                     tenantId = job.tenantId,
                     taskType = job.taskType,
@@ -155,8 +116,6 @@ class PredictionQueueConsumer(
 
     private suspend fun callMlService(job: QueueTaskJob): PythonMlResponse {
         return when (job.taskType) {
-            // Not farmer-scoped, no coordinate payload either — a distinct FastAPI endpoint,
-            // matching Nest's prediction.service.ts watchPrediction() branching on this taskType.
             MLTaskType.CROP_HEALTH.name -> mlClient.getCropHealth()
             MLTaskType.FARMER_RISK.name, MLTaskType.FARMER_CROP_VULNERABILITY.name -> {
                 val input = objectMapper.readValue(job.payload, FarmerInputPayload::class.java)
@@ -179,11 +138,5 @@ class PredictionQueueConsumer(
                 )
             }
         }
-    }
-
-    private fun String.toUuidOrNull(): UUID? = try {
-        UUID.fromString(this)
-    } catch (e: IllegalArgumentException) {
-        null
     }
 }

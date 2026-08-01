@@ -33,18 +33,41 @@ class RateLimitingWebFilter(
     @Value("\${app.rate-limit.auth.limit:10}") private val authLimit: Long,
     @Value("\${app.rate-limit.auth.window-seconds:60}") private val authWindowSeconds: Long,
     @Value("\${app.rate-limit.default.limit:100}") private val defaultLimit: Long,
-    @Value("\${app.rate-limit.default.window-seconds:60}") private val defaultWindowSeconds: Long
+    @Value("\${app.rate-limit.default.window-seconds:60}") private val defaultWindowSeconds: Long,
+    @Value("\${app.rate-limit.tile.limit:1200}") private val tileLimit: Long,
+    @Value("\${app.rate-limit.tile.window-seconds:60}") private val tileWindowSeconds: Long
 ) : WebFilter {
     private val reactiveClient = redissonClient.reactive()
+
+    private enum class Bucket(val id: String) { AUTH("auth"), TILE("tile"), REQ("req") }
 
     override fun filter(exchange: ServerWebExchange, chain: WebFilterChain): Mono<Void> {
         val path = exchange.request.path.value()
         val clientIp = exchange.request.remoteAddress?.address?.hostAddress ?: "unknown"
-        val isAuthPath = AUTH_PATHS.any { path.endsWith(it) }
-        val limit = if (isAuthPath) authLimit else defaultLimit
-        val windowSeconds = if (isAuthPath) authWindowSeconds else defaultWindowSeconds
 
-        val keyMono = if (isAuthPath) {
+        // Map tiles have a fundamentally different rate profile: a single globe viewport fires
+        // 100+ independent tile GETs in a burst. They must NOT share the general API budget, or one
+        // pan exhausts it and every subsequent tile 429s (and a 429'd tile never renders, so it
+        // never populates the Postgres cache — the storm never resolves). Tiles get their own high
+        // ceiling here purely as abuse protection; real cost control is the per-user token bucket in
+        // SentinelTileRateLimiter plus the tile cache.
+        val bucket = when {
+            AUTH_PATHS.any { path.endsWith(it) } -> Bucket.AUTH
+            path.contains(TILE_PATH_MARKER) -> Bucket.TILE
+            else -> Bucket.REQ
+        }
+        val limit = when (bucket) {
+            Bucket.AUTH -> authLimit
+            Bucket.TILE -> tileLimit
+            Bucket.REQ -> defaultLimit
+        }
+        val windowSeconds = when (bucket) {
+            Bucket.AUTH -> authWindowSeconds
+            Bucket.TILE -> tileWindowSeconds
+            Bucket.REQ -> defaultWindowSeconds
+        }
+
+        val keyMono = if (bucket == Bucket.AUTH) {
             Mono.just(clientIp)
         } else {
             ReactiveSecurityContextHolder.getContext()
@@ -55,8 +78,7 @@ class RateLimitingWebFilter(
         }
 
         return keyMono.flatMap { key ->
-            val bucket = if (isAuthPath) "auth" else "req"
-            val limiter = reactiveClient.getRateLimiter("rate-limit:$bucket:$key")
+            val limiter = reactiveClient.getRateLimiter("rate-limit:${bucket.id}:$key")
             limiter.trySetRate(RateType.OVERALL, limit, Duration.ofSeconds(windowSeconds))
                 .then(limiter.tryAcquire())
                 .flatMap { acquired ->
@@ -73,5 +95,6 @@ class RateLimitingWebFilter(
 
     companion object {
         private val AUTH_PATHS = setOf("/auth/login", "/auth/register", "/auth/refresh")
+        private const val TILE_PATH_MARKER = "/gis/sentinel/tiles/"
     }
 }

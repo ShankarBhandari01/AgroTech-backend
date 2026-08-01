@@ -6,7 +6,6 @@ import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
 import com.farmerxential.agri.modules.auth.dto.response.LoginResponse
 import com.farmerxential.agri.modules.auth.dto.response.RefreshTokenResponse
-import com.farmerxential.agri.modules.auth.dto.response.UserSessionInfo
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
 import kotlinx.coroutines.flow.toList
@@ -28,7 +27,6 @@ class AuthServiceImpl(
     private val userRepository: UserRepositoryPort,
     private val roleRepository: RoleRepositoryPort,
     private val jwtTokenProvider: JwtTokenProvider,
-    private val sessionService: SessionService,
     private val deviceSessionService: DeviceSessionService,
     private val tenantResolver: TenantResolver
 ) : AuthService {
@@ -63,16 +61,6 @@ class AuthServiceImpl(
             ipAddress = meta.ipAddress
         )
         val refreshToken = deviceSessionService.issueRefreshToken(sessionId)
-
-        sessionService.createSession(
-            userId = user.userId.toString(),
-            session = UserSessionInfo(
-                userId = user.userId.toString(),
-                tenantId = user.tenantId.toString(),
-                email = user.email,
-                roles = roles.map { it.name }
-            )
-        )
 
         return LoginResponse(token = token, refreshToken = refreshToken)
     }

@@ -2,13 +2,13 @@ package com.farmerxential.agri.extensionagents
 
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
-import com.farmerxential.agri.modules.extensionagents.domain.model.ExtensionWorker
-import com.farmerxential.agri.modules.extensionagents.domain.port.ExtensionWorkerRepositoryPort
-import com.farmerxential.agri.modules.extensionagents.dto.request.CreateExtensionWorkerRequest
-import com.farmerxential.agri.modules.extensionagents.dto.request.ExtensionWorkerProfileRequest
-import com.farmerxential.agri.modules.extensionagents.domain.usecase.ExtensionWorkerService
-import com.farmerxential.agri.modules.extensionagents.domain.usecase.ExtensionWorkerServiceImpl
-import com.farmerxential.agri.modules.extensionagents.dto.request.UpdateExtensionWorkerRequest
+import com.farmerxential.agri.modules.users.extensionagents.domain.model.ExtensionWorker
+import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
+import com.farmerxential.agri.modules.users.extensionagents.dto.request.CreateExtensionWorkerRequest
+import com.farmerxential.agri.modules.users.extensionagents.dto.request.ExtensionWorkerProfileRequest
+import com.farmerxential.agri.modules.users.extensionagents.domain.usecase.ExtensionWorkerService
+import com.farmerxential.agri.modules.users.extensionagents.domain.usecase.ExtensionWorkerServiceImpl
+import com.farmerxential.agri.modules.users.extensionagents.dto.request.UpdateExtensionWorkerRequest
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk

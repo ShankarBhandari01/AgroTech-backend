@@ -17,8 +17,6 @@ data class ModuleEntity(
     @Column("description")
     val description: String? = null,
 
-    @Column("tenant_id")
-    val tenantId: UUID,
 
     @Column("created_at")
     val createdAt: LocalDateTime = LocalDateTime.now(),

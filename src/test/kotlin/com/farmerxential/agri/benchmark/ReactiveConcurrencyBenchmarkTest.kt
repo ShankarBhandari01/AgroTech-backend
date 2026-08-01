@@ -2,8 +2,9 @@ package com.farmerxential.agri.benchmark
 
 import com.farmerxential.agri.core.enums.PredictionStatus
 import com.farmerxential.agri.core.utils.TenantResolver
+import com.farmerxential.agri.infra.ml.FastApiMlClient
 import com.farmerxential.agri.infra.queue.PredictionTaskProducer
-import com.farmerxential.agri.modules.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
 import com.farmerxential.agri.modules.machinelearning.domain.model.FarmerPrediction
 import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort
 import com.farmerxential.agri.modules.machinelearning.dto.request.ColdstartPredictRequest
@@ -27,6 +28,7 @@ class ReactiveConcurrencyBenchmarkTest {
     private lateinit var farmerRepository: FarmerRepositoryPort
     private lateinit var tenantResolver: TenantResolver
     private lateinit var predictionTaskProducer: PredictionTaskProducer
+    private lateinit var mlClient: FastApiMlClient
     private lateinit var predictionService: PredictionService
 
     @BeforeEach
@@ -35,7 +37,8 @@ class ReactiveConcurrencyBenchmarkTest {
         farmerRepository = mockk()
         tenantResolver = mockk()
         predictionTaskProducer = mockk()
-        predictionService = PredictionServiceImpl(predictionRepository, farmerRepository, tenantResolver, predictionTaskProducer)
+        mlClient = mockk()
+        predictionService = PredictionServiceImpl(predictionRepository, farmerRepository, tenantResolver, predictionTaskProducer, mlClient)
     }
 
     @Test

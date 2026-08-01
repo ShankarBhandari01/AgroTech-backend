@@ -2,9 +2,10 @@ package com.farmerxential.agri.machinelearning
 
 import com.farmerxential.agri.core.enums.PredictionStatus
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.farmers.domain.model.Farmer
+import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
+import com.farmerxential.agri.infra.ml.FastApiMlClient
 import com.farmerxential.agri.infra.queue.PredictionTaskProducer
-import com.farmerxential.agri.modules.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
 import com.farmerxential.agri.modules.machinelearning.domain.model.FarmerPrediction
 import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort
 import com.farmerxential.agri.modules.machinelearning.dto.request.ColdstartPredictRequest
@@ -27,6 +28,7 @@ class PredictionServiceTest {
     private lateinit var farmerRepository: FarmerRepositoryPort
     private lateinit var tenantResolver: TenantResolver
     private lateinit var predictionTaskProducer: PredictionTaskProducer
+    private lateinit var mlClient: FastApiMlClient
     private lateinit var service: PredictionService
 
     @BeforeEach
@@ -35,7 +37,8 @@ class PredictionServiceTest {
         farmerRepository = mockk()
         tenantResolver = mockk()
         predictionTaskProducer = mockk()
-        service = PredictionServiceImpl(repository, farmerRepository, tenantResolver, predictionTaskProducer)
+        mlClient = mockk()
+        service = PredictionServiceImpl(repository, farmerRepository, tenantResolver, predictionTaskProducer, mlClient)
     }
 
     @Test
@@ -80,6 +83,7 @@ class PredictionServiceTest {
     fun `enqueueFarmerRiskPrediction throws when the farmer does not exist`() = runTest {
         val farmerId = UUID.randomUUID()
         coEvery { farmerRepository.findByUserId(farmerId) } returns null
+        coEvery { farmerRepository.findById(farmerId) } returns null
 
         org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
             kotlinx.coroutines.runBlocking {

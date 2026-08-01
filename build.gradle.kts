@@ -53,6 +53,7 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql")
 
     // Redisson for Reactive Redis & Queues
+    implementation("org.springframework.boot:spring-boot-starter-cache")
     implementation("org.redisson:redisson-spring-boot-starter:4.6.1")
 
 

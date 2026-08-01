@@ -1,7 +1,7 @@
 package com.farmerxential.agri.modules.auth.controller
 
 import com.farmerxential.agri.core.dto.ApiResponse
-import com.farmerxential.agri.modules.auth.dto.response.UserSessionInfo
+import com.farmerxential.agri.modules.auth.service.DeviceSessionInfo
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.security.access.prepost.PreAuthorize
@@ -14,7 +14,7 @@ interface AdminSessionApi {
 
     @Operation(summary = "Get all active sessions across system")
     @GetMapping("/sessions")
-    suspend fun getActiveSessions(): ApiResponse<List<UserSessionInfo>>
+    suspend fun getActiveSessions(): ApiResponse<List<DeviceSessionInfo>>
 
     @Operation(summary = "Revoke session for specific user ID")
     @DeleteMapping("/sessions/{userId}")

@@ -39,9 +39,26 @@ class TenantSettingsServiceImpl(
         val updated = existing.copy(
             organizationName = request.organizationName ?: existing.organizationName,
             supportEmail = request.supportEmail ?: existing.supportEmail,
+            timezone = request.timezone ?: existing.timezone,
             minRiskScore = request.minRiskScore ?: existing.minRiskScore,
+            ndviDroughtThreshold = request.ndviDroughtThreshold ?: existing.ndviDroughtThreshold,
+            rainfallDeficitThreshold = request.rainfallDeficitThreshold ?: existing.rainfallDeficitThreshold,
+            pestPressureAlertLevel = request.pestPressureAlertLevel ?: existing.pestPressureAlertLevel,
+            autoEscalateAfterHrs = request.autoEscalateAfterHrs ?: existing.autoEscalateAfterHrs,
             smsAlertsEnabled = request.smsAlertsEnabled ?: existing.smsAlertsEnabled,
+            emailDigestEnabled = request.emailDigestEnabled ?: existing.emailDigestEnabled,
+            criticalPushEnabled = request.criticalPushEnabled ?: existing.criticalPushEnabled,
+            weeklyReportEnabled = request.weeklyReportEnabled ?: existing.weeklyReportEnabled,
+            ccAlertEmails = request.ccAlertEmails ?: existing.ccAlertEmails,
             require2Fa = request.require2Fa ?: existing.require2Fa,
+            sessionTimeoutMins = request.sessionTimeoutMins ?: existing.sessionTimeoutMins,
+            auditLoggingEnabled = request.auditLoggingEnabled ?: existing.auditLoggingEnabled,
+            primarySatelliteProvider = request.primarySatelliteProvider ?: existing.primarySatelliteProvider,
+            icpacWeatherApiEnabled = request.icpacWeatherApiEnabled ?: existing.icpacWeatherApiEnabled,
+            iotSensorNetworkEnabled = request.iotSensorNetworkEnabled ?: existing.iotSensorNetworkEnabled,
+            koboCollectWebhookEnabled = request.koboCollectWebhookEnabled ?: existing.koboCollectWebhookEnabled,
+            autoApproveFarmers = request.autoApproveFarmers ?: existing.autoApproveFarmers,
+            highRiskThreshold = request.highRiskThreshold ?: existing.highRiskThreshold,
             updatedAt = LocalDateTime.now()
         )
 

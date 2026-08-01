@@ -9,4 +9,22 @@ package com.farmerxential.agri.infra.gis.model
 data class TileRender(
     val png: ByteArray,
     val cacheable: Boolean
-)
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (javaClass != other?.javaClass) return false
+
+        other as TileRender
+
+        if (cacheable != other.cacheable) return false
+        if (!png.contentEquals(other.png)) return false
+
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = cacheable.hashCode()
+        result = 31 * result + png.contentHashCode()
+        return result
+    }
+}

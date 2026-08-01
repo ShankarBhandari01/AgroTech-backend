@@ -1,5 +1,8 @@
 package com.farmerxential.agri.infra.weather.impl
 
+import com.farmerxential.agri.core.cache.CacheService
+import com.farmerxential.agri.core.cache.getOrLoad
+import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.infra.weather.ExternalWeatherApiClient
 import com.farmerxential.agri.infra.weather.dto.OpenMeteoSoilResponse
 import com.farmerxential.agri.modules.weather.domain.model.Weather
@@ -19,6 +22,8 @@ import java.time.LocalDateTime
 class ExternalWeatherApiClientImpl(
     private val webClientBuilder: WebClient.Builder,
     private val timeLimiterRegistry: TimeLimiterRegistry,
+    private val cache: CacheService,
+    private val cacheProperties: CacheProperties,
     @Value("\${external.openmeteo.url:https://api.open-meteo.com/v1/forecast}") private val openMeteoUrl: String
 ) : ExternalWeatherApiClient {
     private val logger = LoggerFactory.getLogger(ExternalWeatherApiClientImpl::class.java)
@@ -26,37 +31,44 @@ class ExternalWeatherApiClientImpl(
         webClientBuilder.baseUrl(openMeteoUrl).build()
     }
 
+    private fun cacheKey(lat: Double, lon: Double): String = "%.2f:%.2f".format(lat, lon)
+
     @CircuitBreaker(name = "weather-api")
     @Retry(name = "weather-api")
     @Bulkhead(name = "weather-api")
-    override suspend fun fetchExternalSoilAndWeather(lat: Double, lon: Double): Weather {
-        logger.info("Fetching live external weather and soil telemetry from Open-Meteo API for coordinates ($lat, $lon)")
-        return try {
-            val response = timeLimiterRegistry.timeLimiter("weather-api").executeSuspendFunction {
-                webClient.get()
-                    .uri("?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,soil_temperature_0cm,soil_moisture_0_to_1cm")
-                    .retrieve()
-                    .awaitBody<OpenMeteoSoilResponse>()
-            }
-
-            val current = response.current
-            Weather(
-                latitude = lat,
-                longitude = lon,
-                temperatureC = current?.temperature_2m ?: 28.5,
-                humidityPercent = current?.relative_humidity_2m ?: 65.0,
-                rainfallMm = current?.precipitation ?: 0.0,
-                windSpeedKmh = current?.wind_speed_10m ?: 12.0,
-                soilMoisturePercent = ((current?.soil_moisture_0_to_1cm ?: 0.42) * 100.0).coerceIn(10.0, 95.0),
-                soilTemperatureC = current?.soil_temperature_0cm ?: 24.2,
-                soilType = "Loamy Clay (Remote Sensed)",
-                phLevel = 6.8,
-                recordedAt = LocalDateTime.now()
-            )
-        } catch (e: Exception) {
-            logger.error("External weather API error: ${e.message}")
-            fetchWeatherFallback(lat, lon, e)
+    override suspend fun fetchExternalSoilAndWeather(lat: Double, lon: Double): Weather = try {
+        // Cache-aside: serve from Redis when warm; only a successful upstream fetch is cached.
+        cache.getOrLoad(WEATHER_CACHE, cacheKey(lat, lon), cacheProperties.weather) {
+            fetchFromUpstream(lat, lon)
         }
+    } catch (e: Exception) {
+        logger.error("External weather API error: ${e.message}")
+        fetchWeatherFallback(lat, lon, e)
+    }
+
+    private suspend fun fetchFromUpstream(lat: Double, lon: Double): Weather {
+        logger.info("Fetching live external weather and soil telemetry from Open-Meteo API for coordinates ($lat, $lon)")
+        val response = timeLimiterRegistry.timeLimiter("weather-api").executeSuspendFunction {
+            webClient.get()
+                .uri("?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,soil_temperature_0cm,soil_moisture_0_to_1cm")
+                .retrieve()
+                .awaitBody<OpenMeteoSoilResponse>()
+        }
+
+        val current = response.current
+        return Weather(
+            latitude = lat,
+            longitude = lon,
+            temperatureC = current?.temperature_2m ?: 28.5,
+            humidityPercent = current?.relative_humidity_2m ?: 65.0,
+            rainfallMm = current?.precipitation ?: 0.0,
+            windSpeedKmh = current?.wind_speed_10m ?: 12.0,
+            soilMoisturePercent = ((current?.soil_moisture_0_to_1cm ?: 0.42) * 100.0).coerceIn(10.0, 95.0),
+            soilTemperatureC = current?.soil_temperature_0cm ?: 24.2,
+            soilType = "Loamy Clay (Remote Sensed)",
+            phLevel = 6.8,
+            recordedAt = LocalDateTime.now()
+        )
     }
 
     fun fetchWeatherFallback(lat: Double, lon: Double, ex: Throwable): Weather {
@@ -73,5 +85,9 @@ class ExternalWeatherApiClientImpl(
             soilType = "Loamy Clay (Fallback)",
             phLevel = 6.7
         )
+    }
+
+    companion object {
+        private const val WEATHER_CACHE = "weather_cache"
     }
 }

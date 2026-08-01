@@ -6,7 +6,7 @@ import com.farmerxential.agri.modules.alerts.domain.port.AlertRepositoryPort
 import com.farmerxential.agri.modules.dashboard.dto.response.AlertTrendDatum
 import com.farmerxential.agri.modules.dashboard.dto.response.DashboardStats
 import com.farmerxential.agri.modules.dashboard.dto.response.InterventionTypeDatum
-import com.farmerxential.agri.modules.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
 import com.farmerxential.agri.modules.interventions.domain.model.Intervention
 import com.farmerxential.agri.modules.interventions.domain.port.InterventionRepositoryPort
 import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort

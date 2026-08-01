@@ -6,7 +6,6 @@ server:
 
   port: 8080
   max-http-request-header-size: 64KB
-
   shutdown: graceful
 
 reactor:
@@ -16,6 +15,8 @@ reactor:
       acquire-timeout: 45s
 
 spring:
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
   config:
     import: "optional:file:.env[.properties]"
   application:
@@ -58,6 +59,9 @@ management:
     Prometheus:
       enabled: true
   metrics:
+    web:
+      server:
+        max-uri-tags: 2000
     tags:
       application: agri-saas-kotlin-backend
       environment: production
@@ -73,12 +77,25 @@ jwt:
   audience: ${JWT_AUDIENCE:farmerxential-agri-clients}
 
 app:
+  # Fail-fast connection timeouts applied to every outbound WebClient (see WebClientConfig). Connect
+  # and TLS handshake should always be quick; the defaults (10s handshake) let a flaky upstream hang
+  # requests. Response deadlines stay per-call with the resilience4j time-limiters.
+  http-client:
+    connect-timeout-ms: ${HTTP_CLIENT_CONNECT_TIMEOUT_MS:3000}
+    handshake-timeout-ms: ${HTTP_CLIENT_HANDSHAKE_TIMEOUT_MS:3000}
+  cache:
+    ttl:
+      weather: ${CACHE_TTL_WEATHER:30m}
+      user-session: ${CACHE_TTL_USER_SESSION:24h}
+      refresh-token: ${CACHE_TTL_REFRESH_TOKEN:7d}
+      grace-period: ${CACHE_TTL_GRACE_PERIOD:30s}
+      sentinel-tile: ${CACHE_TTL_SENTINEL_TILE:24h}
   security:
     # Cookies (accessToken/refreshToken) are marked Secure — never sent over plain HTTP — in any
     # profile except local dev, where the app is served over http://localhost.
     cookie-secure: ${COOKIE_SECURE:true}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3001}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001}
   rate-limit:
     # Tighter, IP-keyed budget on the public auth routes (login/register/refresh have no identity
     # to key on yet, and are exactly what credential-stuffing/registration-spam bots hit first).
@@ -89,6 +106,12 @@ app:
     default:
       limit: ${RATE_LIMIT_DEFAULT_LIMIT:100}
       window-seconds: ${RATE_LIMIT_DEFAULT_WINDOW_SECONDS:60}
+    # Map-tile endpoint: one globe viewport is 100+ tile GETs in a burst, so it needs its own high
+    # budget separate from the general API limit. Cost control is handled deeper (per-user token
+    # bucket + tile cache); this is just abuse protection.
+    tile:
+      limit: ${RATE_LIMIT_TILE_LIMIT:1200}
+      window-seconds: ${RATE_LIMIT_TILE_WINDOW_SECONDS:60}
 
 fastapi:
   ml:
@@ -189,7 +212,8 @@ resilience4j:
         cancel-running-future: true
     instances:
       fastapi-ml:
-        base-config: default
+        timeout-duration: 30s
+        cancel-running-future: true
       weather-api:
         base-config: default
       sentinel2-api:
@@ -209,8 +233,4 @@ logging:
     com.farmerxential.agri: DEBUG
     com.farmerxential.agri.core.filter: INFO
     com.farmerxential.agri.core.aspect: INFO
-    # Harmless noise, not an error: Spring Data checks every repository interface against both
-    # enabled modules (R2DBC + Redis) since both are on the classpath, and logs one INFO line per
-    # interface the Redis module doesn't claim. R2DBC already claimed all of them (see the
-    # "Bootstrapping Spring Data R2DBC repositories" / "Found N repository interfaces" lines).
     org.springframework.data.repository.config.RepositoryConfigurationExtensionSupport: WARN

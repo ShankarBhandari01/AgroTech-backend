@@ -3,7 +3,7 @@ package com.farmerxential.agri.modules.dashboard.usecase
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.dashboard.dto.response.ExtensionWorkerReportItem
-import com.farmerxential.agri.modules.extensionagents.domain.port.ExtensionWorkerRepositoryPort
+import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
 import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
 import com.farmerxential.agri.modules.specialties.domain.port.SpecialtyRepositoryPort
 import kotlinx.coroutines.flow.toList

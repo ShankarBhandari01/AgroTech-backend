@@ -3,8 +3,8 @@ package com.farmerxential.agri.modules.machinelearning.domain.usecase
 import com.farmerxential.agri.core.enums.MLTaskType
 import com.farmerxential.agri.core.enums.PredictionStatus
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.infra.queue.PredictionTaskProducer
-import com.farmerxential.agri.modules.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.infra.queue.PredictionTaskPublisher
+import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
 import com.farmerxential.agri.modules.machinelearning.domain.model.FarmerPrediction
 import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort
 import com.farmerxential.agri.modules.machinelearning.dto.request.ColdstartPredictRequest
@@ -18,7 +18,10 @@ import kotlinx.coroutines.flow.emptyFlow
 import org.springframework.stereotype.Service
 import java.util.UUID
 
+import com.farmerxential.agri.infra.ml.FastApiMlClient
+
 interface PredictionService {
+    suspend fun checkMlServiceHealth(): Map<String, Boolean>
     suspend fun enqueueColdstartPrediction(tenantId: String, request: ColdstartPredictRequest): ColdstartPredictResponse
     suspend fun enqueueFarmerPrediction(tenantId: String, farmerId: UUID): String
     suspend fun enqueueFarmerRiskPrediction(tenantId: String, farmerId: UUID, request: FarmerPredictRequest): PredictionJobResponse
@@ -32,8 +35,20 @@ class PredictionServiceImpl(
     private val predictionRepository: FarmerPredictionRepositoryPort,
     private val farmerRepository: FarmerRepositoryPort,
     private val tenantResolver: TenantResolver,
-    private val predictionTaskProducer: PredictionTaskProducer
+    private val predictionTaskPublisher: PredictionTaskPublisher,
+    private val mlClient: FastApiMlClient
 ) : PredictionService {
+
+    override suspend fun checkMlServiceHealth(): Map<String, Boolean> {
+        val available = try {
+            val healthMap = mlClient.getHealth()
+            val status = healthMap["status"]?.lowercase() ?: "unavailable"
+            status != "unavailable" && status != "down" && status != "fallback"
+        } catch (e: Exception) {
+            false
+        }
+        return mapOf("available" to available)
+    }
 
     override suspend fun enqueueColdstartPrediction(
         tenantId: String,
@@ -80,7 +95,7 @@ class PredictionServiceImpl(
         farmerId: UUID,
         request: FarmerPredictRequest
     ): PredictionJobResponse {
-        farmerRepository.findByUserId(farmerId)
+        val farmer = farmerRepository.findByUserId(farmerId) ?: farmerRepository.findById(farmerId)
             ?: throw IllegalArgumentException("Farmer not found with ID: $farmerId")
 
         val inputJson = buildString {
@@ -102,13 +117,7 @@ class PredictionServiceImpl(
         return PredictionJobResponse(jobId = jobId)
     }
 
-    // Mirrors Nest's PredictUseCase.executeCropHealth() — a system-wide job, not scoped to any
-    // real farmer (farmerId is the literal string "system-crop-health", not a UUID). Unlike
-    // Nest, this app is genuinely multi-tenant everywhere else (every other job carries a real
-    // tenant), so — deliberately, a decision worth flagging rather than blindly matching Nest 1:1
-    // — this still resolves and stores a real tenantId rather than leaving the job untenanted,
-    // since FarmerPrediction.tenantId and the rest of the queue/consumer pipeline assume
-    // tenant context is always present.
+
     override suspend fun enqueueCropHealthPrediction(tenantId: String): PredictionJobResponse {
         val jobId = enqueueJob(
             tenantId = tenantId,
@@ -169,7 +178,7 @@ class PredictionServiceImpl(
         val saved = predictionRepository.save(prediction)
         val jobId = saved.id?.toString() ?: entityId
 
-        predictionTaskProducer.publishPredictionJob(
+        predictionTaskPublisher.publishPredictionJob(
             jobId = jobId,
             tenantId = tenantId,
             taskType = taskType,

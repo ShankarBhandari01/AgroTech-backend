@@ -1,5 +1,6 @@
 package com.farmerxential.agri.modules.weather.domain.model
 
+import java.io.Serializable
 import java.time.LocalDateTime
 import java.util.UUID
 
@@ -19,4 +20,4 @@ data class Weather(
     val phosphorusPpm: Double = 35.0,
     val potassiumPpm: Double = 180.0,
     val recordedAt: LocalDateTime = LocalDateTime.now()
-)
+) : Serializable

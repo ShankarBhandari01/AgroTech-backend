@@ -23,6 +23,9 @@ class RoleRepositoryAdapter(
 
     override fun findRoleNamesByUserId(userId: UUID): Flow<String> = repository.findRoleNamesByUserId(userId)
 
+    override fun findRoleNamesByUserIds(userIds: Collection<UUID>): Flow<Pair<UUID, String>> =
+        repository.findRoleNamesByUserIds(userIds).map { it.userId to it.name }
+
     override suspend fun save(role: Role): Role = repository.save(role.toEntity()).toDomain()
 
     override suspend fun deleteAllByTenantId(tenantId: UUID) = repository.deleteAllByTenantId(tenantId)

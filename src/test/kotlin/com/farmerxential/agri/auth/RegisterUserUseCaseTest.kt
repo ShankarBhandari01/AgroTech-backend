@@ -8,16 +8,18 @@ import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
 import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
 import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
-import com.farmerxential.agri.modules.extensionagents.domain.model.ExtensionWorker
-import com.farmerxential.agri.modules.extensionagents.domain.port.ExtensionWorkerRepositoryPort
-import com.farmerxential.agri.modules.extensionagents.dto.request.ExtensionWorkerProfileRequest
-import com.farmerxential.agri.modules.farmers.domain.model.Farmer
-import com.farmerxential.agri.modules.farmers.domain.port.FarmerRepositoryPort
-import com.farmerxential.agri.modules.farmers.dto.request.CreateFarmerProfileRequest
+import com.farmerxential.agri.modules.users.extensionagents.domain.model.ExtensionWorker
+import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
+import com.farmerxential.agri.modules.users.extensionagents.dto.request.ExtensionWorkerProfileRequest
+import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
+import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerProfileRequest
+import com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
+import com.farmerxential.agri.modules.users.farms.dto.request.FarmRequest
 import com.farmerxential.agri.modules.machinelearning.domain.usecase.PredictionService
 import com.farmerxential.agri.modules.roles.domain.model.Role
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
-import com.farmerxential.agri.modules.users.domain.port.OfficeUserProfileRepositoryPort
+import com.farmerxential.agri.modules.users.officeusers.domain.port.OfficeUserProfileRepositoryPort
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -39,6 +41,7 @@ class RegisterUserUseCaseTest {
     private lateinit var extensionWorkerRepository: ExtensionWorkerRepositoryPort
     private lateinit var officeUserProfileRepository: OfficeUserProfileRepositoryPort
     private lateinit var predictionService: PredictionService
+    private lateinit var farmService: FarmService
     private lateinit var useCase: RegisterUserUseCase
 
     private val tenantIdHeader = "farmerxential-org"
@@ -54,11 +57,14 @@ class RegisterUserUseCaseTest {
         extensionWorkerRepository = mockk()
         officeUserProfileRepository = mockk()
         predictionService = mockk()
+        farmService = mockk()
+        coEvery { farmService.saveFarmsForFarmer(any(), any(), any()) } returns emptyList()
 
         useCase = RegisterUserUseCase(
             userRepository, roleRepository, tenantResolver, tenantSettingsRepository,
-            farmerRepository, extensionWorkerRepository,
-            officeUserProfileRepository, predictionService, jacksonObjectMapper()
+            farmerRepository, farmService, extensionWorkerRepository,
+            officeUserProfileRepository, predictionService, jacksonObjectMapper(),
+            jakarta.validation.Validation.buildDefaultValidatorFactory().validator
         )
 
         coEvery { tenantResolver.resolve(tenantIdHeader) } returns tenantId
@@ -123,7 +129,7 @@ class RegisterUserUseCaseTest {
             RegisterUserRequest(
                 firstName = "Jane", lastName = "Doe", email = "jane@example.com", phone = "333",
                 password = "pw", roles = listOf(RoleEnum.FARMER.name),
-                userProfile = CreateFarmerProfileRequest(state = "Kaduna")
+                userProfile = UpdateFarmerProfileRequest(farms = listOf(FarmRequest(state = "Kaduna")))
             ),
             tenantIdHeader
         )
@@ -156,7 +162,7 @@ class RegisterUserUseCaseTest {
             RegisterUserRequest(
                 firstName = "Jane", lastName = "Doe", email = "jane2@example.com", phone = "444",
                 password = "pw", roles = listOf(RoleEnum.FARMER.name),
-                userProfile = CreateFarmerProfileRequest()
+                userProfile = UpdateFarmerProfileRequest()
             ),
             tenantIdHeader
         )

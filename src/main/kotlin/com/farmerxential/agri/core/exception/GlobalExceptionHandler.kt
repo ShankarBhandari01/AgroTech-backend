@@ -2,6 +2,7 @@ package com.farmerxential.agri.core.exception
 
 import com.farmerxential.agri.core.dto.ApiResponse
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.AccessDeniedException
@@ -82,6 +83,17 @@ class GlobalExceptionHandler {
     fun handleIllegalArgument(ex: IllegalArgumentException): ResponseEntity<ApiResponse<Nothing>> {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(ApiResponse(success = false, message = ex.message ?: "Invalid argument provided"))
+    }
+
+    // DB constraint failures (duplicate key, FK violation, ...) previously fell through to the
+    // generic 500 "Internal system error", which told the caller nothing. Map them to a clear 409
+    // instead — a real, actionable message — while keeping the raw SQL/constraint detail server-side
+    // only (logged, never returned) so nothing sensitive leaks.
+    @ExceptionHandler(DataIntegrityViolationException::class)
+    fun handleDataIntegrity(ex: DataIntegrityViolationException): ResponseEntity<ApiResponse<Nothing>> {
+        logger.warn("Data integrity violation: {}", ex.message)
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ApiResponse(success = false, message = "This action conflicts with existing data — it may already exist or reference something that doesn't."))
     }
 
     // ex.message used to be interpolated straight into the client-facing response body — an

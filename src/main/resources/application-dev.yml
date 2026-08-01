@@ -1,18 +1,15 @@
-# Local development profile — activate with SPRING_PROFILES_ACTIVE=dev
+# Development Profile Configuration
+# Active when SPRING_PROFILES_ACTIVE=dev or default
+
 app:
+  cache:
+    ttl:
+      weather: 15m
   security:
-    # Cookies can't be Secure over plain http://localhost.
     cookie-secure: false
-  cors:
-    allowed-origins: http://localhost:3000,http://localhost:3001
 
 logging:
   level:
     root: INFO
     com.farmerxential.agri: DEBUG
-    org.springframework.security: DEBUG
-
-management:
-  metrics:
-    tags:
-      environment: dev
+    org.springframework.r2dbc: DEBUG

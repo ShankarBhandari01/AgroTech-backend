@@ -6,8 +6,8 @@ package com.farmerxential.agri.shared.constants
  * resources are added on top (see RolesServiceImpl.getAllPermissions).
  */
 object PermissionConstants {
-    val RESOURCES = listOf("user", "role", "permission", "farmer", "crop", "alert", "report", "map", "settings")
-    val ACTIONS = listOf("create", "read", "update", "delete", "manage")
+    val RESOURCES = listOf("user", "role", "permission", "farmer", "crop", "alert", "report", "map", "sentinelearth", "settings")
+    val ACTIONS = listOf("create", "read", "update", "delete", "manage", "review")
 
     fun describe(resource: String, action: String): String =
         if (action == "manage") "Full access to all $resource operations" else "Can $action ${resource}s"

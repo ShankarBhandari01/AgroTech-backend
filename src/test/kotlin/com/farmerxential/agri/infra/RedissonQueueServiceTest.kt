@@ -1,7 +1,7 @@
 package com.farmerxential.agri.infra
 
 import com.farmerxential.agri.infra.queue.QueueTaskJob
-import com.farmerxential.agri.infra.queue.RedissonQueueService
+import com.farmerxential.agri.infra.queue.RedissonMlTaskQueue
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.mockk.every
 import io.mockk.mockk
@@ -16,13 +16,13 @@ class RedissonQueueServiceTest {
 
     private lateinit var redissonClient: RedissonClient
     private lateinit var queue: RBlockingQueue<QueueTaskJob>
-    private lateinit var queueService: RedissonQueueService
+    private lateinit var queueService: RedissonMlTaskQueue
 
     @BeforeEach
     fun setUp() {
         redissonClient = mockk()
         queue = mockk(relaxed = true)
-        queueService = RedissonQueueService(redissonClient, ObjectMapper())
+        queueService = RedissonMlTaskQueue(redissonClient, ObjectMapper())
     }
 
     @Test

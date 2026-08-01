@@ -1,9 +1,11 @@
 package com.farmerxential.agri.modules.auth.service
 
+import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.infra.database.entity.UserSessionEntity
 import com.farmerxential.agri.modules.auth.repository.UserSessionR2dbcRepository
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.redisson.api.RedissonClient
+import org.redisson.api.options.KeysScanOptions
 import org.redisson.client.codec.Codec
 import org.redisson.codec.TypedJsonJacksonCodec
 import org.slf4j.LoggerFactory
@@ -37,15 +39,12 @@ data class DeviceSessionInfo(
 )
 
 /**
- * The self-service, per-device session feature living at NestJS's AuthController /auth/sessions*
- * routes — genuinely distinct from the existing SessionService (single Redis slot keyed by
- * userId, backing the admin-wide session view and the earlier-built self-service /sessions/{id}
- * controller). That existing service and its two consumers (AdminSessionController and the old
- * SessionController) are left completely untouched — this is a new, parallel service, not a
- * replacement, so as not to risk regressing already-working, tested functionality. A user's
- * login now populates BOTH the old per-userId slot (for backward compat with the admin view) and
- * this new per-sessionId tracking (for genuine multi-device support) — a known duplication,
- * flagged as a follow-up cleanup opportunity rather than silently left unexplained.
+ * The single source of truth for sessions: per-sessionId blobs in Redis (`user_session:{id}`)
+ * with a durable Postgres backup, supporting genuine multi-device tracking. This is now the ONLY
+ * session store — the former parallel `SessionService` (a single Redis slot keyed by userId) and
+ * its `/sessions/{userId}` self-service controller have been removed, and login no longer
+ * double-writes. Both the self-service views (AuthController `/auth/sessions*`) and the admin-wide
+ * views (AdminSessionController `/admin-dashboard/sessions`, `/online`) read from here.
  */
 interface DeviceSessionService {
     suspend fun createSession(sessionId: String, userId: String, tenantId: String, userAgent: String, ipAddress: String)
@@ -56,14 +55,28 @@ interface DeviceSessionService {
     suspend fun issueRefreshToken(sessionId: String): String
     suspend fun validateAndRotateRefreshToken(sessionId: String, presentedToken: String): String?
     suspend fun getUserIdForSession(sessionId: String): String?
+
+    /** Admin-wide view: every live device session across all users (backs GET /admin-dashboard/sessions). */
+    suspend fun getAllActiveSessions(): List<DeviceSessionInfo>
+
+    /** Admin force-logout: revoke every session belonging to a user (backs DELETE /admin-dashboard/sessions/{userId}). */
+    suspend fun revokeAllSessionsForUser(userId: String)
+
+    /** Online-presence user IDs (backs GET /admin-dashboard/online). */
+    suspend fun getOnlineUserIds(): List<String>
 }
 
 @Service
 class DeviceSessionServiceImpl(
     private val redissonClient: RedissonClient,
     private val userSessionRepository: UserSessionR2dbcRepository,
+    private val cacheProperties: CacheProperties,
     objectMapper: ObjectMapper
 ) : DeviceSessionService {
+
+    private val sessionTtl: Duration get() = cacheProperties.userSession
+    private val refreshTokenTtl: Duration get() = cacheProperties.refreshToken
+    private val gracePeriodTtl: Duration get() = cacheProperties.gracePeriod
 
     private val blobCodec: Codec = TypedJsonJacksonCodec(DeviceSessionBlob::class.java, objectMapper)
     private val logger = LoggerFactory.getLogger(DeviceSessionServiceImpl::class.java)
@@ -77,12 +90,12 @@ class DeviceSessionServiceImpl(
             ipAddress = ipAddress,
             lastActiveAt = OffsetDateTime.now().toString()
         )
-        redissonClient.getBucket<DeviceSessionBlob>(sessionKey(sessionId), blobCodec).set(blob, SESSION_TTL)
-        redissonClient.getBucket<String>(refreshKey(sessionId)).set(UUID.randomUUID().toString(), REFRESH_TOKEN_TTL)
+        redissonClient.getBucket<DeviceSessionBlob>(sessionKey(sessionId), blobCodec).set(blob, sessionTtl)
+        redissonClient.getBucket<String>(refreshKey(sessionId)).set(UUID.randomUUID().toString(), refreshTokenTtl)
 
         val userSet = redissonClient.getSet<String>(userSessionsSetKey(userId))
         userSet.add(sessionId)
-        userSet.expire(SESSION_TTL)
+        userSet.expire(sessionTtl)
 
         // Durable Postgres backup, best-effort — matches Nest's own try/catch-and-log-only
         // treatment in login.usecase.ts, since this is a fallback path for when Redis is cold,
@@ -205,6 +218,52 @@ class DeviceSessionServiceImpl(
         if (blob != null) return blob.userId
 
         return userSessionRepository.findActiveById(UUID.fromString(sessionId))?.userId?.toString()
+    }
+
+    // Scans every live per-session blob. Tolerates a single unreadable/stale entry (e.g. a value
+    // written under an older codec) by logging and skipping it, rather than failing the whole
+    // admin view — same defensiveness the retired SessionService applied to its own scan.
+    override suspend fun getAllActiveSessions(): List<DeviceSessionInfo> {
+        return redissonClient.keys.getKeys(KeysScanOptions.defaults().pattern("user_session:*"))
+            .mapNotNull { key ->
+                try {
+                    redissonClient.getBucket<DeviceSessionBlob>(key, blobCodec).get()
+                } catch (e: Exception) {
+                    logger.warn("Skipping unreadable session entry for key '$key': ${e.message}")
+                    null
+                }
+            }
+            .map { blob ->
+                DeviceSessionInfo(
+                    sessionId = blob.sessionId,
+                    userId = blob.userId,
+                    tenantId = blob.tenantId,
+                    userAgent = blob.userAgent,
+                    ipAddress = blob.ipAddress,
+                    lastActiveAt = blob.lastActiveAt,
+                    isCurrent = false
+                )
+            }
+            .sortedByDescending { it.lastActiveAt }
+    }
+
+    override suspend fun revokeAllSessionsForUser(userId: String) {
+        val userSet = redissonClient.getSet<String>(userSessionsSetKey(userId))
+        for (sid in userSet.readAll()) {
+            deleteSessionKeys(sid)
+            userSet.remove(sid)
+            try {
+                userSessionRepository.revokeById(UUID.fromString(sid))
+            } catch (e: Exception) {
+                logger.warn("Failed to mark session $sid revoked in Postgres: ${e.message}")
+            }
+        }
+    }
+
+    override suspend fun getOnlineUserIds(): List<String> {
+        return redissonClient.keys.getKeys(KeysScanOptions.defaults().pattern("online:*"))
+            .mapNotNull { it.substringAfter("online:", "").ifBlank { null } }
+            .distinct()
     }
 
     private suspend fun touchLastActive(sessionId: String) {

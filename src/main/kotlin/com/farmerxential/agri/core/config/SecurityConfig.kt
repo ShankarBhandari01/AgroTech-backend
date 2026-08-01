@@ -57,7 +57,7 @@ class SecurityConfig(
             .authorizeExchange { exchanges ->
                 exchanges.pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 exchanges.pathMatchers(
-                    "/auth/login", "/auth/register", "/auth/refresh", "/auth/logout", "/health"
+                    "/auth/login", "/auth/register", "/auth/refresh", "/auth/logout", "/health", "/ml/health"
                 ).permitAll()
                 exchanges.matchers(EndpointRequest.to("health", "info")).permitAll()
                 exchanges.matchers(EndpointRequest.toAnyEndpoint()).hasAnyRole(RoleEnum.ADMIN.name, RoleEnum.SUPER_ADMIN.name)
@@ -75,13 +75,11 @@ class SecurityConfig(
     fun corsConfigurationSource(): CorsConfigurationSource {
         val config = CorsConfiguration()
 
-        config.allowedOrigins = allowedOrigins.split(",").map { it.trim() }
-        config.allowedMethods = listOf("*")
+        config.allowedOriginPatterns = listOf("*")
+        config.allowedMethods = listOf("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD")
         config.allowedHeaders = listOf("*")
+        config.exposedHeaders = listOf("Authorization", "Content-Type", "X-Tenant")
         config.allowCredentials = true
-        // The Cesium globe fetches Sentinel tiles via XHR with an Authorization header (not a plain
-        // <img>), which triggers a CORS preflight per tile. Cache the preflight for 30 min so a
-        // panning/zooming session doesn't fire an OPTIONS before every tile GET.
         config.maxAge = Duration.ofMinutes(30).seconds
 
         val source = UrlBasedCorsConfigurationSource()

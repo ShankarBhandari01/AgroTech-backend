@@ -178,7 +178,7 @@ classDiagram
         +createRole(request)
         +assignPermissions(id, request)  ADMIN-only, hasRole('SUPER_ADMIN')
         +createPermission(request)
-        +createModule(tenantId, request)
+        +createModule(request)
     }
     class PermissionChecker {
         <<Component "permissionChecker">>

@@ -8,9 +8,12 @@ import com.farmerxential.agri.modules.roles.domain.model.Role
 import com.farmerxential.agri.modules.roles.domain.port.ModuleRepositoryPort
 import com.farmerxential.agri.modules.roles.domain.port.PermissionRepositoryPort
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.modules.roles.dto.response.AdminRoleResponse
+import com.farmerxential.agri.modules.roles.dto.response.RolePermissionBrief
 import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
 import com.farmerxential.agri.shared.constants.PermissionConstants
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -19,13 +22,14 @@ import java.util.UUID
 
 interface RolesService {
     fun getAllRoles(): Flow<Role>
+    suspend fun getAllRolesWithPermissions(): List<AdminRoleResponse>
     suspend fun createRole(name: String, description: String? = null): Role
     suspend fun getRoleById(id: UUID): Role
     fun getAllPermissions(): Flow<Permission>
     suspend fun createPermission(name: String, description: String? = null): Permission
     suspend fun revokePermissionFromRole(roleId: UUID, permissionId: UUID)
     fun getModules(): Flow<PlatformModule>
-    suspend fun createModule(name: String, description: String?, tenantIdHeader: String): PlatformModule
+    suspend fun createModule(name: String, description: String? = null): PlatformModule
 }
 
 @Service
@@ -38,6 +42,18 @@ class RolesServiceImpl(
 ) : RolesService {
     override fun getAllRoles(): Flow<Role> {
         return roleRepository.findAll()
+    }
+
+    override suspend fun getAllRolesWithPermissions(): List<AdminRoleResponse> {
+        val roles = roleRepository.findAll().toList()
+        val roleIds = roles.mapNotNull { it.id }
+        val permsByRole: Map<UUID, List<RolePermissionBrief>> = if (roleIds.isNotEmpty()) {
+            permissionRepository.findRolePermissionsByRoleIds(roleIds).toList()
+                .groupBy({ it.first }, { RolePermissionBrief(it.second, it.third) })
+        } else {
+            emptyMap()
+        }
+        return roles.map { role -> AdminRoleResponse.from(role, permsByRole[role.id] ?: emptyList()) }
     }
 
     override suspend fun createRole(name: String, description: String?): Role {
@@ -88,13 +104,37 @@ class RolesServiceImpl(
         permissionRepository.removePermissionFromRole(roleId, permissionId)
     }
 
-    override fun getModules(): Flow<PlatformModule> {
-        return moduleRepository.findAll()
+    override fun getModules(): Flow<PlatformModule> = flow {
+        val existing = moduleRepository.findAll().toList()
+        val existingNames = existing.map { it.name.lowercase() }.toSet()
+
+        val defaultModules = listOf(
+            PlatformModule(name = "sentinelearth", description = "Interactive 3D Sentinel Earth Satellite Imagery & GIS"),
+            PlatformModule(name = "dashboard", description = "Platform Overview & Early Warning Dashboard"),
+            PlatformModule(name = "crop-health", description = "Crop Health Monitoring & Satellite Spectral Vigor"),
+            PlatformModule(name = "weather", description = "168h Telemetry & Weather Forecasts"),
+            PlatformModule(name = "alerts", description = "Active Early Warning Risk Alerts"),
+            PlatformModule(name = "reports", description = "Analytics & Intervention Reports"),
+            PlatformModule(name = "users", description = "User Management & RBAC Permissions"),
+            PlatformModule(name = "farmers", description = "Farmer Directory & Vulnerability Scores"),
+            PlatformModule(name = "tenants", description = "Tenant & Multi-Organization Management"),
+            PlatformModule(name = "settings", description = "System Settings & Configuration"),
+            PlatformModule(name = "roles", description = "Role & Permission Management"),
+            PlatformModule(name = "interventions", description = "Field Extension Interventions")
+        )
+
+        val missing = defaultModules.filter { it.name.lowercase() !in existingNames }
+        for (m in missing) {
+            try {
+                moduleRepository.save(m)
+            } catch (_: Exception) { }
+        }
+
+        val allModules = moduleRepository.findAll().toList()
+        emitAll(allModules.asFlow())
     }
 
-    override suspend fun createModule(name: String, description: String?, tenantIdHeader: String): PlatformModule {
-        val tenantUuid = tenantResolver.resolve(tenantIdHeader)
-            ?: throw IllegalArgumentException("Unknown tenant: $tenantIdHeader")
-        return moduleRepository.save(PlatformModule(name = name, description = description, tenantId = tenantUuid))
+    override suspend fun createModule(name: String, description: String?): PlatformModule {
+        return moduleRepository.save(PlatformModule(name = name, description = description))
     }
 }

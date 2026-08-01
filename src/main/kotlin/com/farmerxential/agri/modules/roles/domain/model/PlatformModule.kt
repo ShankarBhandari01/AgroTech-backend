@@ -8,7 +8,6 @@ data class PlatformModule(
     val id: UUID? = null,
     val name: String,
     val description: String? = null,
-    val tenantId: UUID,
     val createdAt: LocalDateTime = LocalDateTime.now(),
     val updatedAt: LocalDateTime = LocalDateTime.now()
 )

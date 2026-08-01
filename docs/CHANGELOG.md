@@ -2,6 +2,46 @@
 
 Organized by theme rather than chronologically.
 
+## Admin-dashboard data-shape fixes, session consolidation & OOP refactor (2026-07-30)
+
+Fixes for the admin dashboard where the UI showed blank/"Unknown" data or crashed, plus the
+interface-based cleanup of the queue/notification/GIS layers.
+
+- **Ranked farmers now carry identity (single JOIN, no N+1)**: `GET /admin-dashboard/farmers/ranked`
+  returns `RankedFarmerResponse` from one `farmer_profiles ⨝ users` query
+  (`findFilteredRankedFarmersWithUser`) — `id`=userId plus `firstName/lastName/email/phone/address`
+  alongside the profile fields. Previously it returned the bare `farmer_profiles` row, so the list and
+  side panel showed "Unknown / no name / N/A".
+- **User directory shows roles**: `GET /admin-dashboard/users` returns `AdminUserResponse` with
+  `roles: [{name}]`, enriched via one batched `findRoleNamesByUserIds` query (no N+1). The Roles
+  column was empty before; the frontend also crashed on `user.roles.map` (guarded).
+- **Roles carry their permissions**: `GET /admin-dashboard/roles` returns `AdminRoleResponse` with
+  `rolePermissions: [{permissionId, permissionName}]`, so the permission matrix reflects what's
+  assigned. Assign is now **idempotent** (`INSERT … ON CONFLICT DO NOTHING`) — re-assigning no longer
+  throws a duplicate-key 500; DB constraint violations map to a clear **409** (not a generic 500).
+- **Consistent envelopes**: `roles` / `permissions` / `modules` / `roles/{id}/permissions` now return
+  `ApiResponse<List<…>>` like every other endpoint (they returned bare JSON arrays before, so the
+  client's `res.data.data` was undefined).
+- **Settings persist fully**: `UpdateTenantSettingsRequest` + `TenantSettingsService` now map the
+  entire settings surface (timezone, thresholds, all notification/security/integration toggles,
+  session-timeout, …) — previously only 5 fields were accepted and the rest were silently dropped.
+- **Session store consolidated**: removed the legacy per-userId `SessionService` /
+  `SessionController` (`/sessions/{userId}`) / `UserSessionInfo`; `DeviceSessionService` is now the
+  single source of truth. Login no longer double-writes. Admin `/admin-dashboard/sessions` + `/online`
+  and self-service `/auth/sessions*` all read the device store (`DeviceSessionInfo`).
+- **WebSocket token off the URL**: the notifications WS now authenticates via the
+  `Sec-WebSocket-Protocol` header (`["access_token", <jwt>]`) instead of `?access_token=` (query
+  params leak into logs/history); legacy query param still accepted.
+- **OOP / DIP cleanup**: the queue and GIS layers now expose interfaces and hide implementations —
+  `MlTaskQueue`/`PredictionTaskPublisher` (impl `RedissonMlTaskQueue`/`PredictionTaskProducer`,
+  `internal`), `RealtimeNotificationPublisher` (impl `AppNotificationWebSocketHandler`), and
+  `EarthObservationService` (impl `EarthObservationServiceImpl` under `gis/impl`, `internal`).
+  Consumers depend only on the abstractions.
+- **Tests**: added/updated unit tests — `TenantSettingsServiceTest` (full-field + partial update),
+  `UsersServiceTest` (role enrichment + JOIN passthrough), `RolesServiceTest`
+  (`getAllRolesWithPermissions` grouping); fixed `AuthServiceTest`/`RedissonQueueServiceTest` for the
+  refactors and removed the obsolete `SessionServiceTest`.
+
 ## Reactive security Authz refactoring & complete Alerts module (2026-07-30)
 
 - **Centralized Pre-Authorization (`Authz.kt`)**: Added compile-time `Authz` constants for all permission gates (`CROPS_READ`, `ALERTS_READ`, `ALERTS_MANAGE`, `AUDIT_READ`, `REPORTS_READ`, `DASHBOARD_READ`, `SETTINGS_READ`, `ROLES_READ`, `MAP_READ`) to replace SpEL inline strings across controllers. This resolves Spring WebFlux SpEL evaluation errors when combining role-based and reactive permission checks. Verified via `AuthzRoleValidator` at startup.

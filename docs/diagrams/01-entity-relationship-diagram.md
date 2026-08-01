@@ -20,7 +20,6 @@ erDiagram
     TENANTS ||--o{ USERS : "has"
     TENANTS ||--o{ ROLES : "scopes"
     TENANTS ||--o{ TENANT_SETTINGS : "configures"
-    TENANTS ||--o{ MODULES : "enables"
     TENANTS ||--o{ INTERVENTIONS : "scopes"
     TENANTS ||--o{ USER_ACTIVITY_LOGS : "scopes"
     TENANTS ||--o{ USER_SESSIONS : "scopes"
@@ -140,7 +139,6 @@ erDiagram
         uuid id PK
         varchar name
         varchar description
-        uuid tenant_id FK
         timestamp created_at
         timestamp updated_at
     }

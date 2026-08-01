@@ -13,7 +13,6 @@ import com.farmerxential.agri.modules.auth.dto.response.RefreshTokenResponse
 import com.farmerxential.agri.modules.auth.service.DeviceSessionInfo
 import com.farmerxential.agri.modules.auth.service.DeviceSessionService
 import com.farmerxential.agri.modules.auth.service.LoginMeta
-import com.farmerxential.agri.modules.auth.service.SessionService
 import com.farmerxential.agri.modules.auth.usecases.GetCurrentUserUseCase
 import com.farmerxential.agri.modules.auth.usecases.LoginUseCase
 import com.farmerxential.agri.modules.auth.usecases.RefreshTokenUseCase
@@ -32,7 +31,6 @@ import java.time.Duration
 
 @RestController
 class AuthController(
-    private val sessionService: SessionService,
     private val deviceSessionService: DeviceSessionService,
     private val authUseCase: LoginUseCase,
     private val refreshTokenUseCase: RefreshTokenUseCase,
@@ -120,10 +118,6 @@ class AuthController(
         val sessionId = refreshCookie?.split(".", limit = 2)?.getOrNull(0)
         if (sessionId != null) {
             deviceSessionService.revokeSession(sessionId)
-            val userId = deviceSessionService.getUserIdForSession(sessionId)
-            if (userId != null) {
-                sessionService.revokeSession(userId)
-            }
         }
 
         exchange.response.addCookie(expireCookie(HttpConstants.ACCESS_COOKIE_NAME))

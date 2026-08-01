@@ -94,15 +94,15 @@ class JwtDecoderConfig {
  * before it ever reaches the controller — even though /auth/login itself needs no authentication
  * at all. These routes never need the caller's identity, so any presented token is simply ignored.
  *
- * A small set of routes also accept the token from an `access_token` query parameter, because the
- * browser API that calls them is structurally header-less: a native WebSocket handshake cannot set
- * an Authorization header, and Cesium fetches Sentinel map tiles as plain image URLs. Neither can
- * reach this backend's own cookie either (the frontend's client-side token lives in memory, not in
- * a cookie scoped to this host), so a query param is the only way to carry a credential. This
- * fallback is deliberately restricted to those exact paths — the WebSocket handler routes (root "/"
- * for presence and "/notifications") and the Sentinel tile route (under "/gis/sentinel/tiles/") —
- * every other route still requires the header/cookie, so a token never needs to travel in a URL
- * (URLs end up in access logs/browser history, unlike headers).
+ * The notifications WebSocket is header-less at the Authorization level (the native browser
+ * WebSocket API can't set an Authorization header), so it carries the token in the ONE header the
+ * browser WS API does let you set: `Sec-WebSocket-Protocol`. The client connects with two
+ * subprotocol values — a literal marker `access_token` followed by the JWT — and this reader picks
+ * the JWT out of that header. This keeps the credential in a request header, never in the URL
+ * (URLs end up in access logs / browser history / referrers, headers don't). A legacy
+ * `?access_token=` query fallback is still accepted for these paths for backward compatibility and
+ * for the Sentinel tile route (Cesium can fetch tiles as plain image URLs, which can't set the
+ * subprotocol header) — every other route requires the Authorization header/cookie.
  */
 @Component
 class CookieOrHeaderBearerTokenResolver : ServerAuthenticationConverter {
@@ -112,18 +112,27 @@ class CookieOrHeaderBearerTokenResolver : ServerAuthenticationConverter {
             return Mono.empty()
         }
 
-        // Routes that can only carry the token as a query param: the notifications WebSocket (native
-        // WS can't set an Authorization header) and the Sentinel tile endpoint (Cesium fetches tiles
-        // as plain image URLs, also header-less). Everything else must use the header/cookie.
-        val isQueryTokenPath = path.isEmpty() || path == "/" || path.endsWith("/notifications") ||
-            path.contains("/gis/sentinel/tiles/")
+        val isWebSocketPath = path.isEmpty() || path == "/" || path.endsWith("/notifications")
+        val isQueryTokenPath = isWebSocketPath || path.contains("/gis/sentinel/tiles/")
+
         val token = JwtRequestExtractor.extractToken(exchange)
-            ?: if (isQueryTokenPath) exchange.request.queryParams.getFirst("access_token") else null
+            ?: (if (isWebSocketPath) extractWebSocketProtocolToken(exchange) else null)
+            ?: (if (isQueryTokenPath) exchange.request.queryParams.getFirst("access_token") else null)
 
         return Mono.justOrEmpty(token).map { BearerTokenAuthenticationToken(it) }
     }
 
+    // The browser sends `new WebSocket(url, ["access_token", <jwt>])` as the request header
+    // `Sec-WebSocket-Protocol: access_token, <jwt>`. Pull the JWT (the value after the marker) out.
+    private fun extractWebSocketProtocolToken(exchange: ServerWebExchange): String? {
+        val header = exchange.request.headers.getFirst("Sec-WebSocket-Protocol") ?: return null
+        val parts = header.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val markerIndex = parts.indexOf(WS_TOKEN_MARKER)
+        return if (markerIndex >= 0 && markerIndex + 1 < parts.size) parts[markerIndex + 1] else null
+    }
+
     companion object {
         private val PUBLIC_AUTH_PATHS = setOf("/auth/login", "/auth/register", "/auth/refresh", "/auth/logout")
+        private const val WS_TOKEN_MARKER = "access_token"
     }
 }

@@ -1,7 +1,6 @@
 package com.farmerxential.agri.modules.roles.data.repository
 
 import com.farmerxential.agri.modules.roles.data.entity.PermissionEntity
-import com.farmerxential.agri.modules.roles.data.entity.RolePermissionEntity
 import com.farmerxential.agri.modules.roles.domain.model.Permission
 import com.farmerxential.agri.modules.roles.domain.port.PermissionRepositoryPort
 import kotlinx.coroutines.flow.Flow
@@ -30,8 +29,13 @@ class PermissionRepositoryAdapter(
     override fun findPermissionsByRoleId(roleId: UUID): Flow<Permission> =
         repository.findPermissionsByRoleId(roleId).map { it.toDomain() }
 
+    override fun findRolePermissionsByRoleIds(roleIds: Collection<UUID>): Flow<Triple<UUID, UUID, String>> =
+        rolePermissionRepository.findRolePermissionsByRoleIds(roleIds).map { Triple(it.roleId, it.permissionId, it.permissionName) }
+
     override suspend fun assignPermissionToRole(roleId: UUID, permissionId: UUID) {
-        rolePermissionRepository.save(RolePermissionEntity(roleId = roleId, permissionId = permissionId))
+        // Idempotent (ON CONFLICT DO NOTHING) — re-assigning an existing permission is a no-op,
+        // not a duplicate-key 500.
+        rolePermissionRepository.insertIfAbsent(roleId, permissionId)
     }
 
     override suspend fun removePermissionFromRole(roleId: UUID, permissionId: UUID) =

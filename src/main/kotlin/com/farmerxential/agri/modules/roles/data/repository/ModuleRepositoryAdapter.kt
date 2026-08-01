@@ -17,10 +17,10 @@ class ModuleRepositoryAdapter(
     override suspend fun save(module: PlatformModule): PlatformModule = repository.save(module.toEntity()).toDomain()
 
     private fun ModuleEntity.toDomain() = PlatformModule(
-        id = id, name = name, description = description, tenantId = tenantId, createdAt = createdAt, updatedAt = updatedAt
+        id = id, name = name, description = description, createdAt = createdAt, updatedAt = updatedAt
     )
 
     private fun PlatformModule.toEntity() = ModuleEntity(
-        id = id, name = name, description = description, tenantId = tenantId, createdAt = createdAt, updatedAt = updatedAt
+        id = id, name = name, description = description, createdAt = createdAt, updatedAt = updatedAt
     )
 }

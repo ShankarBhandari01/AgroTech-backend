@@ -10,10 +10,10 @@ import com.farmerxential.agri.modules.roles.dto.request.AssignPermissionsRequest
 import com.farmerxential.agri.modules.roles.dto.request.CreateModuleRequest
 import com.farmerxential.agri.modules.roles.dto.request.CreatePermissionRequest
 import com.farmerxential.agri.modules.roles.dto.request.CreateRoleRequest
+import com.farmerxential.agri.modules.roles.dto.response.AdminRoleResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
-import kotlinx.coroutines.flow.Flow
 import org.springframework.http.HttpStatus
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.*
@@ -24,9 +24,9 @@ import java.util.UUID
 @PreAuthorize(Authz.ROLES_READ)
 interface RolesApi {
 
-    @Operation(summary = "Get all system roles")
+    @Operation(summary = "Get all system roles with their assigned permissions")
     @GetMapping("/roles")
-    suspend fun getAllRoles(): Flow<Role>
+    suspend fun getAllRoles(): ApiResponse<List<AdminRoleResponse>>
 
     @Operation(summary = "Create a new role")
     @PostMapping("/roles")
@@ -39,7 +39,7 @@ interface RolesApi {
 
     @Operation(summary = "Get permissions assigned to role")
     @GetMapping("/roles/{id}/permissions")
-    suspend fun getPermissionsForRole(@PathVariable id: UUID): Flow<Permission>
+    suspend fun getPermissionsForRole(@PathVariable id: UUID): ApiResponse<List<Permission>>
 
     @Operation(summary = "Assign permissions to role")
     @PostMapping("/roles/{id}/permissions")
@@ -58,7 +58,7 @@ interface RolesApi {
 
     @Operation(summary = "Get all available permissions")
     @GetMapping("/permissions")
-    suspend fun getAllPermissions(): Flow<Permission>
+    suspend fun getAllPermissions(): ApiResponse<List<Permission>>
 
     @Operation(summary = "Create a new permission")
     @PostMapping("/permissions")
@@ -67,13 +67,12 @@ interface RolesApi {
 
     @Operation(summary = "Get platform modules")
     @GetMapping("/modules")
-    suspend fun getModules(): Flow<PlatformModule>
+    suspend fun getModules(): ApiResponse<List<PlatformModule>>
 
     @Operation(summary = "Create a platform module")
     @PostMapping("/modules")
     @ResponseStatus(HttpStatus.CREATED)
     suspend fun createModule(
-        @CurrentTenant tenantId: String,
         @Valid @RequestBody request: CreateModuleRequest
     ): ApiResponse<PlatformModule>
 }

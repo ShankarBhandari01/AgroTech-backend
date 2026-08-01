@@ -9,6 +9,25 @@ Authentication: a JWT is accepted either as `Authorization: Bearer <token>` or v
 header. Role requirements below refer to `@PreAuthorize` checks; endpoints with no role listed
 are open to any authenticated caller (or public, as noted).
 
+## Table of Contents (by feature / module)
+
+| Module | What it covers | Section |
+|---|---|---|
+| **Auth & session** | Login/refresh/logout, current user, per-device self-service sessions | [Auth](#auth--authcontroller-auth) · [Device sessions](#device-sessions-self-service--authcontroller-authsessions) · [Admin sessions](#admin-sessions--adminsessioncontroller-admin-dashboard) |
+| **Users** | Admin user directory (with roles), farmer verification review | [Users](#users--userscontroller-admin-dashboard-class-level-adminsuper_adminowner) |
+| **Farmers** | Farmer profile CRUD, ranked/admin farmer list | [Farmers](#farmers--farmercontroller-farmers) |
+| **Alerts** | Early-warning alert CRUD | [Alerts](#alerts--alertscontroller-alerts) |
+| **Extension workers** | Field-agent CRUD | [Extension workers](#extension-workers--extensionworkercontroller-agents) |
+| **RBAC** | Roles, permissions, modules (roles carry their assigned permissions) | [Roles & permissions](#roles--permissions--rolescontroller-admin-dashboard) |
+| **Tenancy & settings** | Tenant lookup/management, tenant settings | [Tenants & settings](#tenants--tenantcontroller-tenants-and-admintenantcontroller-admin-dashboard) |
+| **Reference data** | Regions, specialties, crops | [Regions / Specialties / Crops](#regions--specialties--crops-each-its-own-module--controller) |
+| **Dashboard** | Stats, crop-health, weather, interventions, reports | [Dashboard & reports](#dashboard--reports--dashboardcontroller-admin-dashboard-class-level-adminsuper_admin) |
+| **Realtime** | Prediction status push over WebSocket | [Realtime notifications](#realtime-notifications--appnotificationwebsockethandler) |
+| **Audit** | Activity/audit logs | [Audit logs](#audit-logs) |
+| **ML** | Coldstart & farmer risk prediction jobs | [ML predictions](#ml-predictions--predictioncontroller-ml) |
+| **Weather / GIS** | Weather & soil lookups, Sentinel-2 tiles | [Weather](#weather--weathercontroller-weather) · [GIS / Sentinel tiles](#gis--sentinel-tiles--sentineltilecontroller-gissentinel-class-level-adminsuper_admin) |
+| **Ops** | Health, actuator | [System health](#system-health--systemhealthcontroller-health) · [Actuator](#actuator-actuator) |
+
 ## Auth — `AuthController` (`/auth`)
 
 | Method | Path | Auth | Body | Notes |
@@ -19,32 +38,37 @@ are open to any authenticated caller (or public, as noted).
 | POST | `/auth/register` | public | `RegisterUserRequest<T>{firstName, lastName, email, phone, address?, password, roles[], userProfile?}` | `userProfile` shape depends on `roles` (farmer profile, extension-worker profile, etc.) — resolved by a role-based switch-case in `RegisterUserUseCase` |
 | POST | `/auth/logout` | any | — | Clears access/refresh cookies, revokes the session |
 
-## Self-service sessions — `SessionController` (`/sessions`)
+## Device sessions (self-service) — `AuthController` (`/auth/sessions`)
+
+Multi-device session management, backed by the single `DeviceSessionService` store (per-`sessionId`
+Redis blob + durable Postgres backup). The legacy per-userId `SessionService` and its
+`/sessions/{userId}` controller were removed — this is the one source of truth for sessions.
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| GET | `/sessions/{userId}` | authenticated, ownership-or-admin | Caller must own the session or hold ADMIN/SUPER_ADMIN |
-| DELETE | `/sessions/{userId}` | authenticated, ownership-or-admin | Revokes the session |
+| GET | `/auth/sessions` | authenticated | Caller's own device sessions — `List<DeviceSessionInfo>{sessionId, userId, tenantId, userAgent, ipAddress, lastActiveAt, isCurrent}` |
+| DELETE | `/auth/sessions/{id}` | authenticated | Revoke one of the caller's sessions by `sessionId` |
+| DELETE | `/auth/sessions` | authenticated | Revoke all of the caller's OTHER sessions (keeps the current one) |
 
 ## Admin sessions — `AdminSessionController` (`/admin-dashboard`)
 
 | Method | Path | Role | Notes |
 |---|---|---|---|
-| GET | `/admin-dashboard/sessions` | ADMIN, SUPER_ADMIN | Lists every active session |
-| DELETE | `/admin-dashboard/sessions/{userId}` | ADMIN, SUPER_ADMIN | Force-revoke a user's session |
+| GET | `/admin-dashboard/sessions` | ADMIN, SUPER_ADMIN | Every active device session across the system — `List<DeviceSessionInfo>` (same shape as above) |
+| DELETE | `/admin-dashboard/sessions/{userId}` | ADMIN, SUPER_ADMIN | Force-revoke **all** of that user's device sessions |
 | GET | `/admin-dashboard/online` | ADMIN, SUPER_ADMIN | List of currently-online user IDs |
 
 ## Users — `UsersController` (`/admin-dashboard`, class-level ADMIN/SUPER_ADMIN/OWNER)
 
 | Method | Path | Role override | Body | Notes |
 |---|---|---|---|---|
-| GET | `/admin-dashboard/users` | — | — | Paginated (`page`,`limit`,`status?`,`search?`) |
+| GET | `/admin-dashboard/users` | — | — | Paginated (`page`,`limit`,`status?`,`search?`). Rows are `AdminUserResponse` — the user **plus `roles: [{name}]`** (batched, no N+1) so the directory's Roles column populates |
 | GET | `/admin-dashboard/users/{id}` | — | — | |
 | POST | `/admin-dashboard/users` | — | `RegisterUserRequest<*>` | |
 | PATCH | `/admin-dashboard/users/{id}` | — | `UpdateUserRequest{firstName?, lastName?, phone?, address?}` | |
 | PATCH | `/admin-dashboard/users/{id}/status` | — | `UpdateUserStatusRequest{status}` | |
 | DELETE | `/admin-dashboard/users/{id}` | — | — | |
-| GET | `/admin-dashboard/farmers/ranked` | ADMIN, SUPER_ADMIN, EXTENSION_WORKER, OFFICE_USER, OWNER | — | Paginated, filters: `lga?`,`status?`,`isHighRisk?` |
+| GET | `/admin-dashboard/farmers/ranked` | ADMIN, SUPER_ADMIN, EXTENSION_WORKER, OFFICE_USER, OWNER | — | Paginated, filters: `lga?`,`status?`,`isHighRisk?`. Rows are `RankedFarmerResponse` — a **single `farmer_profiles ⨝ users` query** so each row carries the farmer's identity (`id`=userId, `firstName`,`lastName`,`email`,`phone`,`address`) alongside the profile fields (no more "Unknown / N/A") |
 | PATCH | `/admin-dashboard/farmers/{id}/review` | — | `UpdateFarmerStatusRequest{status, reason?}` | Approve/reject a farmer's verification |
 
 ## Farmers — `FarmerController` (`/farmers`)
@@ -79,20 +103,23 @@ are open to any authenticated caller (or public, as noted).
 | PUT | `/agents/{userId}` | `UpdateExtensionWorkerRequest{regionId?, activeCases?}` | |
 | DELETE | `/agents/{userId}` | — | |
 
-## Roles & permissions — `RolesController` (`/roles`)
+## Roles & permissions — `RolesController` (`/admin-dashboard`)
+
+All list GETs return the standard `ApiResponse<List<…>>` envelope (consistent with every other
+endpoint — they previously returned bare JSON arrays).
 
 | Method | Path | Role | Body |
 |---|---|---|---|
-| GET | `/roles` | — | — |
-| POST | `/roles` | — | `CreateRoleRequest{name, description?}` |
-| GET | `/roles/{id}` | — | — |
-| GET | `/roles/{id}/permissions` | — | — |
-| POST | `/roles/{id}/permissions` | SUPER_ADMIN | `AssignPermissionsRequest{permissionIds[]}` |
-| DELETE | `/roles/{id}/permissions/{permissionId}` | SUPER_ADMIN | — |
-| GET | `/roles/permissions` | — | — |
-| POST | `/roles/permissions` | — | `CreatePermissionRequest{name, description?}` |
-| GET | `/roles/modules` | — | — |
-| POST | `/roles/modules` | — | `CreateModuleRequest{name, description?}` |
+| GET | `/admin-dashboard/roles` | — | — — returns `List<AdminRoleResponse>`: each role **with its `rolePermissions: [{permissionId, permissionName}]`** so the permission matrix shows what's assigned |
+| POST | `/admin-dashboard/roles` | — | `CreateRoleRequest{name, description?}` |
+| GET | `/admin-dashboard/roles/{id}` | — | — |
+| GET | `/admin-dashboard/roles/{id}/permissions` | — | — |
+| POST | `/admin-dashboard/roles/{id}/permissions` | SUPER_ADMIN | `AssignPermissionsRequest{permissionIds[]}` — **idempotent** (`INSERT … ON CONFLICT DO NOTHING`); re-assigning an existing permission is a no-op, not a 500. Accepts an optional `Idempotency-Key` header. |
+| DELETE | `/admin-dashboard/roles/{id}/permissions/{permissionId}` | SUPER_ADMIN | — |
+| GET | `/admin-dashboard/permissions` | — | — |
+| POST | `/admin-dashboard/permissions` | — | `CreatePermissionRequest{name, description?}` |
+| GET | `/admin-dashboard/modules` | — | — |
+| POST | `/admin-dashboard/modules` | — | `CreateModuleRequest{name, description?}` |
 
 ## Tenants — `TenantController` (`/tenants`) and `AdminTenantController` (`/admin-dashboard`)
 
@@ -109,7 +136,7 @@ are open to any authenticated caller (or public, as noted).
 | Method | Path | Role override | Body |
 |---|---|---|---|
 | GET | `/admin-dashboard/settings` | — | — |
-| PATCH | `/admin-dashboard/settings` | — | `UpdateTenantSettingsRequest{organizationName?, supportEmail?, minRiskScore?, smsAlertsEnabled?, require2Fa?}` |
+| PATCH | `/admin-dashboard/settings` | — | `UpdateTenantSettingsRequest` — partial update covering the **full** settings surface: `organizationName?, supportEmail?, timezone?, minRiskScore?, ndviDroughtThreshold?, rainfallDeficitThreshold?, pestPressureAlertLevel?, autoEscalateAfterHrs?, smsAlertsEnabled?, emailDigestEnabled?, criticalPushEnabled?, weeklyReportEnabled?, ccAlertEmails?, require2Fa?, sessionTimeoutMins?, auditLoggingEnabled?, primarySatelliteProvider?, icpacWeatherApiEnabled?, iotSensorNetworkEnabled?, koboCollectWebhookEnabled?, autoApproveFarmers?, highRiskThreshold?` (previously only 5 fields were accepted; the rest were silently dropped) |
 | GET | `/admin-dashboard/tenants` | — | — (simple lookup list) |
 | GET | `/admin-dashboard/tenants-manage` | SUPER_ADMIN, OWNER | — (paginated: `page`,`limit`,`search?`,`status?`,`type?`) |
 | GET | `/admin-dashboard/tenants-manage/{id}` | SUPER_ADMIN, OWNER | — |
@@ -187,7 +214,7 @@ are open to any authenticated caller (or public, as noted).
 
 | Transport | Path | Auth |
 |---|---|---|
-| WebSocket (native, not Socket.IO) | `wss://<host>/api/v1/notifications` (and `/api/v1/` for presence) | JWT via `?access_token=<jwt>` query param (browsers can't set an `Authorization` header on the WS handshake) |
+| WebSocket (native, not Socket.IO) | `wss://<host>/api/v1/notifications` (and `/api/v1/` for presence) | JWT via the **`Sec-WebSocket-Protocol`** header — the browser connects with `new WebSocket(url, ["access_token", <jwt>])`, keeping the token out of the URL (query params leak into logs/history). A legacy `?access_token=<jwt>` query param is still accepted for backward compatibility. |
 
 Server→client message (tenant-filtered from the connecting JWT's `tenantId`; server consumes no
 inbound messages):

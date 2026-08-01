@@ -25,11 +25,18 @@ object Authz {
     private const val CHECK = "@permissionChecker.check(authentication, '"
 
     // users
-    const val USERS_READ = CHECK + ADMINS + "', 'users:read')"
-    const val USERS_MANAGE = CHECK + ADMINS + "', 'users:manage')"
+    const val USERS_READ = "$CHECK$ADMINS', 'users:read')"
+    const val USERS_MANAGE = "$CHECK$ADMINS', 'users:manage')"
+    const val USERS_UPDATE = "$CHECK$ADMINS', 'users:update')"
+    const val USERS_DELETE = "$CHECK$ADMINS', 'users:delete')"
+    const val USERS_CREATE = "$CHECK$ADMINS', 'users:create')"
+
 
     // farmers
-    const val FARMERS_READ = CHECK + STAFF + "', 'farmers:read')"
+    const val FARMERS_READ = "$CHECK$STAFF', 'farmers:read')"
+    const val FARMERS_CREATE = CHECK + STAFF + "', 'farmers:create', 'farmers:manage')"
+    const val FARMERS_UPDATE = CHECK + STAFF + "', 'farmers:update', 'farmers:manage')"
+    const val FARMERS_DELETE = CHECK + MANAGERS + "', 'farmers:delete', 'farmers:manage')"
     const val FARMERS_MANAGE = CHECK + MANAGERS + "', 'farmers:manage')"
     const val FARMERS_REVIEW = CHECK + ADMINS + "', 'farmers:review')"
 

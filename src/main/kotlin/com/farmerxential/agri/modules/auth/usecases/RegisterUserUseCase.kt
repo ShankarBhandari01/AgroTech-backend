@@ -1,23 +1,26 @@
 package com.farmerxential.agri.modules.auth.usecases
 
+import kotlinx.coroutines.flow.toList
+import jakarta.validation.ConstraintViolationException
 import com.farmerxential.agri.core.enums.FarmerVerificationStatus
 import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.users.domain.model.OfficeUserProfile
+import com.farmerxential.agri.modules.users.officeusers.domain.model.OfficeUserProfile
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.auth.dto.request.OfficeUserProfileFields
 import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
 import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
-import com.farmerxential.agri.modules.extensionagents.domain.model.ExtensionWorker
-import com.farmerxential.agri.modules.extensionagents.domain.port.ExtensionWorkerRepositoryPort
-import com.farmerxential.agri.modules.extensionagents.dto.request.ExtensionWorkerProfileRequest
-import com.farmerxential.agri.modules.farmers.domain.model.Farmer
-import com.farmerxential.agri.modules.farmers.domain.port.FarmerRepositoryPort
-import com.farmerxential.agri.modules.farmers.dto.request.CreateFarmerProfileRequest
+import com.farmerxential.agri.modules.users.extensionagents.domain.model.ExtensionWorker
+import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
+import com.farmerxential.agri.modules.users.extensionagents.dto.request.ExtensionWorkerProfileRequest
+import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
+import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerProfileRequest
+import com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
 import com.farmerxential.agri.modules.machinelearning.domain.usecase.PredictionService
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
-import com.farmerxential.agri.modules.users.domain.port.OfficeUserProfileRepositoryPort
+import com.farmerxential.agri.modules.users.officeusers.domain.port.OfficeUserProfileRepositoryPort
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
@@ -39,10 +42,12 @@ class RegisterUserUseCase(
     private val tenantResolver: TenantResolver,
     private val tenantSettingsRepository: TenantSettingsRepositoryPort,
     private val farmerRepository: FarmerRepositoryPort,
+    private val farmService: FarmService,
     private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
     private val officeUserProfileRepository: OfficeUserProfileRepositoryPort,
     private val predictionService: PredictionService,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val validator: jakarta.validation.Validator
 ) {
     private val logger = LoggerFactory.getLogger(RegisterUserUseCase::class.java)
     private val passwordEncoder = BCryptPasswordEncoder()
@@ -59,6 +64,10 @@ class RegisterUserUseCase(
             throw IllegalArgumentException("Phone number is already in use")
         }
 
+        val createdByUuid = request.createdBy?.let {
+            try { UUID.fromString(it) } catch (e: Exception) { null }
+        }
+
         val newUser = userRepository.save(
             User(
                 tenantId = tenantUuid,
@@ -67,7 +76,8 @@ class RegisterUserUseCase(
                 email = request.email.lowercase(),
                 phone = request.phone,
                 address = request.address,
-                passwordHash = passwordEncoder.encode(request.password)
+                passwordHash = passwordEncoder.encode(request.password),
+                createdBy = createdByUuid
             )
         )
         val userId = newUser.id!!
@@ -76,7 +86,7 @@ class RegisterUserUseCase(
         roles.forEach { roleName -> assignRole(userId, roleName) }
 
         request.userProfile?.let { profile ->
-            roles.forEach { roleName -> createProfileForRole(tenantUuid, userId, roleName, profile) }
+            roles.forEach { roleName -> createProfileForRole(tenantUuid, userId, roleName, profile, createdByUuid) }
         }
 
         return newUser
@@ -91,34 +101,39 @@ class RegisterUserUseCase(
         roleRepository.assignUserRole(userId, role.id!!)
     }
 
-    private suspend fun createProfileForRole(tenantId: UUID, userId: UUID, roleName: String, profile: Any) {
+    private suspend fun createProfileForRole(tenantId: UUID, userId: UUID, roleName: String, profile: Any, createdByUuid: UUID?) {
         when (roleName.uppercase()) {
-            RoleEnum.FARMER.name -> createFarmerProfile(tenantId, userId, profile)
+            RoleEnum.FARMER.name -> createFarmerProfile(tenantId, userId, profile, createdByUuid)
             RoleEnum.EXTENSION_WORKER.name -> createExtensionWorkerProfile(tenantId, userId, profile)
             RoleEnum.OFFICE_USER.name -> createOfficeUserProfile(tenantId, userId, profile)
         }
     }
 
-    private suspend fun createFarmerProfile(tenantId: UUID, userId: UUID, profile: Any) {
-        val fields = objectMapper.convertValue(profile, CreateFarmerProfileRequest::class.java)
-        val autoApprove = tenantSettingsRepository.findByTenantId(tenantId)?.autoApproveFarmers ?: false
+    private suspend fun createFarmerProfile(tenantId: UUID, userId: UUID, profile: Any, createdByUuid: UUID?) {
+        val fields = objectMapper.convertValue(profile, UpdateFarmerProfileRequest::class.java)
+        val violations = validator.validate(fields)
+        if (violations.isNotEmpty()) {
+            throw ConstraintViolationException(violations)
+        }
+        var autoApprove = tenantSettingsRepository.findByTenantId(tenantId)?.autoApproveFarmers ?: false
+        if (!autoApprove && createdByUuid != null) {
+            val creatorRoles = roleRepository.findRoleNamesByUserId(createdByUuid).toList()
+            if (creatorRoles.any { it == "ROLE_ADMIN" || it == "ROLE_SUPER_ADMIN" || it == "ROLE_OWNER" }) {
+                autoApprove = true
+            }
+        }
 
         val savedFarmer = farmerRepository.create(
             Farmer(
                 userId = userId,
                 tenantId = tenantId,
-                location = fields.location,
-                farmSize = fields.farmSize,
-                state = fields.state,
-                lga = fields.lga,
                 profilePicture = fields.profilePicture,
                 nin = fields.nin,
                 gender = fields.gender,
+                dateOfBirth = fields.dateOfBirth?.let { java.time.LocalDate.parse(it).atStartOfDay() },
                 householdSize = fields.householdSize,
                 dependents = fields.dependents,
                 educationLevel = fields.educationLevel,
-                landTenure = fields.landTenure,
-                farmPhoto = fields.farmPhoto,
                 incomeBand = fields.incomeBand,
                 supportReceived = fields.supportReceived,
                 marketAccess = fields.marketAccess,
@@ -131,6 +146,11 @@ class RegisterUserUseCase(
             )
         )
 
+        // Persist each land plot from the nested farms array into the farms table (1:N).
+        fields.farms?.takeIf { it.isNotEmpty() }?.let { farms ->
+            farmService.saveFarmsForFarmer(savedFarmer.userId, tenantId, farms)
+        }
+
         try {
             predictionService.enqueueFarmerPrediction(tenantId.toString(), savedFarmer.userId)
         } catch (e: Exception) {
@@ -140,6 +160,10 @@ class RegisterUserUseCase(
 
     private suspend fun createExtensionWorkerProfile(tenantId: UUID, userId: UUID, profile: Any) {
         val fields = objectMapper.convertValue(profile, ExtensionWorkerProfileRequest::class.java)
+        val violations = validator.validate(fields)
+        if (violations.isNotEmpty()) {
+            throw ConstraintViolationException(violations)
+        }
         val saved = extensionWorkerRepository.create(
             ExtensionWorker(
                 userId = userId,
@@ -155,6 +179,10 @@ class RegisterUserUseCase(
 
     private suspend fun createOfficeUserProfile(tenantId: UUID, userId: UUID, profile: Any) {
         val fields = objectMapper.convertValue(profile, OfficeUserProfileFields::class.java)
+        val violations = validator.validate(fields)
+        if (violations.isNotEmpty()) {
+            throw ConstraintViolationException(violations)
+        }
         officeUserProfileRepository.save(
             OfficeUserProfile(
                 userId = userId,

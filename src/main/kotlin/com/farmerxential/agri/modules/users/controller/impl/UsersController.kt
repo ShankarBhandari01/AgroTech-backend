@@ -99,14 +99,28 @@ class UsersController(
         @Valid @RequestBody request: RegisterUserRequest<*>,
         authentication: Authentication
     ): ApiResponse<User> {
-        // Privilege-escalation guard: this endpoint is open to STAFF (so extension workers can register
-        // farmers), but a non-admin actor must NOT be able to mint an ADMIN/OWNER/etc. Non-admins may
-        // only create FARMER users; anything else is 403. Admins are unrestricted.
-        if (!isPrivilegedActor(authentication)) {
-            val requested = request.roles.map { it.uppercase() }
-            if (requested.any { it != RoleEnum.FARMER.name }) {
+        // Permission-driven create-role policy (no privilege escalation): a caller may only assign roles
+        // their permissions allow —
+        //   farmers:create/manage -> FARMER
+        //   users:create          -> EXTENSION_WORKER, OFFICE_USER (operational staff)
+        //   users:manage / admin role -> ANY role (incl. ADMIN/SUPER_ADMIN/OWNER)
+        // Anything beyond the allowed set is 403.
+        val isAdmin = isPrivilegedActor(authentication) ||
+            permissionChecker.hasAny(authentication, "users:manage").awaitSingle()
+        if (!isAdmin) {
+            val allowed = mutableSetOf<String>()
+            if (permissionChecker.hasAny(authentication, "farmers:create", "farmers:manage").awaitSingle()) {
+                allowed.add(RoleEnum.FARMER.name)
+            }
+            if (permissionChecker.hasAny(authentication, "users:create").awaitSingle()) {
+                allowed.add(RoleEnum.EXTENSION_WORKER.name)
+                allowed.add(RoleEnum.OFFICE_USER.name)
+            }
+            val requested = request.roles.map { it.uppercase() }.toSet()
+            val disallowed = requested - allowed
+            if (disallowed.isNotEmpty()) {
                 throw org.springframework.security.access.AccessDeniedException(
-                    "You can only create farmer accounts. Assigning other roles requires an administrator."
+                    "You may create: ${allowed.joinToString(", ").ifEmpty { "no roles" }}. Not permitted: ${disallowed.joinToString(", ")}."
                 )
             }
         }

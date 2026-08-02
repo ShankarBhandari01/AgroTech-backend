@@ -70,6 +70,11 @@ object Authz {
     // map & gis
     const val MAP_READ = CHECK + STAFF + "', 'map:read')"
 
+    // machine learning — running a prediction is a manager/admin action, NOT for extension workers.
+    // PERMISSION-FIRST + future-proof: a dedicated `ml:run` permission (grant it to any role later, no
+    // code change) OR today's `farmers:manage`. Single reactive Mono (no hasAnyRole/or-Mono mixing).
+    const val ML_RUN = "@permissionChecker.hasAny(authentication, 'ml:run', 'farmers:manage')"
+
     /** Every distinct role group, for startup validation. */
     val ALL_ROLE_GROUPS = listOf(ADMINS, STAFF, MANAGERS)
 }

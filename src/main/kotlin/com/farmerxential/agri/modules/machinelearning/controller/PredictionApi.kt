@@ -37,6 +37,9 @@ interface PredictionApi {
 
     @Operation(summary = "Enqueue farmer risk prediction job")
     @PostMapping("/farmers/{farmerId}/predict")
+    // Running the ML risk assessment is gated on ML_RUN (dedicated ml:run permission, or farmers:manage
+    // for now) — extension workers register & view farmers but don't trigger predictions.
+    @PreAuthorize(Authz.ML_RUN)
     @ResponseStatus(HttpStatus.CREATED)
     suspend fun predictFarmer(
         @CurrentTenant tenantId: String,

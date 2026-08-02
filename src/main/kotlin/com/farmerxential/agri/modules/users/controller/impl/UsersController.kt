@@ -6,6 +6,7 @@ import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.security.CurrentTenant
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
+import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
 import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
 import com.farmerxential.agri.modules.users.farmers.domain.usecase.FarmerService
@@ -16,6 +17,7 @@ import com.farmerxential.agri.modules.users.domain.usecase.UsersService
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import com.farmerxential.agri.modules.users.dto.response.AdminUserResponse
+import com.farmerxential.agri.modules.users.dto.response.UserDetailResponse
 import jakarta.validation.Valid
 import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.*
@@ -31,11 +33,14 @@ class UsersController(
     override suspend fun getAllUsers(
         @CurrentTenant tenantId: String,
         @RequestParam(required = false) status: String?,
+        @RequestParam(required = false) role: String?,
         @RequestParam(defaultValue = "1") page: Int,
         @RequestParam(defaultValue = "10") limit: Int,
-        @RequestParam(required = false) search: String?
+        @RequestParam(required = false) search: String?,
+        @RequestParam(required = false) sortBy: String?,
+        @RequestParam(required = false) minRisk: Double?
     ): ApiResponse<PagedResponse<AdminUserResponse>> {
-        val result = usersService.getAllUsersPaginated(tenantId, status, page, limit, search)
+        val result = usersService.getAllUsersPaginated(tenantId, status, role, page, limit, search, sortBy, minRisk)
         return ApiResponse(success = true, message = "Users fetched successfully.", data = result)
     }
 
@@ -47,11 +52,30 @@ class UsersController(
         return ApiResponse(success = true, message = "User fetched successfully.", data = user)
     }
 
+    override suspend fun getUserDetail(
+        @CurrentTenant tenantId: String,
+        @PathVariable id: UUID
+    ): ApiResponse<UserDetailResponse> {
+        val detail = usersService.getUserDetail(tenantId, id)
+        return ApiResponse(success = true, message = "User detail fetched successfully.", data = detail)
+    }
+
     override suspend fun createUser(
         @CurrentTenant tenantId: String,
         @Valid @RequestBody request: RegisterUserRequest<*>,
         authentication: Authentication
     ): ApiResponse<User> {
+        // Privilege-escalation guard: this endpoint is open to STAFF (so extension workers can register
+        // farmers), but a non-admin actor must NOT be able to mint an ADMIN/OWNER/etc. Non-admins may
+        // only create FARMER users; anything else is 403. Admins are unrestricted.
+        if (!isPrivilegedActor(authentication)) {
+            val requested = request.roles.map { it.uppercase() }
+            if (requested.any { it != RoleEnum.FARMER.name }) {
+                throw org.springframework.security.access.AccessDeniedException(
+                    "You can only create farmer accounts. Assigning other roles requires an administrator."
+                )
+            }
+        }
         @Suppress("UNCHECKED_CAST")
         val requestToUse = if (request.createdBy == null) {
             (request as RegisterUserRequest<Any>).copy(createdBy = authentication.name)
@@ -61,6 +85,10 @@ class UsersController(
         val user = registerUserUseCase.execute(requestToUse, tenantId)
         return ApiResponse(success = true, message = "User created successfully.", data = user)
     }
+
+    /** True when the actor holds an administrative role (may assign any role). */
+    private fun isPrivilegedActor(authentication: Authentication): Boolean =
+        authentication.authorities.any { it.authority in setOf("ROLE_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_OWNER") }
 
     override suspend fun updateUser(
         @CurrentTenant tenantId: String,

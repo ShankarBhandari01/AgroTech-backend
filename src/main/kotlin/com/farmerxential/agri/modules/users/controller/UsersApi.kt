@@ -12,6 +12,7 @@ import com.farmerxential.agri.modules.users.farmers.dto.response.RankedFarmerRes
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import com.farmerxential.agri.modules.users.dto.response.AdminUserResponse
+import com.farmerxential.agri.modules.users.dto.response.UserDetailResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -31,9 +32,12 @@ interface UsersApi {
     suspend fun getAllUsers(
         @CurrentTenant tenantId: String,
         @RequestParam(required = false) status: String?,
+        @RequestParam(required = false) role: String?,
         @RequestParam(defaultValue = "1") page: Int,
         @RequestParam(defaultValue = "10") limit: Int,
-        @RequestParam(required = false) search: String?
+        @RequestParam(required = false) search: String?,
+        @RequestParam(required = false) sortBy: String?,
+        @RequestParam(required = false) minRisk: Double?
     ): ApiResponse<PagedResponse<AdminUserResponse>>
 
     @Operation(summary = "Get user details by ID")
@@ -43,6 +47,14 @@ interface UsersApi {
         @CurrentTenant tenantId: String,
         @PathVariable id: UUID
     ): ApiResponse<User>
+
+    @Operation(summary = "Get full user detail (identity + all role profiles + farms) for editing")
+    @GetMapping("/users/{id}/detail")
+    @PreAuthorize(Authz.USERS_READ)
+    suspend fun getUserDetail(
+        @CurrentTenant tenantId: String,
+        @PathVariable id: UUID
+    ): ApiResponse<UserDetailResponse>
 
     @Operation(summary = "Create user")
     @PostMapping("/users")

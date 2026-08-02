@@ -27,11 +27,11 @@ class UserRepositoryAdapter(
     override suspend fun findByTenantIdAndPhone(tenantId: UUID, phone: String): User? =
         repository.findByTenantIdAndPhone(tenantId, phone)?.toDomain()
 
-    override fun findAllByTenantFiltered(tenantId: UUID, status: String?, search: String?, limit: Int, offset: Int): Flow<User> =
-        repository.findAllByTenantFiltered(tenantId, status, search, limit, offset).map { it.toDomain() }
+    override fun findAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, sortBy: String?, minRisk: Double?, limit: Int, offset: Int): Flow<User> =
+        repository.findAllByTenantFiltered(tenantId, status, role, search, sortBy, minRisk, limit, offset).map { it.toDomain() }
 
-    override suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, search: String?): Long =
-        repository.countAllByTenantFiltered(tenantId, status, search)
+    override suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, minRisk: Double?): Long =
+        repository.countAllByTenantFiltered(tenantId, status, role, search, minRisk)
 
     override suspend fun countByTenantId(tenantId: UUID): Long = repository.countByTenantId(tenantId)
 
@@ -49,13 +49,13 @@ class UserRepositoryAdapter(
 
     private fun UserEntity.toDomain() = User(
         id = id, tenantId = tenantId, firstName = firstName, lastName = lastName, email = email, phone = phone,
-        address = address, status = status, passwordHash = passwordHash, createdBy = createdBy,
+        address = address, state = state, lga = lga, status = status, passwordHash = passwordHash, createdBy = createdBy,
         createdAt = createdAt, updatedAt = updatedAt
     )
 
     private fun User.toEntity() = UserEntity(
         id = id, tenantId = tenantId, firstName = firstName, lastName = lastName, email = email, phone = phone,
-        address = address, status = status, passwordHash = passwordHash, createdBy = createdBy,
+        address = address, state = state, lga = lga, status = status, passwordHash = passwordHash, createdBy = createdBy,
         createdAt = createdAt, updatedAt = updatedAt
     )
 }

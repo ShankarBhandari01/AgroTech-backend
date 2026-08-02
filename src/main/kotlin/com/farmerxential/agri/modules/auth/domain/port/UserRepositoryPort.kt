@@ -12,8 +12,8 @@ interface UserRepositoryPort {
     fun findAllById(ids: Collection<UUID>): Flow<User>
     suspend fun findByTenantIdAndEmail(tenantId: UUID, email: String): User?
     suspend fun findByTenantIdAndPhone(tenantId: UUID, phone: String): User?
-    fun findAllByTenantFiltered(tenantId: UUID, status: String?, search: String?, limit: Int, offset: Int): Flow<User>
-    suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, search: String?): Long
+    fun findAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, sortBy: String?, minRisk: Double?, limit: Int, offset: Int): Flow<User>
+    suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, minRisk: Double?): Long
     suspend fun countByTenantId(tenantId: UUID): Long
     suspend fun save(user: User): User
     suspend fun delete(user: User)

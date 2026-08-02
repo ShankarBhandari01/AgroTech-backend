@@ -40,41 +40,54 @@ interface UserR2dbcRepository : CoroutineCrudRepository<UserEntity, UUID> {
 
     @Query(
         """
-        SELECT * FROM users
-        WHERE tenant_id = :tenantId
-          AND (:status IS NULL OR status = :status)
+        SELECT u.* FROM users u
+        LEFT JOIN farmer_profiles fp ON fp.user_id = u.id
+        WHERE u.tenant_id = :tenantId
+          AND (:status IS NULL OR u.status = :status)
+          AND (:role IS NULL OR EXISTS (
+              SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+              WHERE ur.user_id = u.id AND r.name = :role))
           AND (
               :search IS NULL
-              OR first_name ILIKE CONCAT('%', :search, '%')
-              OR last_name ILIKE CONCAT('%', :search, '%')
-              OR email ILIKE CONCAT('%', :search, '%')
+              OR u.first_name ILIKE CONCAT('%', :search, '%')
+              OR u.last_name ILIKE CONCAT('%', :search, '%')
+              OR u.email ILIKE CONCAT('%', :search, '%')
           )
-        ORDER BY created_at DESC, id DESC
+          AND (:minRisk IS NULL OR fp.vulnerability_score >= :minRisk)
+        ORDER BY (CASE WHEN :sortBy = 'risk' THEN fp.vulnerability_score END) DESC NULLS LAST, u.created_at DESC, u.id DESC
         LIMIT :limit OFFSET :offset
     """
     )
     fun findAllByTenantFiltered(
         tenantId: UUID,
         status: String?,
+        role: String?,
         search: String?,
+        sortBy: String?,
+        minRisk: Double?,
         limit: Int,
         offset: Int
     ): Flow<UserEntity>
 
     @Query(
         """
-        SELECT COUNT(*) FROM users
-        WHERE tenant_id = :tenantId
-          AND (:status IS NULL OR status = :status)
+        SELECT COUNT(*) FROM users u
+        LEFT JOIN farmer_profiles fp ON fp.user_id = u.id
+        WHERE u.tenant_id = :tenantId
+          AND (:status IS NULL OR u.status = :status)
+          AND (:role IS NULL OR EXISTS (
+              SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+              WHERE ur.user_id = u.id AND r.name = :role))
           AND (
               :search IS NULL
-              OR first_name ILIKE CONCAT('%', :search, '%')
-              OR last_name ILIKE CONCAT('%', :search, '%')
-              OR email ILIKE CONCAT('%', :search, '%')
+              OR u.first_name ILIKE CONCAT('%', :search, '%')
+              OR u.last_name ILIKE CONCAT('%', :search, '%')
+              OR u.email ILIKE CONCAT('%', :search, '%')
           )
+          AND (:minRisk IS NULL OR fp.vulnerability_score >= :minRisk)
     """
     )
-    suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, search: String?): Long
+    suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, minRisk: Double?): Long
 
     suspend fun countByTenantId(tenantId: UUID): Long
 

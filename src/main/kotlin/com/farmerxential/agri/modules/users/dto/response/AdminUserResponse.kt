@@ -7,10 +7,25 @@ import java.util.UUID
 /** A role as the admin user list needs it — just the name is enough for the directory chip. */
 data class RoleBrief(val name: String)
 
+/** Farmer-specific directory summary — present only on rows that have the FARMER role. */
+data class FarmerSummary(
+    val riskScore: Double,
+    val lga: String?,
+    val farmCount: Int
+)
+
+/** Extension-worker directory summary — present only on rows that have the EXTENSION_WORKER role. */
+data class WorkerSummary(
+    val regionName: String?,
+    val activeCases: Int,
+    val specialties: List<String>
+)
+
 /**
- * The admin user-directory row: the plain user plus the role names assigned to them. The list
- * endpoint returns bare `users` rows (no roles), so the Roles column showed "—"; this carries the
- * roles so the UI can render them.
+ * The unified people-directory row: the plain user + their role names, plus OPTIONAL per-type
+ * summaries so one directory can show type-aware columns (farmer risk/LGA/plots, worker
+ * region/caseload/specialties) without a separate endpoint per type. Summaries are null for rows
+ * that don't hold that role, so the same DTO serves every filter.
  */
 data class AdminUserResponse(
     val id: UUID?,
@@ -24,10 +39,17 @@ data class AdminUserResponse(
     val createdBy: UUID?,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime,
-    val roles: List<RoleBrief>
+    val roles: List<RoleBrief>,
+    val farmerSummary: FarmerSummary? = null,
+    val workerSummary: WorkerSummary? = null
 ) {
     companion object {
-        fun from(user: User, roleNames: List<String>): AdminUserResponse = AdminUserResponse(
+        fun from(
+            user: User,
+            roleNames: List<String>,
+            farmerSummary: FarmerSummary? = null,
+            workerSummary: WorkerSummary? = null
+        ): AdminUserResponse = AdminUserResponse(
             id = user.id,
             tenantId = user.tenantId,
             firstName = user.firstName,
@@ -39,7 +61,9 @@ data class AdminUserResponse(
             createdBy = user.createdBy,
             createdAt = user.createdAt,
             updatedAt = user.updatedAt,
-            roles = roleNames.map { RoleBrief(it) }
+            roles = roleNames.map { RoleBrief(it) },
+            farmerSummary = farmerSummary,
+            workerSummary = workerSummary
         )
     }
 }

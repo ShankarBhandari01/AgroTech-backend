@@ -2,6 +2,7 @@ package com.farmerxential.agri.modules.users.domain.usecase
 
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.enums.FarmerVerificationStatus
+import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.core.utils.paginationOffset
 import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
@@ -11,11 +12,24 @@ import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
 import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerProfileRequest
 import com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
+import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
+import com.farmerxential.agri.modules.users.officeusers.domain.port.OfficeUserProfileRepositoryPort
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
+import com.farmerxential.agri.modules.specialties.domain.port.SpecialtyRepositoryPort
+import com.farmerxential.agri.modules.users.dto.response.FarmerSummary
+import com.farmerxential.agri.modules.users.dto.response.WorkerSummary
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
 import com.farmerxential.agri.modules.users.dto.response.AdminUserResponse
+import com.farmerxential.agri.modules.users.dto.response.ExtensionWorkerDetail
+import com.farmerxential.agri.modules.users.dto.response.FarmerProfileDetail
+import com.farmerxential.agri.modules.users.dto.response.OfficeProfileDetail
+import com.farmerxential.agri.modules.users.dto.response.UserDetailResponse
+import com.farmerxential.agri.modules.users.farms.dto.response.FarmResponse
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -25,8 +39,10 @@ import java.util.UUID
 
 interface UsersService {
     suspend fun getUsersForTenant(tenantIdStr: String): Flow<User>
-    suspend fun getAllUsersPaginated(tenantIdStr: String, status: String?, page: Int = 1, limit: Int = 10, search: String?): PagedResponse<AdminUserResponse>
+    suspend fun getAllUsersPaginated(tenantIdStr: String, status: String?, role: String?, page: Int = 1, limit: Int = 10, search: String?): PagedResponse<AdminUserResponse>
     suspend fun getUserById(tenantIdStr: String, userId: UUID): User
+    /** Full edit-ready view: identity + residential + every role profile the user has (farms included). */
+    suspend fun getUserDetail(tenantIdStr: String, userId: UUID): UserDetailResponse
     suspend fun createUser(tenantIdHeader: String, request: RegisterUserRequest<*>): User
     suspend fun updateUser(tenantIdStr: String, userId: UUID, request: UpdateUserRequest, authentication: org.springframework.security.core.Authentication? = null): User
     suspend fun updateUserStatus(tenantIdStr: String, userId: UUID, request: UpdateUserStatusRequest): User
@@ -49,7 +65,12 @@ class UsersServiceImpl(
     private val tenantSettingsRepository: TenantSettingsRepositoryPort,
     private val tenantResolver: TenantResolver,
     private val registerUserUseCase: RegisterUserUseCase,
-    private val farmService: FarmService
+    private val farmService: FarmService,
+    private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
+    private val officeUserProfileRepository: OfficeUserProfileRepositoryPort,
+    private val regionRepository: RegionRepositoryPort,
+    private val specialtyRepository: SpecialtyRepositoryPort,
+    private val objectMapper: ObjectMapper
 ) : UsersService {
     override suspend fun getUsersForTenant(tenantIdStr: String): Flow<User> {
         val tenantUuid = tenantResolver.resolve(tenantIdStr) ?: return emptyFlow()
@@ -59,6 +80,7 @@ class UsersServiceImpl(
     override suspend fun getAllUsersPaginated(
         tenantIdStr: String,
         status: String?,
+        role: String?,
         page: Int,
         limit: Int,
         search: String?
@@ -66,8 +88,10 @@ class UsersServiceImpl(
         val tenantUuid = tenantResolver.resolve(tenantIdStr)
             ?: return PagedResponse(emptyList(), page, limit, 0)
         val offset = paginationOffset(page, limit)
-        val data = userRepository.findAllByTenantFiltered(tenantUuid, status, search, limit, offset).toList()
-        val total = userRepository.countAllByTenantFiltered(tenantUuid, status, search)
+        // Normalise the role filter: uppercase, and treat "all"/blank as no filter.
+        val roleFilter = role?.trim()?.takeIf { it.isNotEmpty() && !it.equals("all", ignoreCase = true) }?.uppercase()
+        val data = userRepository.findAllByTenantFiltered(tenantUuid, status, roleFilter, search, limit, offset).toList()
+        val total = userRepository.countAllByTenantFiltered(tenantUuid, status, roleFilter, search)
 
         // Enrich each row with its role names in ONE batched query (userId -> [roleName]) rather
         // than a per-user lookup — so the directory's Roles column isn't empty.
@@ -78,7 +102,48 @@ class UsersServiceImpl(
         } else {
             emptyMap()
         }
-        val enriched = data.map { user -> AdminUserResponse.from(user, rolesByUser[user.id] ?: emptyList()) }
+        // Type-aware summaries so ONE directory can show farmer risk/LGA/plots and worker
+        // region/caseload/specialties inline — reusing the same repos the ranked-farmers and
+        // workers-report views use (no parallel query). Only fetched for the roles a row actually has,
+        // over the current page (small), so it's a handful of lookups, not an N+1 over the whole table.
+        val farmerSummaries = HashMap<UUID, FarmerSummary>()
+        val workerSummaries = HashMap<UUID, WorkerSummary>()
+        for (user in data) {
+            val uid = user.id ?: continue
+            val userRoles = rolesByUser[uid] ?: emptyList()
+            if (userRoles.contains(RoleEnum.FARMER.name)) {
+                val farmer = farmerRepository.findByUserId(uid)
+                // farms.farmer_profile_id references farmer_profiles.user_id, so the user id IS the key.
+                val farms = farmService.listFarmsForFarmer(uid)
+                farmerSummaries[uid] = FarmerSummary(
+                    riskScore = farmer?.vulnerabilityScore ?: 0.0,
+                    lga = farms.firstOrNull { !it.lga.isNullOrBlank() }?.lga,
+                    farmCount = farms.size
+                )
+            }
+            if (userRoles.contains(RoleEnum.EXTENSION_WORKER.name)) {
+                val worker = extensionWorkerRepository.findByUserId(uid)
+                val regionName = worker?.regionId?.let { regionRepository.findById(it)?.name }
+                val specialtyNames = worker?.id?.let { wid ->
+                    extensionWorkerRepository.findSpecialtyIdsForWorker(wid).toList()
+                        .mapNotNull { specialtyRepository.findById(it)?.name }
+                } ?: emptyList()
+                workerSummaries[uid] = WorkerSummary(
+                    regionName = regionName,
+                    activeCases = worker?.activeCases ?: 0,
+                    specialties = specialtyNames
+                )
+            }
+        }
+
+        val enriched = data.map { user ->
+            AdminUserResponse.from(
+                user,
+                rolesByUser[user.id] ?: emptyList(),
+                farmerSummary = user.id?.let { farmerSummaries[it] },
+                workerSummary = user.id?.let { workerSummaries[it] }
+            )
+        }
         return PagedResponse(enriched, page, limit, total)
     }
 
@@ -90,6 +155,38 @@ class UsersServiceImpl(
             throw IllegalArgumentException("User not found with ID $userId")
         }
         return user
+    }
+
+    override suspend fun getUserDetail(tenantIdStr: String, userId: UUID): UserDetailResponse {
+        val user = getUserById(tenantIdStr, userId)
+        val roles = roleRepository.findRoleNamesByUserId(userId).toList()
+
+        // Load each profile the user actually has (all nullable — a user may hold none, one, or many).
+        val farmerEntity = farmerRepository.findByUserId(userId)
+        val farmer = farmerEntity?.let { fp ->
+            val farms: List<FarmResponse> = farmService.listFarmsForFarmer(userId)
+            FarmerProfileDetail(
+                gender = fp.gender, nin = fp.nin, dateOfBirth = fp.dateOfBirth,
+                householdSize = fp.householdSize, dependents = fp.dependents, educationLevel = fp.educationLevel,
+                incomeBand = fp.incomeBand, supportReceived = fp.supportReceived, marketAccess = fp.marketAccess,
+                profilePicture = fp.profilePicture, verificationStatus = fp.verificationStatus, farms = farms,
+            )
+        }
+
+        val extension = extensionWorkerRepository.findByUserId(userId)?.let { w ->
+            val specialtyIds = w.id?.let { extensionWorkerRepository.findSpecialtyIdsForWorker(it).toList() } ?: emptyList()
+            ExtensionWorkerDetail(regionId = w.regionId, activeCases = w.activeCases, specialtyIds = specialtyIds)
+        }
+
+        val office = officeUserProfileRepository.findByUserId(userId)?.let { o ->
+            OfficeProfileDetail(employeeCode = o.employeeCode, jobTitle = o.jobTitle, department = o.department, designation = o.designation)
+        }
+
+        return UserDetailResponse(
+            id = user.id, firstName = user.firstName, lastName = user.lastName, email = user.email,
+            phone = user.phone, address = user.address, state = user.state, lga = user.lga, status = user.status,
+            roles = roles, farmer = farmer, extensionWorker = extension, officeProfile = office,
+        )
     }
 
     override suspend fun createUser(tenantIdHeader: String, request: RegisterUserRequest<*>): User {
@@ -115,52 +212,102 @@ class UsersServiceImpl(
             lastName = request.lastName ?: user.lastName,
             phone = request.phone ?: user.phone,
             address = request.address ?: user.address,
+            state = request.state ?: user.state,
+            lga = request.lga ?: user.lga,
             updatedAt = java.time.LocalDateTime.now()
         )
         val saved = userRepository.save(updated)
         
-        request.userProfile?.let { profileReq ->
-            val existingProfile = farmerRepository.findByUserId(userId)
-            if (existingProfile != null) {
-                if (isExtensionWorker && !isAdmin && existingProfile.verificationStatus == FarmerVerificationStatus.APPROVED.name) {
+        // Role reconciliation: assign any newly-selected roles. Roles left out are intentionally NOT
+        // revoked here — removing a role keeps its profile + data; access revocation is a separate action.
+        val actorId = authentication?.name?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        val currentRoles = roleRepository.findRoleNamesByUserId(userId).toList().map { it.uppercase() }.toSet()
+        val requestedRoles = request.roles?.map { it.uppercase() }?.toSet() ?: currentRoles
+        val newlyAdded = requestedRoles - currentRoles
+        // Privilege-escalation guard: a non-admin editor may only add the FARMER role. They cannot
+        // promote a user to ADMIN/OWNER/etc. via the edit form. Admins are unrestricted.
+        if (!isAdmin && newlyAdded.any { it != RoleEnum.FARMER.name }) {
+            throw org.springframework.security.access.AccessDeniedException(
+                "You can only assign the farmer role. Granting other roles requires an administrator."
+            )
+        }
+        newlyAdded.forEach { roleName ->
+            roleRepository.findByName(roleName)?.id?.let { roleId -> roleRepository.assignUserRole(userId, roleId) }
+        }
+
+        // The merged profile blob updates each profile the user already has, OR creates one for a role
+        // that was just added (create-on-role-add). Existence-based, so it also self-heals a role that
+        // somehow has no profile row yet.
+        request.userProfile?.let { blob ->
+            val existingFarmer = farmerRepository.findByUserId(userId)
+            val existingWorker = extensionWorkerRepository.findByUserId(userId)
+            val existingOffice = officeUserProfileRepository.findByUserId(userId)
+
+            // --- Farmer profile (demographics + farms) ---
+            if (existingFarmer != null) {
+                val profileReq = objectMapper.convertValue(blob, UpdateFarmerProfileRequest::class.java)
+
+                if (isExtensionWorker && !isAdmin && existingFarmer.verificationStatus == FarmerVerificationStatus.APPROVED.name) {
                     throw org.springframework.security.access.AccessDeniedException("Extension workers cannot edit approved farmers.")
                 }
-
-                // Enforce business logic: if extension worker updates a rejected profile, force it to PENDING.
-                // (Admins bypass this via their roles).
+                // If an extension worker edits a rejected profile, force it back to PENDING (admins bypass).
                 val resolvedStatus = if (isExtensionWorker && !isAdmin) {
-                    when (existingProfile.verificationStatus) {
+                    when (existingFarmer.verificationStatus) {
                         FarmerVerificationStatus.REJECTED.name -> FarmerVerificationStatus.PENDING.name
-                        else -> existingProfile.verificationStatus
+                        else -> existingFarmer.verificationStatus
                     }
                 } else {
-                    profileReq.verificationStatus ?: existingProfile.verificationStatus
+                    profileReq.verificationStatus ?: existingFarmer.verificationStatus
                 }
 
-                val updatedProfile = existingProfile.copy(
-                    profilePicture = profileReq.profilePicture ?: existingProfile.profilePicture,
-                    nin = profileReq.nin ?: existingProfile.nin,
-                    gender = profileReq.gender ?: existingProfile.gender,
-                    dateOfBirth = profileReq.dateOfBirth?.let { java.time.LocalDate.parse(it).atStartOfDay() } ?: existingProfile.dateOfBirth,
-                    householdSize = profileReq.householdSize ?: existingProfile.householdSize,
-                    dependents = profileReq.dependents ?: existingProfile.dependents,
-                    educationLevel = profileReq.educationLevel ?: existingProfile.educationLevel,
-                    incomeBand = profileReq.incomeBand ?: existingProfile.incomeBand,
-                    supportReceived = profileReq.supportReceived ?: existingProfile.supportReceived,
-                    marketAccess = profileReq.marketAccess ?: existingProfile.marketAccess,
-                    distanceToMarket = profileReq.distanceToMarket ?: existingProfile.distanceToMarket,
+                farmerRepository.update(existingFarmer.copy(
+                    profilePicture = profileReq.profilePicture ?: existingFarmer.profilePicture,
+                    nin = profileReq.nin ?: existingFarmer.nin,
+                    gender = profileReq.gender ?: existingFarmer.gender,
+                    dateOfBirth = profileReq.dateOfBirth?.let { java.time.LocalDate.parse(it).atStartOfDay() } ?: existingFarmer.dateOfBirth,
+                    householdSize = profileReq.householdSize ?: existingFarmer.householdSize,
+                    dependents = profileReq.dependents ?: existingFarmer.dependents,
+                    educationLevel = profileReq.educationLevel ?: existingFarmer.educationLevel,
+                    incomeBand = profileReq.incomeBand ?: existingFarmer.incomeBand,
+                    supportReceived = profileReq.supportReceived ?: existingFarmer.supportReceived,
+                    marketAccess = profileReq.marketAccess ?: existingFarmer.marketAccess,
+                    distanceToMarket = profileReq.distanceToMarket ?: existingFarmer.distanceToMarket,
                     verificationStatus = resolvedStatus,
                     updatedAt = java.time.LocalDateTime.now()
-                )
-                farmerRepository.update(updatedProfile)
+                ))
+                profileReq.farms?.let { farms -> farmService.saveFarmsForFarmer(userId, existingFarmer.tenantId, farms) }
+            } else if (RoleEnum.FARMER.name in requestedRoles) {
+                registerUserUseCase.createProfileForRole(user.tenantId, userId, RoleEnum.FARMER.name, blob, actorId)
+            }
 
-                // Upsert land plots from the nested farms array (each element updates by id or inserts).
-                profileReq.farms?.let { farms ->
-                    farmService.saveFarmsForFarmer(userId, existingProfile.tenantId, farms)
+            // --- Extension-worker profile (region, active cases, specialties) ---
+            if (existingWorker != null) {
+                val regionId = (blob["regionId"] as? String)?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: existingWorker.regionId
+                val activeCases = (blob["activeCases"] as? Number)?.toInt() ?: existingWorker.activeCases
+                extensionWorkerRepository.update(existingWorker.copy(regionId = regionId, activeCases = activeCases, updatedAt = java.time.LocalDateTime.now()))
+                // Bulk-replace specialties with exactly the submitted set (only when the field is present).
+                (blob["specialtyIds"] as? List<*>)?.let { raw ->
+                    val ids = raw.mapNotNull { item -> (item as? String)?.let { s -> runCatching { UUID.fromString(s) }.getOrNull() } }
+                    existingWorker.id?.let { workerId -> extensionWorkerRepository.replaceSpecialties(workerId, ids) }
                 }
+            } else if (RoleEnum.EXTENSION_WORKER.name in requestedRoles) {
+                registerUserUseCase.createProfileForRole(user.tenantId, userId, RoleEnum.EXTENSION_WORKER.name, blob, actorId)
+            }
+
+            // --- Office-user profile (job fields) ---
+            if (existingOffice != null) {
+                officeUserProfileRepository.save(existingOffice.copy(
+                    employeeCode = (blob["employeeCode"] as? String) ?: existingOffice.employeeCode,
+                    jobTitle = (blob["jobTitle"] as? String) ?: existingOffice.jobTitle,
+                    department = (blob["department"] as? String) ?: existingOffice.department,
+                    designation = (blob["designation"] as? String) ?: existingOffice.designation,
+                    updatedAt = java.time.LocalDateTime.now()
+                ))
+            } else if (RoleEnum.OFFICE_USER.name in requestedRoles) {
+                registerUserUseCase.createProfileForRole(user.tenantId, userId, RoleEnum.OFFICE_USER.name, blob, actorId)
             }
         }
-        
+
         return saved
     }
 

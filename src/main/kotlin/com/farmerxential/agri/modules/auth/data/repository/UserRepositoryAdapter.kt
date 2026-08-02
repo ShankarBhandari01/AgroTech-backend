@@ -27,11 +27,11 @@ class UserRepositoryAdapter(
     override suspend fun findByTenantIdAndPhone(tenantId: UUID, phone: String): User? =
         repository.findByTenantIdAndPhone(tenantId, phone)?.toDomain()
 
-    override fun findAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, sortBy: String?, minRisk: Double?, limit: Int, offset: Int): Flow<User> =
-        repository.findAllByTenantFiltered(tenantId, status, role, search, sortBy, minRisk, limit, offset).map { it.toDomain() }
+    override fun findAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, sortBy: String?, minRisk: Double?, createdBy: UUID?, limit: Int, offset: Int): Flow<User> =
+        repository.findAllByTenantFiltered(tenantId, status, role, search, sortBy, minRisk, createdBy, limit, offset).map { it.toDomain() }
 
-    override suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, minRisk: Double?): Long =
-        repository.countAllByTenantFiltered(tenantId, status, role, search, minRisk)
+    override suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, minRisk: Double?, createdBy: UUID?): Long =
+        repository.countAllByTenantFiltered(tenantId, status, role, search, minRisk, createdBy)
 
     override suspend fun countByTenantId(tenantId: UUID): Long = repository.countByTenantId(tenantId)
 

@@ -28,7 +28,7 @@ interface UsersApi {
 
     @Operation(summary = "Get paginated user list")
     @GetMapping("/users")
-    @PreAuthorize(Authz.USERS_READ)
+    @PreAuthorize(Authz.USERS_DIRECTORY_READ)
     suspend fun getAllUsers(
         @CurrentTenant tenantId: String,
         @RequestParam(required = false) status: String?,
@@ -37,7 +37,8 @@ interface UsersApi {
         @RequestParam(defaultValue = "10") limit: Int,
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) sortBy: String?,
-        @RequestParam(required = false) minRisk: Double?
+        @RequestParam(required = false) minRisk: Double?,
+        authentication: org.springframework.security.core.Authentication
     ): ApiResponse<PagedResponse<AdminUserResponse>>
 
     @Operation(summary = "Get user details by ID")

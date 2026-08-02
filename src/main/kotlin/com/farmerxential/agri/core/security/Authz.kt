@@ -26,6 +26,12 @@ object Authz {
 
     // users
     const val USERS_READ = "$CHECK$ADMINS', 'users:read')"
+    // Unified people-directory read — PERMISSION-FIRST (not role-gated) so a brand-new custom role that
+    // is granted users:read or farmers:read works with no code change. Built-in admin roles are an OR
+    // safety net. The controller then forces role=FARMER + own-created scope for callers who only hold
+    // farmers:read, so a non-privileged caller can never widen the filter to see other user types.
+    const val USERS_DIRECTORY_READ =
+        "hasAnyRole('ADMIN','SUPER_ADMIN','OWNER') or @permissionChecker.hasAny(authentication, 'users:read', 'users:manage', 'farmers:read', 'farmers:manage')"
     const val USERS_MANAGE = "$CHECK$ADMINS', 'users:manage')"
     const val USERS_UPDATE = "$CHECK$ADMINS', 'users:update')"
     const val USERS_DELETE = "$CHECK$ADMINS', 'users:delete')"

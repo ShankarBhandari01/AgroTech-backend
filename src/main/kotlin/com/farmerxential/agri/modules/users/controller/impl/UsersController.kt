@@ -18,7 +18,9 @@ import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import com.farmerxential.agri.modules.users.dto.response.AdminUserResponse
 import com.farmerxential.agri.modules.users.dto.response.UserDetailResponse
+import com.farmerxential.agri.core.security.PermissionChecker
 import jakarta.validation.Valid
+import kotlinx.coroutines.reactor.awaitSingle
 import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
@@ -27,7 +29,8 @@ import java.util.UUID
 class UsersController(
     private val usersService: UsersService,
     private val registerUserUseCase: RegisterUserUseCase,
-    private val farmerService: FarmerService
+    private val farmerService: FarmerService,
+    private val permissionChecker: PermissionChecker
 ) : UsersApi {
 
     override suspend fun getAllUsers(
@@ -38,9 +41,25 @@ class UsersController(
         @RequestParam(defaultValue = "10") limit: Int,
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) sortBy: String?,
-        @RequestParam(required = false) minRisk: Double?
+        @RequestParam(required = false) minRisk: Double?,
+        authentication: Authentication
     ): ApiResponse<PagedResponse<AdminUserResponse>> {
-        val result = usersService.getAllUsersPaginated(tenantId, status, role, page, limit, search, sortBy, minRisk)
+        // A caller who only holds farmers:read (no users:read) may see ONLY farmers, and only the ones
+        // they created — enforced server-side so switching the `role` filter to OFFICE_USER/ADMIN/etc.
+        // (or "all") can never leak non-farmer users. Privileged (users:read/manage) callers are unrestricted.
+        //
+        // Privilege is decided by PERMISSION, not role name, so a brand-new custom role granted users:read
+        // is treated as privileged with no code change; the admin-role check is only an OR safety net.
+        val hasUsersRead = permissionChecker.hasAny(authentication, "users:read", "users:manage").awaitSingle()
+        val isBuiltInAdmin = authentication.authorities.any { it.authority in setOf("ROLE_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_OWNER") }
+        val privileged = hasUsersRead || isBuiltInAdmin
+        val effectiveRole = if (privileged) role else RoleEnum.FARMER.name
+        val scopeCreatedBy: UUID? =
+            if (privileged) null else runCatching { UUID.fromString(authentication.name) }.getOrNull()
+
+        val result = usersService.getAllUsersPaginated(
+            tenantId, status, effectiveRole, page, limit, search, sortBy, minRisk, scopeCreatedBy,
+        )
         return ApiResponse(success = true, message = "Users fetched successfully.", data = result)
     }
 

@@ -54,6 +54,7 @@ interface UserR2dbcRepository : CoroutineCrudRepository<UserEntity, UUID> {
               OR u.email ILIKE CONCAT('%', :search, '%')
           )
           AND (:minRisk IS NULL OR fp.vulnerability_score >= :minRisk)
+          AND (:createdBy IS NULL OR u.created_by = :createdBy)
         ORDER BY (CASE WHEN :sortBy = 'risk' THEN fp.vulnerability_score END) DESC NULLS LAST, u.created_at DESC, u.id DESC
         LIMIT :limit OFFSET :offset
     """
@@ -65,6 +66,7 @@ interface UserR2dbcRepository : CoroutineCrudRepository<UserEntity, UUID> {
         search: String?,
         sortBy: String?,
         minRisk: Double?,
+        createdBy: UUID?,
         limit: Int,
         offset: Int
     ): Flow<UserEntity>
@@ -85,9 +87,10 @@ interface UserR2dbcRepository : CoroutineCrudRepository<UserEntity, UUID> {
               OR u.email ILIKE CONCAT('%', :search, '%')
           )
           AND (:minRisk IS NULL OR fp.vulnerability_score >= :minRisk)
+          AND (:createdBy IS NULL OR u.created_by = :createdBy)
     """
     )
-    suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, minRisk: Double?): Long
+    suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, minRisk: Double?, createdBy: UUID?): Long
 
     suspend fun countByTenantId(tenantId: UUID): Long
 

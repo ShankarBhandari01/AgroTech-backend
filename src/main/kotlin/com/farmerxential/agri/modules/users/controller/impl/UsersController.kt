@@ -73,8 +73,23 @@ class UsersController(
 
     override suspend fun getUserDetail(
         @CurrentTenant tenantId: String,
-        @PathVariable id: UUID
+        @PathVariable id: UUID,
+        authentication: Authentication
     ): ApiResponse<UserDetailResponse> {
+        // Same scope as the list: a non-privileged (farmers:read-only) caller may open ONLY a user they
+        // registered. Non-admins can only ever create FARMER users (see createUser guard), so a
+        // createdBy match implies the target is one of their farmers — no non-farmer/other-creator leak.
+        val privileged = permissionChecker.hasAny(authentication, "users:read", "users:manage").awaitSingle() ||
+            authentication.authorities.any { it.authority in setOf("ROLE_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_OWNER") }
+        if (!privileged) {
+            val callerId = runCatching { UUID.fromString(authentication.name) }.getOrNull()
+            val target = usersService.getUserById(tenantId, id)
+            if (callerId == null || target.createdBy != callerId) {
+                throw org.springframework.security.access.AccessDeniedException(
+                    "You can only view farmers you registered."
+                )
+            }
+        }
         val detail = usersService.getUserDetail(tenantId, id)
         return ApiResponse(success = true, message = "User detail fetched successfully.", data = detail)
     }

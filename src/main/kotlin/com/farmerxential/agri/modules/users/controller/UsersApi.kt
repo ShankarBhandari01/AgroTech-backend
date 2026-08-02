@@ -38,7 +38,7 @@ interface UsersApi {
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) sortBy: String?,
         @RequestParam(required = false) minRisk: Double?,
-        authentication: org.springframework.security.core.Authentication
+        authentication: Authentication
     ): ApiResponse<PagedResponse<AdminUserResponse>>
 
     @Operation(summary = "Get user details by ID")
@@ -51,10 +51,11 @@ interface UsersApi {
 
     @Operation(summary = "Get full user detail (identity + all role profiles + farms) for editing")
     @GetMapping("/users/{id}/detail")
-    @PreAuthorize(Authz.USERS_READ)
+    @PreAuthorize(Authz.USERS_DIRECTORY_READ)
     suspend fun getUserDetail(
         @CurrentTenant tenantId: String,
-        @PathVariable id: UUID
+        @PathVariable id: UUID,
+        authentication: Authentication
     ): ApiResponse<UserDetailResponse>
 
     @Operation(summary = "Create user")

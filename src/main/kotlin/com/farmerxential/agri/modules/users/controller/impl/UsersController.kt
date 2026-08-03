@@ -3,7 +3,7 @@ package com.farmerxential.agri.modules.users.controller.impl
 import com.farmerxential.agri.core.aspect.Trace
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.dto.PagedResponse
-import com.farmerxential.agri.core.security.CurrentTenant
+import com.farmerxential.agri.core.security.CurrentUser
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
 import com.farmerxential.agri.core.enums.RoleEnum
@@ -21,8 +21,6 @@ import com.farmerxential.agri.modules.users.dto.response.UserDetailResponse
 import com.farmerxential.agri.modules.users.dto.response.UserStatsResponse
 import com.farmerxential.agri.core.security.PermissionChecker
 import jakarta.validation.Valid
-import kotlinx.coroutines.reactor.awaitSingle
-import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
@@ -35,7 +33,6 @@ class UsersController(
 ) : UsersApi {
 
     override suspend fun getAllUsers(
-        @CurrentTenant tenantId: String,
         @RequestParam(required = false) status: String?,
         @RequestParam(required = false) role: String?,
         @RequestParam(defaultValue = "1") page: Int,
@@ -44,7 +41,7 @@ class UsersController(
         @RequestParam(required = false) sortBy: String?,
         @RequestParam(required = false) minRisk: Double?,
         @RequestParam(required = false) verificationStatus: String?,
-        authentication: Authentication
+        user: CurrentUser
     ): ApiResponse<PagedResponse<AdminUserResponse>> {
         // A caller who only holds farmers:read (no users:read) may see ONLY farmers, and only the ones
         // they created — enforced server-side so switching the `role` filter to OFFICE_USER/ADMIN/etc.
@@ -52,61 +49,52 @@ class UsersController(
         //
         // Privilege is decided by PERMISSION, not role name, so a brand-new custom role granted users:read
         // is treated as privileged with no code change; the admin-role check is only an OR safety net.
-        val hasUsersRead = permissionChecker.hasAny(authentication, "users:read", "users:manage").awaitSingle()
-        val isBuiltInAdmin = authentication.authorities.any { it.authority in setOf("ROLE_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_OWNER") }
-        val privileged = hasUsersRead || isBuiltInAdmin
+        val privileged = permissionChecker.hasAny(user, "users:read", "users:manage") || user.isAdminRole()
         val effectiveRole = if (privileged) role else RoleEnum.FARMER.name
-        val scopeCreatedBy: UUID? =
-            if (privileged) null else runCatching { UUID.fromString(authentication.name) }.getOrNull()
+        val scopeCreatedBy: UUID? = if (privileged) null else user.userId
 
         val result = usersService.getAllUsersPaginated(
-            tenantId, status, effectiveRole, page, limit, search, sortBy, minRisk, scopeCreatedBy, verificationStatus,
+            user.tenantId, status, effectiveRole, page, limit, search, sortBy, minRisk, scopeCreatedBy, verificationStatus,
         )
         return ApiResponse(success = true, message = "Users fetched successfully.", data = result)
     }
 
-    override suspend fun getUserStats(
-        @CurrentTenant tenantId: String
-    ): ApiResponse<UserStatsResponse> {
-        val stats = usersService.getUserStats(tenantId)
+    override suspend fun getUserStats(user: CurrentUser): ApiResponse<UserStatsResponse> {
+        val stats = usersService.getUserStats(user.tenantId)
         return ApiResponse(success = true, message = "User stats fetched successfully.", data = stats)
     }
 
     override suspend fun getUserById(
-        @CurrentTenant tenantId: String,
-        @PathVariable id: UUID
+        @PathVariable id: UUID,
+        user: CurrentUser
     ): ApiResponse<User> {
-        val user = usersService.getUserById(tenantId, id)
-        return ApiResponse(success = true, message = "User fetched successfully.", data = user)
+        val target = usersService.getUserById(user.tenantId, id)
+        return ApiResponse(success = true, message = "User fetched successfully.", data = target)
     }
 
     override suspend fun getUserDetail(
-        @CurrentTenant tenantId: String,
         @PathVariable id: UUID,
-        authentication: Authentication
+        user: CurrentUser
     ): ApiResponse<UserDetailResponse> {
         // Same scope as the list: a non-privileged (farmers:read-only) caller may open ONLY a user they
         // registered. Non-admins can only ever create FARMER users (see createUser guard), so a
         // createdBy match implies the target is one of their farmers — no non-farmer/other-creator leak.
-        val privileged = permissionChecker.hasAny(authentication, "users:read", "users:manage").awaitSingle() ||
-            authentication.authorities.any { it.authority in setOf("ROLE_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_OWNER") }
+        val privileged = permissionChecker.hasAny(user, "users:read", "users:manage") || user.isAdminRole()
         if (!privileged) {
-            val callerId = runCatching { UUID.fromString(authentication.name) }.getOrNull()
-            val target = usersService.getUserById(tenantId, id)
-            if (callerId == null || target.createdBy != callerId) {
+            val target = usersService.getUserById(user.tenantId, id)
+            if (target.createdBy != user.userId) {
                 throw org.springframework.security.access.AccessDeniedException(
                     "You can only view farmers you registered."
                 )
             }
         }
-        val detail = usersService.getUserDetail(tenantId, id)
+        val detail = usersService.getUserDetail(user.tenantId, id)
         return ApiResponse(success = true, message = "User detail fetched successfully.", data = detail)
     }
 
     override suspend fun createUser(
-        @CurrentTenant tenantId: String,
         @Valid @RequestBody request: RegisterUserRequest<*>,
-        authentication: Authentication
+        user: CurrentUser
     ): ApiResponse<User> {
         // Permission-driven create-role policy (no privilege escalation): a caller may only assign roles
         // their permissions allow —
@@ -114,14 +102,13 @@ class UsersController(
         //   users:create          -> EXTENSION_WORKER, OFFICE_USER (operational staff)
         //   users:manage / admin role -> ANY role (incl. ADMIN/SUPER_ADMIN/OWNER)
         // Anything beyond the allowed set is 403.
-        val isAdmin = isPrivilegedActor(authentication) ||
-            permissionChecker.hasAny(authentication, "users:manage").awaitSingle()
+        val isAdmin = user.isAdminRole() || permissionChecker.hasAny(user, "users:manage")
         if (!isAdmin) {
             val allowed = mutableSetOf<String>()
-            if (permissionChecker.hasAny(authentication, "farmers:create", "farmers:manage").awaitSingle()) {
+            if (permissionChecker.hasAny(user, "farmers:create", "farmers:manage")) {
                 allowed.add(RoleEnum.FARMER.name)
             }
-            if (permissionChecker.hasAny(authentication, "users:create").awaitSingle()) {
+            if (permissionChecker.hasAny(user, "users:create")) {
                 allowed.add(RoleEnum.EXTENSION_WORKER.name)
                 allowed.add(RoleEnum.OFFICE_USER.name)
             }
@@ -135,57 +122,53 @@ class UsersController(
         }
         @Suppress("UNCHECKED_CAST")
         val requestToUse = if (request.createdBy == null) {
-            (request as RegisterUserRequest<Any>).copy(createdBy = authentication.name)
+            (request as RegisterUserRequest<Any>).copy(createdBy = user.userId.toString())
         } else {
             request
         }
-        val user = registerUserUseCase.execute(requestToUse, tenantId)
-        return ApiResponse(success = true, message = "User created successfully.", data = user)
+        val created = registerUserUseCase.execute(requestToUse, user.tenantId)
+        return ApiResponse(success = true, message = "User created successfully.", data = created)
     }
 
-    /** True when the actor holds an administrative role (may assign any role). */
-    private fun isPrivilegedActor(authentication: Authentication): Boolean =
-        authentication.authorities.any { it.authority in setOf("ROLE_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_OWNER") }
-
     override suspend fun updateUser(
-        @CurrentTenant tenantId: String,
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateUserRequest,
-        authentication: Authentication
+        user: CurrentUser
     ): ApiResponse<User> {
         // Scoped edit: a non-privileged caller (farmers:update only, e.g. an extension worker) may edit
         // ONLY a user they registered — same createdBy scope as the read path. Non-admins can only ever
         // create FARMER users, so a createdBy match means it's one of their farmers. Role escalation on
         // the payload is separately blocked by the service's role-reconciliation guard.
-        val privileged = permissionChecker.hasAny(authentication, "users:update", "users:manage").awaitSingle() ||
-            authentication.authorities.any { it.authority in setOf("ROLE_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_OWNER") }
+        val privileged = permissionChecker.hasAny(user, "users:update", "users:manage") || user.isAdminRole()
         if (!privileged) {
-            val callerId = runCatching { UUID.fromString(authentication.name) }.getOrNull()
-            val target = usersService.getUserById(tenantId, id)
-            if (callerId == null || target.createdBy != callerId) {
+            val target = usersService.getUserById(user.tenantId, id)
+            if (target.createdBy != user.userId) {
                 throw org.springframework.security.access.AccessDeniedException("You can only edit farmers you registered.")
             }
         }
-        val updatedUser = usersService.updateUser(tenantId, id, request, authentication)
+        val updatedUser = usersService.updateUser(user.tenantId, id, request, user)
         return ApiResponse(success = true, message = "User updated successfully.", data = updatedUser)
     }
 
     override suspend fun updateUserStatus(
-        @CurrentTenant tenantId: String,
         @PathVariable id: UUID,
-        @Valid @RequestBody request: UpdateUserStatusRequest
+        @Valid @RequestBody request: UpdateUserStatusRequest,
+        user: CurrentUser
     ): ApiResponse<User> {
-        val user = usersService.updateUserStatus(tenantId, id, request)
-        return ApiResponse(success = true, message = "User status updated to ${request.status}.", data = user)
+        val updated = usersService.updateUserStatus(user.tenantId, id, request)
+        return ApiResponse(success = true, message = "User status updated to ${request.status}.", data = updated)
     }
 
     override suspend fun deleteUser(
-        @CurrentTenant tenantId: String,
-        @PathVariable id: UUID
+        @PathVariable id: UUID,
+        user: CurrentUser
     ): ApiResponse<Nothing> {
-        usersService.deleteUser(tenantId, id)
+        usersService.deleteUser(user.tenantId, id)
         return ApiResponse(success = true, message = "User deleted successfully.")
     }
+
+    private val adminRoles = setOf("ADMIN", "SUPER_ADMIN", "OWNER")
+    private fun CurrentUser.isAdminRole(): Boolean = roles.any { it in adminRoles }
 
     override suspend fun reviewFarmer(
         @PathVariable id: UUID,

@@ -36,7 +36,6 @@ import com.farmerxential.agri.modules.users.farms.dto.response.FarmResponse
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.flow.toList
 import org.springframework.stereotype.Service
 import java.util.UUID
@@ -49,7 +48,7 @@ interface UsersService {
     /** Full edit-ready view: identity + residential + every role profile the user has (farms included). */
     suspend fun getUserDetail(tenantIdStr: String, userId: UUID): UserDetailResponse
     suspend fun createUser(tenantIdHeader: String, request: RegisterUserRequest<*>): User
-    suspend fun updateUser(tenantIdStr: String, userId: UUID, request: UpdateUserRequest, authentication: org.springframework.security.core.Authentication? = null): User
+    suspend fun updateUser(tenantIdStr: String, userId: UUID, request: UpdateUserRequest, actor: com.farmerxential.agri.core.security.CurrentUser? = null): User
     suspend fun updateUserStatus(tenantIdStr: String, userId: UUID, request: UpdateUserStatusRequest): User
     suspend fun deleteUser(tenantIdStr: String, userId: UUID)
 
@@ -234,16 +233,15 @@ class UsersServiceImpl(
         return registerUserUseCase.execute(request, tenantIdHeader)
     }
 
-    override suspend fun updateUser(tenantIdStr: String, userId: UUID, request: UpdateUserRequest, authentication: org.springframework.security.core.Authentication?): User {
+    override suspend fun updateUser(tenantIdStr: String, userId: UUID, request: UpdateUserRequest, actor: com.farmerxential.agri.core.security.CurrentUser?): User {
         val user = getUserById(tenantIdStr, userId)
-        
-        val authorities = authentication?.authorities?.map { it.authority } ?: emptyList()
-        val isExtensionWorker = authorities.contains("ROLE_EXTENSION_WORKER")
-        val isAdmin = authorities.any { it == "ROLE_ADMIN" || it == "ROLE_SUPER_ADMIN" || it == "ROLE_OWNER" }
-        
+
+        val actorRoles = actor?.roles ?: emptySet()
+        val isExtensionWorker = "EXTENSION_WORKER" in actorRoles
+        val isAdmin = actorRoles.any { it == "ADMIN" || it == "SUPER_ADMIN" || it == "OWNER" }
+
         if (isExtensionWorker && !isAdmin) {
-            val currentUserId = authentication?.name
-            if (user.createdBy?.toString() != currentUserId) {
+            if (actor == null || user.createdBy != actor.userId) {
                 throw org.springframework.security.access.AccessDeniedException("Extension workers can only edit farmers they created.")
             }
         }
@@ -264,7 +262,7 @@ class UsersServiceImpl(
         
         // Role reconciliation: assign any newly-selected roles. Roles left out are intentionally NOT
         // revoked here — removing a role keeps its profile + data; access revocation is a separate action.
-        val actorId = authentication?.name?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        val actorId = actor?.userId
         val currentRoles = roleRepository.findRoleNamesByUserId(userId).toList().map { it.uppercase() }.toSet()
         val requestedRoles = request.roles?.map { it.uppercase() }?.toSet() ?: currentRoles
         val newlyAdded = requestedRoles - currentRoles
@@ -273,14 +271,14 @@ class UsersServiceImpl(
         // OFFICE_USER; users:manage/admin → any). Anything beyond that is 403. Removing/keeping roles is fine.
         if (newlyAdded.isNotEmpty()) {
             val isAdminActor = isAdmin ||
-                (authentication != null && permissionChecker.hasAny(authentication, "users:manage").awaitSingle())
+                (actor != null && permissionChecker.hasAny(actor, "users:manage"))
             if (!isAdminActor) {
                 val allowed = mutableSetOf<String>()
-                if (authentication != null) {
-                    if (permissionChecker.hasAny(authentication, "farmers:create", "farmers:manage").awaitSingle()) {
+                if (actor != null) {
+                    if (permissionChecker.hasAny(actor, "farmers:create", "farmers:manage")) {
                         allowed.add(RoleEnum.FARMER.name)
                     }
-                    if (permissionChecker.hasAny(authentication, "users:create").awaitSingle()) {
+                    if (permissionChecker.hasAny(actor, "users:create")) {
                         allowed.add(RoleEnum.EXTENSION_WORKER.name)
                         allowed.add(RoleEnum.OFFICE_USER.name)
                     }

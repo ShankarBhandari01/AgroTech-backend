@@ -31,6 +31,12 @@ data class UserEntity(
     @Column("address")
     val address: String? = null,
 
+    @Column("state")
+    val state: String? = null,
+
+    @Column("lga")
+    val lga: String? = null,
+
     @Column("status")
     val status: String = "active",
 

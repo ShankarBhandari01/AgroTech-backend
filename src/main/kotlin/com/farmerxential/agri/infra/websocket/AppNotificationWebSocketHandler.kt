@@ -52,33 +52,35 @@ class AppNotificationWebSocketHandler(
         // only when handshakeInfo.principal itself never emitted a principal at all.
         return session.handshakeInfo.principal
             .flatMap { principal ->
-                val tenantId = when (principal) {
-                    is JwtAuthenticationToken -> principal.token.getClaimAsString("tenantId")
-                        ?: principal.tokenAttributes["tenantId"]?.toString()
+                // Capture tenant + roles ONCE at connect, so per-message audience filtering is cheap
+                // (no DB lookup per payload). Roles come straight from the JWT's granted authorities.
+                val ctx = when (principal) {
+                    is JwtAuthenticationToken -> {
+                        val tenantId = principal.token.getClaimAsString("tenantId")
+                            ?: principal.tokenAttributes["tenantId"]?.toString()
+                        val roles = principal.authorities.mapNotNull { it.authority?.removePrefix("ROLE_") }.toSet()
+                        tenantId?.let { SessionCtx(it, roles) }
+                    }
                     else -> null
                 }
-                if (!tenantId.isNullOrBlank()) Mono.just(tenantId) else Mono.empty()
+                if (ctx != null && ctx.tenantId.isNotBlank()) Mono.just(ctx) else Mono.empty()
             }
             .switchIfEmpty(Mono.defer {
                 logger.warn("[WS] session=${session.id} rejected: no authenticated principal or tenantId")
                 session.close().then(Mono.empty())
             })
-            .flatMap { tenantId ->
-                if (tenantId == null) {
-                    logger.warn("[WS] session=${session.id} rejected: token has no tenantId claim")
-                    session.close()
-                } else {
-                    logger.info("[WS] session=${session.id} connected, tenantId=$tenantId")
-                    val output = sink.asFlux()
-                        .filter { it.tenantId == tenantId }
-                        .doOnNext { logger.info("[WS] session=${session.id} -> jobId=${it.jobId} status=${it.status}") }
-                        .map { payload -> session.textMessage(objectMapper.writeValueAsString(payload)) }
-                    val inbound = session.receive().then()
-                    val outbound = session.send(output)
+            .flatMap { ctx ->
+                logger.info("[WS] session=${session.id} connected, tenantId=${ctx.tenantId}")
+                val output = sink.asFlux()
+                    // Deliver only within the tenant AND to the payload's audience (empty = everyone).
+                    .filter { it.tenantId == ctx.tenantId && (it.audienceRoles.isNullOrEmpty() || it.audienceRoles.any { role -> role in ctx.roles }) }
+                    .doOnNext { logger.info("[WS] session=${session.id} -> jobId=${it.jobId} status=${it.status}") }
+                    .map { payload -> session.textMessage(objectMapper.writeValueAsString(payload)) }
+                val inbound = session.receive().then()
+                val outbound = session.send(output)
 
-                    outbound.and(inbound)
-                        .doFinally { logger.info("[WS] session=${session.id} disconnected (tenantId=$tenantId)") }
-                }
+                outbound.and(inbound)
+                    .doFinally { logger.info("[WS] session=${session.id} disconnected (tenantId=${ctx.tenantId})") }
             }
             .onErrorResume {
                 logger.warn("[WS] session=${session.id} rejected: ${it.message}")
@@ -89,4 +91,7 @@ class AppNotificationWebSocketHandler(
     companion object {
         private const val WS_TOKEN_SUBPROTOCOL = "access_token"
     }
+
+    /** Per-session delivery context, captured once at connect: tenant + the session's role names. */
+    private data class SessionCtx(val tenantId: String, val roles: Set<String>)
 }

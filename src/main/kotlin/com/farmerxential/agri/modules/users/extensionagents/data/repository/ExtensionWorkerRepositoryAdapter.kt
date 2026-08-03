@@ -39,6 +39,11 @@ class ExtensionWorkerRepositoryAdapter(
     override suspend fun assignSpecialty(workerId: UUID, specialtyId: UUID) =
         specialtyRepository.assignSpecialty(workerId, specialtyId)
 
+    override suspend fun replaceSpecialties(workerId: UUID, specialtyIds: List<UUID>) {
+        specialtyRepository.deleteAllByWorkerId(workerId)
+        specialtyIds.forEach { specialtyRepository.assignSpecialty(workerId, it) }
+    }
+
     private fun ExtensionWorkerProfileEntity.toDomain() = ExtensionWorker(
         id = id, userId = userId, tenantId = tenantId, regionId = regionId,
         activeCases = activeCases, createdAt = createdAt, updatedAt = updatedAt

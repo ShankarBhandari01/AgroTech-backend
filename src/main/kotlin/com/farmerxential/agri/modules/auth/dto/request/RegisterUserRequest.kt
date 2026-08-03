@@ -27,6 +27,8 @@ data class RegisterUserRequest<T>(
     val phone: String,
 
     val address: String? = null,
+    val state: String? = null,
+    val lga: String? = null,
 
     @field:NotBlank(message = "Password is required")
     @field:Size(min = 8, message = "Password must be at least 8 characters")

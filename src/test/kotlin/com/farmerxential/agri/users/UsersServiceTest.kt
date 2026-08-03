@@ -33,6 +33,9 @@ class UsersServiceTest {
     private lateinit var tenantResolver: TenantResolver
     private lateinit var registerUserUseCase: RegisterUserUseCase
     private lateinit var farmService: com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
+    private lateinit var extensionWorkerRepository: com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
+    private lateinit var officeUserProfileRepository: com.farmerxential.agri.modules.users.officeusers.domain.port.OfficeUserProfileRepositoryPort
+    private lateinit var objectMapper: com.fasterxml.jackson.databind.ObjectMapper
     private lateinit var usersService: UsersService
 
     private val tenantIdHeader = "farmerxential-org"
@@ -47,7 +50,10 @@ class UsersServiceTest {
         tenantResolver = mockk()
         registerUserUseCase = mockk()
         farmService = mockk()
-        usersService = UsersServiceImpl(userRepository, farmerRepository, roleRepository, tenantSettingsRepository, tenantResolver, registerUserUseCase, farmService)
+        extensionWorkerRepository = mockk()
+        officeUserProfileRepository = mockk()
+        objectMapper = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper()
+        usersService = UsersServiceImpl(userRepository, farmerRepository, roleRepository, tenantSettingsRepository, tenantResolver, registerUserUseCase, farmService, extensionWorkerRepository, officeUserProfileRepository, objectMapper)
 
         coEvery { tenantResolver.resolve(tenantIdHeader) } returns tenantId
     }
@@ -136,13 +142,13 @@ class UsersServiceTest {
             email = "$first@x.com", phone = "0800", passwordHash = "hash"
         )
 
-        every { userRepository.findAllByTenantFiltered(tenantId, null, null, 10, 0) } returns
+        every { userRepository.findAllByTenantFiltered(tenantId, null, null, null, 10, 0) } returns
             flowOf(mk(u1, "Ada"), mk(u2, "Bem"))
-        coEvery { userRepository.countAllByTenantFiltered(tenantId, null, null) } returns 2
+        coEvery { userRepository.countAllByTenantFiltered(tenantId, null, null, null) } returns 2
         every { roleRepository.findRoleNamesByUserIds(any()) } returns
             flowOf(u1 to "ADMIN", u1 to "SUPER_ADMIN", u2 to "FARMER")
 
-        val page = usersService.getAllUsersPaginated(tenantIdHeader, null, 1, 10, null)
+        val page = usersService.getAllUsersPaginated(tenantIdHeader, null, null, 1, 10, null)
 
         assertEquals(2, page.data.size)
         assertEquals(setOf("ADMIN", "SUPER_ADMIN"), page.data.first { it.firstName == "Ada" }.roles.map { it.name }.toSet())

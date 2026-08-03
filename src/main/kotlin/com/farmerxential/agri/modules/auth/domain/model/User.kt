@@ -18,6 +18,8 @@ data class User(
     val email: String? = null,
     val phone: String,
     val address: String? = null,
+    val state: String? = null,
+    val lga: String? = null,
     val status: String = "active",
     @JsonIgnore
     val passwordHash: String,

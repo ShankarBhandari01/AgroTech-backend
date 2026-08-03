@@ -46,6 +46,7 @@ class RegisterUserUseCase(
     private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
     private val officeUserProfileRepository: OfficeUserProfileRepositoryPort,
     private val predictionService: PredictionService,
+    private val eventPublisher: org.springframework.context.ApplicationEventPublisher,
     private val objectMapper: ObjectMapper,
     private val validator: jakarta.validation.Validator
 ) {
@@ -76,6 +77,8 @@ class RegisterUserUseCase(
                 email = request.email.lowercase(),
                 phone = request.phone,
                 address = request.address,
+                state = request.state,
+                lga = request.lga,
                 passwordHash = passwordEncoder.encode(request.password),
                 createdBy = createdByUuid
             )
@@ -101,7 +104,9 @@ class RegisterUserUseCase(
         roleRepository.assignUserRole(userId, role.id!!)
     }
 
-    private suspend fun createProfileForRole(tenantId: UUID, userId: UUID, roleName: String, profile: Any, createdByUuid: UUID?) {
+    /** Public so the edit flow can create a role's profile when that role is newly assigned to an
+     *  existing user (create-on-role-add). */
+    suspend fun createProfileForRole(tenantId: UUID, userId: UUID, roleName: String, profile: Any, createdByUuid: UUID?) {
         when (roleName.uppercase()) {
             RoleEnum.FARMER.name -> createFarmerProfile(tenantId, userId, profile, createdByUuid)
             RoleEnum.EXTENSION_WORKER.name -> createExtensionWorkerProfile(tenantId, userId, profile)
@@ -155,6 +160,23 @@ class RegisterUserUseCase(
             predictionService.enqueueFarmerPrediction(tenantId.toString(), savedFarmer.userId)
         } catch (e: Exception) {
             logger.error("Failed to enqueue vulnerability prediction for farmer ${savedFarmer.userId}", e)
+        }
+
+        // A farmer that wasn't auto-approved needs admin review — publish a domain event; the
+        // @EventListener (see PredictionEvents) turns it into a realtime, admin-targeted notification.
+        if (!autoApprove) {
+            try {
+                val name = userRepository.findById(userId)?.let { "${it.firstName} ${it.lastName}".trim() }
+                eventPublisher.publishEvent(
+                    com.farmerxential.agri.core.events.FarmerPendingReviewEvent(
+                        farmerId = savedFarmer.userId.toString(),
+                        tenantId = tenantId.toString(),
+                        farmerName = name?.takeIf { it.isNotBlank() } ?: "New farmer"
+                    )
+                )
+            } catch (e: Exception) {
+                logger.error("Failed to publish FarmerPendingReviewEvent for ${savedFarmer.userId}", e)
+            }
         }
     }
 

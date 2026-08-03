@@ -14,4 +14,6 @@ interface ExtensionWorkerRepositoryPort {
     suspend fun deleteByUserId(userId: UUID)
     fun findSpecialtyIdsForWorker(workerId: UUID): Flow<UUID>
     suspend fun assignSpecialty(workerId: UUID, specialtyId: UUID)
+    /** Replace the worker's specialties with exactly [specialtyIds] (clears then re-assigns). */
+    suspend fun replaceSpecialties(workerId: UUID, specialtyIds: List<UUID>)
 }

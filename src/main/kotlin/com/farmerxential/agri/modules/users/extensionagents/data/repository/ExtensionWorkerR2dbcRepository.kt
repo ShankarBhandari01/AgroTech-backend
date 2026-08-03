@@ -25,4 +25,7 @@ interface ExtensionWorkerSpecialtyR2dbcRepository : CoroutineCrudRepository<Exte
         ON CONFLICT DO NOTHING
     """)
     suspend fun assignSpecialty(workerId: UUID, specialtyId: UUID)
+
+    /** Clear a worker's specialties — used to bulk-replace the set on edit. */
+    suspend fun deleteAllByWorkerId(workerId: UUID)
 }

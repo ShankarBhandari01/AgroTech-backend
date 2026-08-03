@@ -42,6 +42,13 @@ data class HighRiskFarmerDetectedEvent(
     val diseaseType: String? = null
 )
 
+/** Raised when a newly-registered farmer needs admin verification (created PENDING, not auto-approved). */
+data class FarmerPendingReviewEvent(
+    val farmerId: String,
+    val tenantId: String,
+    val farmerName: String
+)
+
 /**
  * Event-driven listener handling all side-effects of prediction job lifecycles:
  * 1. Database persistence (Postgres farmer_predictions & farmer_profiles row updates via R2DBC).
@@ -163,6 +170,24 @@ class PredictionEventListener(
                 jobId = event.farmerId,
                 tenantId = event.tenantId,
                 result = mapOf("riskScore" to event.riskScore, "diseaseType" to event.diseaseType)
+            )
+        )
+    }
+
+    @EventListener
+    fun handleFarmerPendingReview(event: FarmerPendingReviewEvent) {
+        logger.info("[REVIEW] Farmer pending review: Farmer=${event.farmerId} (${event.farmerName}), Tenant=${event.tenantId}")
+
+        // Targeted to reviewer roles via audienceRoles — the socket layer only delivers it to
+        // admins/owners, so extension workers never receive another user's pending-review alert.
+        notificationPublisher.broadcastStatus(
+            NotificationPayload(
+                status = "FARMER_PENDING_REVIEW",
+                jobId = event.farmerId,
+                tenantId = event.tenantId,
+                taskType = "FARMER_REVIEW",
+                result = mapOf("farmerId" to event.farmerId, "farmerName" to event.farmerName),
+                audienceRoles = listOf("ADMIN", "SUPER_ADMIN", "OWNER")
             )
         )
     }

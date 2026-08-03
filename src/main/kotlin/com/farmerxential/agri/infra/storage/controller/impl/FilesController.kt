@@ -1,6 +1,7 @@
 package com.farmerxential.agri.infra.storage.controller.impl
 
 import com.farmerxential.agri.core.dto.ApiResponse
+import com.farmerxential.agri.core.security.CurrentUser
 import com.farmerxential.agri.infra.storage.MediaKind
 import com.farmerxential.agri.infra.storage.MediaService
 import com.farmerxential.agri.infra.storage.controller.FilesApi
@@ -9,11 +10,8 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.http.codec.multipart.FilePart
-import org.springframework.security.core.Authentication
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
-import java.util.UUID
 
 @RestController
 class FilesController(
@@ -21,23 +19,18 @@ class FilesController(
 ) : FilesApi {
 
     override suspend fun upload(
-        tenantId: String,
         kind: String,
         file: FilePart,
-        authentication: Authentication
+        user: CurrentUser
     ): ApiResponse<UploadedMediaResponse> {
         val mediaKind = MediaKind.fromOrNull(kind)
             ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown kind '$kind' (expected PROFILE_PICTURE or FARM_PHOTO)")
-        // The JWT subject is the user id — best-effort, only used for auditing who uploaded.
-        val createdBy = runCatching { UUID.fromString(authentication.name) }.getOrNull()
-        val result = mediaService.upload(tenantId, createdBy, mediaKind, file)
+        val result = mediaService.upload(user.tenantId, user.userId, mediaKind, file)
         return ApiResponse(success = true, message = "File uploaded.", data = result)
     }
 
-    override suspend fun serve(key: String, authentication: Authentication): ResponseEntity<ByteArray> {
-        val tenantId = (authentication as? JwtAuthenticationToken)?.token?.getClaimAsString("tenantId")
-            ?: return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
-        val (contentType, bytes) = mediaService.serve(tenantId, key)
+    override suspend fun serve(key: String, user: CurrentUser): ResponseEntity<ByteArray> {
+        val (contentType, bytes) = mediaService.serve(user.tenantId, key)
             ?: return ResponseEntity.notFound().build()
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_TYPE, contentType)

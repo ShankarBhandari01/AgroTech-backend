@@ -8,6 +8,8 @@ import org.springframework.web.reactive.result.method.annotation.ArgumentResolve
 @Configuration
 class WebFluxArgumentResolverConfig : WebFluxConfigurer {
     override fun configureArgumentResolvers(configurer: ArgumentResolverConfigurer) {
-        configurer.addCustomResolver(CurrentTenantArgumentResolver(ReactiveAdapterRegistry.getSharedInstance()))
+        val registry = ReactiveAdapterRegistry.getSharedInstance()
+        configurer.addCustomResolver(CurrentTenantArgumentResolver(registry))
+        configurer.addCustomResolver(CurrentUserArgumentResolver(registry))
     }
 }

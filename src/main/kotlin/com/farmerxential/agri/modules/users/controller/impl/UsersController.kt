@@ -145,6 +145,19 @@ class UsersController(
         @Valid @RequestBody request: UpdateUserRequest,
         authentication: Authentication
     ): ApiResponse<User> {
+        // Scoped edit: a non-privileged caller (farmers:update only, e.g. an extension worker) may edit
+        // ONLY a user they registered — same createdBy scope as the read path. Non-admins can only ever
+        // create FARMER users, so a createdBy match means it's one of their farmers. Role escalation on
+        // the payload is separately blocked by the service's role-reconciliation guard.
+        val privileged = permissionChecker.hasAny(authentication, "users:update", "users:manage").awaitSingle() ||
+            authentication.authorities.any { it.authority in setOf("ROLE_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_OWNER") }
+        if (!privileged) {
+            val callerId = runCatching { UUID.fromString(authentication.name) }.getOrNull()
+            val target = usersService.getUserById(tenantId, id)
+            if (callerId == null || target.createdBy != callerId) {
+                throw org.springframework.security.access.AccessDeniedException("You can only edit farmers you registered.")
+            }
+        }
         val updatedUser = usersService.updateUser(tenantId, id, request, authentication)
         return ApiResponse(success = true, message = "User updated successfully.", data = updatedUser)
     }

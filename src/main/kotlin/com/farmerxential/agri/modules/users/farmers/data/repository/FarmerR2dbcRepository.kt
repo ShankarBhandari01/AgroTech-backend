@@ -63,7 +63,7 @@ interface FarmerR2dbcRepository : CoroutineCrudRepository<FarmerProfileEntity, U
             fp.user_id AS user_id,
             u.first_name, u.last_name, u.email, u.phone, u.address,
             u.created_by, u.status,
-            fp.profile_picture, fp.nin, fp.gender, fp.date_of_birth,
+            u.profile_picture, fp.nin, fp.gender, fp.date_of_birth,
             fp.household_size, fp.dependents, fp.education_level,
             fp.income_band, fp.shocks_experienced::text AS shocks_experienced,
             fp.support_received, fp.market_access, fp.distance_to_market,

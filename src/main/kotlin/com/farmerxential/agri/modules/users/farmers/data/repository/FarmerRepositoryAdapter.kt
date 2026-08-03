@@ -60,7 +60,7 @@ class FarmerRepositoryAdapter(
     }
 
     private fun FarmerProfileEntity.toDomain() = Farmer(
-        userId = userId, tenantId = tenantId, profilePicture = profilePicture, nin = nin,
+        userId = userId, tenantId = tenantId, nin = nin,
         gender = gender, dateOfBirth = dateOfBirth, householdSize = householdSize, dependents = dependents,
         educationLevel = educationLevel,
         incomeBand = incomeBand, shocksExperienced = shocksExperienced?.asString(), supportReceived = supportReceived,
@@ -69,7 +69,7 @@ class FarmerRepositoryAdapter(
     )
 
     private fun Farmer.toEntity() = FarmerProfileEntity(
-        userId = userId, tenantId = tenantId, profilePicture = profilePicture, nin = nin,
+        userId = userId, tenantId = tenantId, nin = nin,
         gender = gender, dateOfBirth = dateOfBirth, householdSize = householdSize, dependents = dependents,
         educationLevel = educationLevel,
         incomeBand = incomeBand, shocksExperienced = shocksExperienced?.let { Json.of(it) }, supportReceived = supportReceived,

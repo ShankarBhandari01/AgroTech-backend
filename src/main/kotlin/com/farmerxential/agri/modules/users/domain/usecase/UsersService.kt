@@ -29,6 +29,9 @@ import com.farmerxential.agri.modules.users.dto.response.ExtensionWorkerDetail
 import com.farmerxential.agri.modules.users.dto.response.FarmerProfileDetail
 import com.farmerxential.agri.modules.users.dto.response.OfficeProfileDetail
 import com.farmerxential.agri.modules.users.dto.response.UserDetailResponse
+import com.farmerxential.agri.modules.users.dto.response.UserStatsResponse
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import com.farmerxential.agri.modules.users.farms.dto.response.FarmResponse
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +44,7 @@ import java.util.UUID
 interface UsersService {
     suspend fun getUsersForTenant(tenantIdStr: String): Flow<User>
     suspend fun getAllUsersPaginated(tenantIdStr: String, status: String?, role: String?, page: Int = 1, limit: Int = 10, search: String?, sortBy: String? = null, minRisk: Double? = null, createdBy: UUID? = null, verificationStatus: String? = null): PagedResponse<AdminUserResponse>
+    suspend fun getUserStats(tenantIdStr: String): UserStatsResponse
     suspend fun getUserById(tenantIdStr: String, userId: UUID): User
     /** Full edit-ready view: identity + residential + every role profile the user has (farms included). */
     suspend fun getUserDetail(tenantIdStr: String, userId: UUID): UserDetailResponse
@@ -72,6 +76,7 @@ class UsersServiceImpl(
     private val regionRepository: RegionRepositoryPort,
     private val specialtyRepository: SpecialtyRepositoryPort,
     private val permissionChecker: com.farmerxential.agri.core.security.PermissionChecker,
+    private val mediaService: com.farmerxential.agri.infra.storage.MediaService,
     private val objectMapper: ObjectMapper
 ) : UsersService {
     override suspend fun getUsersForTenant(tenantIdStr: String): Flow<User> {
@@ -158,6 +163,30 @@ class UsersServiceImpl(
         return PagedResponse(enriched, page, limit, total)
     }
 
+    override suspend fun getUserStats(tenantIdStr: String): UserStatsResponse {
+        val tenantUuid = tenantResolver.resolve(tenantIdStr)
+            ?: return UserStatsResponse(0, 0, 0, emptyMap(), 0)
+        // Every count reuses the SAME countAllByTenantFiltered the list uses, so a card and the
+        // filtered list it drives can never disagree. Counts are cheap COUNT(*) queries; run them
+        // concurrently rather than serially.
+        return coroutineScope {
+            val total = async { userRepository.countAllByTenantFiltered(tenantUuid, null, null, null, null, null, null) }
+            val active = async { userRepository.countAllByTenantFiltered(tenantUuid, "active", null, null, null, null, null) }
+            val disabled = async { userRepository.countAllByTenantFiltered(tenantUuid, "disabled", null, null, null, null, null) }
+            val pending = async { userRepository.countAllByTenantFiltered(tenantUuid, null, RoleEnum.FARMER.name, null, null, null, FarmerVerificationStatus.PENDING.name) }
+            val byRole = RoleEnum.values().map { it.name }.associateWith { roleName ->
+                async { userRepository.countAllByTenantFiltered(tenantUuid, null, roleName, null, null, null, null) }
+            }
+            UserStatsResponse(
+                total = total.await(),
+                active = active.await(),
+                disabled = disabled.await(),
+                byRole = byRole.mapValues { it.value.await() }.filterValues { it > 0 },
+                pendingReview = pending.await()
+            )
+        }
+    }
+
     override suspend fun getUserById(tenantIdStr: String, userId: UUID): User {
         val tenantUuid = tenantResolver.resolve(tenantIdStr)
         val user = userRepository.findById(userId)
@@ -180,7 +209,7 @@ class UsersServiceImpl(
                 gender = fp.gender, nin = fp.nin, dateOfBirth = fp.dateOfBirth,
                 householdSize = fp.householdSize, dependents = fp.dependents, educationLevel = fp.educationLevel,
                 incomeBand = fp.incomeBand, supportReceived = fp.supportReceived, marketAccess = fp.marketAccess,
-                profilePicture = fp.profilePicture, verificationStatus = fp.verificationStatus, farms = farms,
+                verificationStatus = fp.verificationStatus, farms = farms,
             )
         }
 
@@ -195,7 +224,8 @@ class UsersServiceImpl(
 
         return UserDetailResponse(
             id = user.id, firstName = user.firstName, lastName = user.lastName, email = user.email,
-            phone = user.phone, address = user.address, state = user.state, lga = user.lga, status = user.status,
+            phone = user.phone, address = user.address, state = user.state, lga = user.lga,
+            profilePicture = user.profilePicture, status = user.status,
             roles = roles, farmer = farmer, extensionWorker = extension, officeProfile = office,
         )
     }
@@ -218,6 +248,8 @@ class UsersServiceImpl(
             }
         }
 
+        // A changed avatar comes in as a new upload key — adopt it so the GC sweep won't reclaim it.
+        if (request.profilePicture != null) mediaService.promote(request.profilePicture)
         val updated = user.copy(
             firstName = request.firstName ?: user.firstName,
             lastName = request.lastName ?: user.lastName,
@@ -225,6 +257,7 @@ class UsersServiceImpl(
             address = request.address ?: user.address,
             state = request.state ?: user.state,
             lga = request.lga ?: user.lga,
+            profilePicture = request.profilePicture ?: user.profilePicture,
             updatedAt = java.time.LocalDateTime.now()
         )
         val saved = userRepository.save(updated)
@@ -290,7 +323,6 @@ class UsersServiceImpl(
                 }
 
                 farmerRepository.update(existingFarmer.copy(
-                    profilePicture = profileReq.profilePicture ?: existingFarmer.profilePicture,
                     nin = profileReq.nin ?: existingFarmer.nin,
                     gender = profileReq.gender ?: existingFarmer.gender,
                     dateOfBirth = profileReq.dateOfBirth?.let { java.time.LocalDate.parse(it).atStartOfDay() } ?: existingFarmer.dateOfBirth,

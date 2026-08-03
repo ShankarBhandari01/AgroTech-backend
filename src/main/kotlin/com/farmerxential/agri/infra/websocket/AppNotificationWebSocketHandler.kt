@@ -1,5 +1,6 @@
 package com.farmerxential.agri.infra.websocket
 
+import com.farmerxential.agri.modules.auth.service.DeviceSessionService
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
@@ -24,7 +25,8 @@ import reactor.core.publisher.Sinks
  */
 @Component
 class AppNotificationWebSocketHandler(
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val deviceSessionService: DeviceSessionService
 ) : RealtimeNotificationPublisher, WebSocketHandler {
     private val logger = LoggerFactory.getLogger(AppNotificationWebSocketHandler::class.java)
 
@@ -59,7 +61,9 @@ class AppNotificationWebSocketHandler(
                         val tenantId = principal.token.getClaimAsString("tenantId")
                             ?: principal.tokenAttributes["tenantId"]?.toString()
                         val roles = principal.authorities.mapNotNull { it.authority?.removePrefix("ROLE_") }.toSet()
-                        tenantId?.let { SessionCtx(it, roles) }
+                        // The JWT subject is the user id (see JwtTokenProviderImpl.subject(userId)).
+                        val userId = principal.token.subject
+                        tenantId?.let { SessionCtx(it, roles, userId) }
                     }
                     else -> null
                 }
@@ -71,6 +75,9 @@ class AppNotificationWebSocketHandler(
             })
             .flatMap { ctx ->
                 logger.info("[WS] session=${session.id} connected, tenantId=${ctx.tenantId}")
+                // Mark the user online for the life of this connection so the admin directory's
+                // presence dot lights up. Guarded on a non-blank userId; cleaned up in doFinally below.
+                if (!ctx.userId.isNullOrBlank()) deviceSessionService.markOnline(ctx.userId, session.id)
                 val output = sink.asFlux()
                     // Deliver only within the tenant AND to the payload's audience (empty = everyone).
                     .filter { it.tenantId == ctx.tenantId && (it.audienceRoles.isNullOrEmpty() || it.audienceRoles.any { role -> role in ctx.roles }) }
@@ -80,7 +87,10 @@ class AppNotificationWebSocketHandler(
                 val outbound = session.send(output)
 
                 outbound.and(inbound)
-                    .doFinally { logger.info("[WS] session=${session.id} disconnected (tenantId=${ctx.tenantId})") }
+                    .doFinally {
+                        if (!ctx.userId.isNullOrBlank()) deviceSessionService.markOffline(ctx.userId, session.id)
+                        logger.info("[WS] session=${session.id} disconnected (tenantId=${ctx.tenantId})")
+                    }
             }
             .onErrorResume {
                 logger.warn("[WS] session=${session.id} rejected: ${it.message}")
@@ -92,6 +102,6 @@ class AppNotificationWebSocketHandler(
         private const val WS_TOKEN_SUBPROTOCOL = "access_token"
     }
 
-    /** Per-session delivery context, captured once at connect: tenant + the session's role names. */
-    private data class SessionCtx(val tenantId: String, val roles: Set<String>)
+    /** Per-session delivery context, captured once at connect: tenant, role names, and the user id. */
+    private data class SessionCtx(val tenantId: String, val roles: Set<String>, val userId: String?)
 }

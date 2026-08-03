@@ -9,7 +9,6 @@ import jakarta.validation.constraints.PositiveOrZero
  * with two entries in [farms] registers two plots at once ("Add Another Farm" in the UI).
  */
 data class UpdateFarmerProfileRequest(
-    val profilePicture: String? = null,
     val nin: String? = null,
     val gender: String? = null,
     @field:PositiveOrZero(message = "Household size must be zero or positive")

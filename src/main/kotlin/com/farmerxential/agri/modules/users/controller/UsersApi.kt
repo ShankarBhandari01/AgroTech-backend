@@ -13,6 +13,7 @@ import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import com.farmerxential.agri.modules.users.dto.response.AdminUserResponse
 import com.farmerxential.agri.modules.users.dto.response.UserDetailResponse
+import com.farmerxential.agri.modules.users.dto.response.UserStatsResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -41,6 +42,13 @@ interface UsersApi {
         @RequestParam(required = false) verificationStatus: String?,
         authentication: Authentication
     ): ApiResponse<PagedResponse<AdminUserResponse>>
+
+    @Operation(summary = "Tenant-wide directory counts for the admin stat cards")
+    @GetMapping("/users/stats")
+    @PreAuthorize(Authz.USERS_READ)
+    suspend fun getUserStats(
+        @CurrentTenant tenantId: String
+    ): ApiResponse<UserStatsResponse>
 
     @Operation(summary = "Get user details by ID")
     @GetMapping("/users/{id}")

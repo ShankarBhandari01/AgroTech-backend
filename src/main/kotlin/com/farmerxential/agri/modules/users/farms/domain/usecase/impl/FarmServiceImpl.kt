@@ -1,5 +1,7 @@
 package com.farmerxential.agri.modules.users.farms.domain.usecase.impl
 
+import com.farmerxential.agri.core.utils.GeoUtils
+import com.farmerxential.agri.infra.storage.MediaService
 import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
 import com.farmerxential.agri.modules.users.farms.domain.model.Farm
 import com.farmerxential.agri.modules.users.farms.domain.port.FarmRepositoryPort
@@ -18,8 +20,30 @@ import java.util.UUID
 class FarmServiceImpl(
     private val farmRepository: FarmRepositoryPort,
     private val regionRepository: RegionRepositoryPort,
+    private val mediaService: MediaService,
     private val objectMapper: ObjectMapper
 ) : FarmService {
+
+    /**
+     * Adopt a plot's uploaded photo (if any) and verify its location: promote the staged file, then
+     * check the photo's server-extracted EXIF GPS against the mapped boundary. Returns a triple of
+     * (photoLat, photoLng, verified) — verified is null when the photo carries no GPS or no usable
+     * boundary was drawn (unknown), true/false otherwise. A farmPhoto that isn't an upload key (e.g. a
+     * legacy URL) simply promotes to nothing and yields nulls, keeping old data working.
+     */
+    private suspend fun resolvePhotoVerification(req: FarmRequest): Triple<Double?, Double?, Boolean?> {
+        val media = mediaService.promote(req.farmPhoto) ?: return Triple(null, null, null)
+        val lat = media.exifLat
+        val lng = media.exifLng
+        if (lat == null || lng == null) return Triple(null, null, null)
+        val polygon = req.farmCoordinates?.mapNotNull { p ->
+            val plat = p["lat"] ?: p["latitude"]
+            val plng = p["lng"] ?: p["longitude"]
+            if (plat != null && plng != null) plat to plng else null
+        } ?: emptyList()
+        val verified = if (polygon.size >= 3) GeoUtils.pointInPolygon(lat, lng, polygon) else null
+        return Triple(lat, lng, verified)
+    }
 
     /**
      * Resolve a farm's region: use an explicit regionId if the client sent one, otherwise DERIVE it
@@ -49,6 +73,7 @@ class FarmServiceImpl(
         farms: List<FarmRequest>
     ): List<Farm> = farms.map { req ->
         val existingId = req.id?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        val (photoLat, photoLng, photoVerified) = resolvePhotoVerification(req)
         val farm = Farm(
             id = existingId,
             farmerProfileId = farmerProfileId,
@@ -62,6 +87,9 @@ class FarmServiceImpl(
             lga = req.lga,
             landTenure = req.landTenure,
             farmPhoto = req.farmPhoto,
+            photoLat = photoLat,
+            photoLng = photoLng,
+            photoVerified = photoVerified,
             // JSONB columns: serialize to valid JSON text (adapter wraps as Json.of(...)).
             crops = req.crops?.let { objectMapper.writeValueAsString(it) },
             farmCoordinates = req.farmCoordinates?.let { objectMapper.writeValueAsString(it) },

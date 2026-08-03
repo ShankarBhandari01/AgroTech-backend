@@ -52,6 +52,15 @@ data class FarmEntity(
     @Column("farm_photo")
     val farmPhoto: String? = null,
 
+    @Column("photo_lat")
+    val photoLat: Double? = null,
+
+    @Column("photo_lng")
+    val photoLng: Double? = null,
+
+    @Column("photo_verified")
+    val photoVerified: Boolean? = null,
+
     @Column("crops")
     val crops: Json? = null,
 

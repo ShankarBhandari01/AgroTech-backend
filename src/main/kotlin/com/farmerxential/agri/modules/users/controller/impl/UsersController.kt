@@ -18,6 +18,7 @@ import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import com.farmerxential.agri.modules.users.dto.response.AdminUserResponse
 import com.farmerxential.agri.modules.users.dto.response.UserDetailResponse
+import com.farmerxential.agri.modules.users.dto.response.UserStatsResponse
 import com.farmerxential.agri.core.security.PermissionChecker
 import jakarta.validation.Valid
 import kotlinx.coroutines.reactor.awaitSingle
@@ -62,6 +63,13 @@ class UsersController(
             tenantId, status, effectiveRole, page, limit, search, sortBy, minRisk, scopeCreatedBy, verificationStatus,
         )
         return ApiResponse(success = true, message = "Users fetched successfully.", data = result)
+    }
+
+    override suspend fun getUserStats(
+        @CurrentTenant tenantId: String
+    ): ApiResponse<UserStatsResponse> {
+        val stats = usersService.getUserStats(tenantId)
+        return ApiResponse(success = true, message = "User stats fetched successfully.", data = stats)
     }
 
     override suspend fun getUserById(

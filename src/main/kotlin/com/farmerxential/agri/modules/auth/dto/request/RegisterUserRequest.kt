@@ -29,6 +29,8 @@ data class RegisterUserRequest<T>(
     val address: String? = null,
     val state: String? = null,
     val lga: String? = null,
+    // User-level profile picture (storage key) — applies to every user type, not just farmers.
+    val profilePicture: String? = null,
 
     @field:NotBlank(message = "Password is required")
     @field:Size(min = 8, message = "Password must be at least 8 characters")

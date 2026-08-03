@@ -26,6 +26,14 @@ spring:
 
   webflux:
     base-path: /api/v1
+    multipart:
+      # Photo uploads: spool larger parts to disk rather than buffering in memory, and cap part size.
+      max-in-memory-size: 1MB
+      max-disk-usage-per-part: 12MB
+      max-parts: 8
+  codec:
+    # Ceiling for aggregating a request body into memory (we read the file bytes to hash/EXIF/re-encode).
+    max-in-memory-size: 12MB
   r2dbc:
     url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:agrotech}
     username: ${DB_USER:postgres}
@@ -94,6 +102,17 @@ app:
     # Cookies (accessToken/refreshToken) are marked Secure — never sent over plain HTTP — in any
     # profile except local dev, where the app is served over http://localhost.
     cookie-secure: ${COOKIE_SECURE:true}
+  storage:
+    # Pluggable file storage. `local` writes under base-path; an S3 adapter can replace it via config
+    # with no service changes (FileStoragePort). Staged uploads live under base-path/staging until an
+    # entity save promotes them to base-path/permanent; a sweep GCs un-promoted staging past the TTL.
+    local:
+      base-path: ${STORAGE_BASE_PATH:./data/uploads}
+    max-file-size-bytes: ${STORAGE_MAX_FILE_SIZE_BYTES:8388608}      # 8 MB
+    max-image-dimension: ${STORAGE_MAX_IMAGE_DIMENSION:6000}          # px, guards decompression bombs
+    # JPEG/PNG validate + measure via built-in ImageIO. WebP/HEIC need an extra decoder plugin — follow-up.
+    allowed-content-types: ${STORAGE_ALLOWED_TYPES:image/jpeg,image/png}
+    staging-ttl-hours: ${STORAGE_STAGING_TTL_HOURS:24}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001}
   rate-limit:

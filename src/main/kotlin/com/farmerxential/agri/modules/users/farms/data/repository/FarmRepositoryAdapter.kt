@@ -30,14 +30,16 @@ class FarmRepositoryAdapter(
     private fun FarmEntity.toDomain() = Farm(
         id = id, farmerProfileId = farmerProfileId, tenantId = tenantId, regionId = regionId, farmSize = farmSize,
         latitude = latitude, longitude = longitude, location = location, state = state, lga = lga,
-        landTenure = landTenure, farmPhoto = farmPhoto, crops = crops?.asString(),
+        landTenure = landTenure, farmPhoto = farmPhoto, photoLat = photoLat, photoLng = photoLng,
+        photoVerified = photoVerified, crops = crops?.asString(),
         farmCoordinates = farmCoordinates?.asString(), createdAt = createdAt, updatedAt = updatedAt
     )
 
     private fun Farm.toEntity() = FarmEntity(
         id = id, farmerProfileId = farmerProfileId, tenantId = tenantId, regionId = regionId, farmSize = farmSize,
         latitude = latitude, longitude = longitude, location = location, state = state, lga = lga,
-        landTenure = landTenure, farmPhoto = farmPhoto, crops = crops?.let { Json.of(it) },
+        landTenure = landTenure, farmPhoto = farmPhoto, photoLat = photoLat, photoLng = photoLng,
+        photoVerified = photoVerified, crops = crops?.let { Json.of(it) },
         farmCoordinates = farmCoordinates?.let { Json.of(it) }, createdAt = createdAt, updatedAt = updatedAt
     )
 }

@@ -34,6 +34,11 @@ object Authz {
     const val USERS_DIRECTORY_READ =
         "@permissionChecker.hasAny(authentication, 'users:read', 'users:manage', 'farmers:read', 'farmers:manage')"
 
+    // Photo upload — permission-first: anyone who may create/update a user or farmer may attach a
+    // photo to that record. Single reactive Mono (see USERS_DIRECTORY_READ note).
+    const val FILE_UPLOAD =
+        "@permissionChecker.hasAny(authentication, 'users:create', 'users:update', 'users:manage', 'farmers:create', 'farmers:update', 'farmers:manage')"
+
     const val USERS_MANAGE = "$CHECK$ADMINS', 'users:manage')"
     const val USERS_UPDATE = "$CHECK$ADMINS', 'users:update')"
     const val USERS_DELETE = "$CHECK$ADMINS', 'users:delete')"

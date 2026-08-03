@@ -68,6 +68,9 @@ dependencies {
         "net.logstash.logback:logstash-logback-encoder:8.0"
     )
 
+    // EXIF/GPS metadata extraction for uploaded farm photos (drives server-side location verification).
+    implementation("com.drewnoakes:metadata-extractor:2.19.0")
+
     // OpenAPI / Swagger documentation support for API Contract Interfaces
     implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:2.6.0")
 

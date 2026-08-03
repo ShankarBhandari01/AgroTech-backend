@@ -9,6 +9,7 @@ data class UpdateUserRequest(
     val address: String? = null,
     val state: String? = null,
     val lga: String? = null,
+    val profilePicture: String? = null,
     // Roles the user should have after this edit. Newly-added roles are assigned and their profile
     // created from [userProfile]; roles left out are NOT revoked here (removal keeps the profile/data).
     val roles: List<String>? = null,

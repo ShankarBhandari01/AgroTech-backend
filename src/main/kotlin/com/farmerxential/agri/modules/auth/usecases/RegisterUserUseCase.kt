@@ -46,6 +46,7 @@ class RegisterUserUseCase(
     private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
     private val officeUserProfileRepository: OfficeUserProfileRepositoryPort,
     private val predictionService: PredictionService,
+    private val mediaService: com.farmerxential.agri.infra.storage.MediaService,
     private val eventPublisher: org.springframework.context.ApplicationEventPublisher,
     private val objectMapper: ObjectMapper,
     private val validator: jakarta.validation.Validator
@@ -79,11 +80,14 @@ class RegisterUserUseCase(
                 address = request.address,
                 state = request.state,
                 lga = request.lga,
+                profilePicture = request.profilePicture,
                 passwordHash = passwordEncoder.encode(request.password),
                 createdBy = createdByUuid
             )
         )
         val userId = newUser.id!!
+        // Adopt the staged user-level profile-picture upload (no-op for a blank value / legacy URL).
+        mediaService.promote(request.profilePicture)
 
         val roles = request.roles.ifEmpty { listOf(RoleEnum.FARMER.name) }
         roles.forEach { roleName -> assignRole(userId, roleName) }
@@ -132,7 +136,6 @@ class RegisterUserUseCase(
             Farmer(
                 userId = userId,
                 tenantId = tenantId,
-                profilePicture = fields.profilePicture,
                 nin = fields.nin,
                 gender = fields.gender,
                 dateOfBirth = fields.dateOfBirth?.let { java.time.LocalDate.parse(it).atStartOfDay() },

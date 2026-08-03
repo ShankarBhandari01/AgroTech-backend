@@ -49,13 +49,13 @@ class UserRepositoryAdapter(
 
     private fun UserEntity.toDomain() = User(
         id = id, tenantId = tenantId, firstName = firstName, lastName = lastName, email = email, phone = phone,
-        address = address, state = state, lga = lga, status = status, passwordHash = passwordHash, createdBy = createdBy,
-        createdAt = createdAt, updatedAt = updatedAt
+        address = address, state = state, lga = lga, profilePicture = profilePicture, status = status,
+        passwordHash = passwordHash, createdBy = createdBy, createdAt = createdAt, updatedAt = updatedAt
     )
 
     private fun User.toEntity() = UserEntity(
         id = id, tenantId = tenantId, firstName = firstName, lastName = lastName, email = email, phone = phone,
-        address = address, state = state, lga = lga, status = status, passwordHash = passwordHash, createdBy = createdBy,
-        createdAt = createdAt, updatedAt = updatedAt
+        address = address, state = state, lga = lga, profilePicture = profilePicture, status = status,
+        passwordHash = passwordHash, createdBy = createdBy, createdAt = createdAt, updatedAt = updatedAt
     )
 }

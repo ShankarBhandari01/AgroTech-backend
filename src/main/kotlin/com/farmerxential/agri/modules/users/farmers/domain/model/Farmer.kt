@@ -19,7 +19,6 @@ import java.util.UUID
 data class Farmer(
     val userId: UUID,
     val tenantId: UUID,
-    val profilePicture: String? = null,
     val nin: String? = null,
     val gender: String? = null,
     val dateOfBirth: LocalDateTime? = null,

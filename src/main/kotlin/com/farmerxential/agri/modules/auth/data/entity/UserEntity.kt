@@ -37,6 +37,9 @@ data class UserEntity(
     @Column("lga")
     val lga: String? = null,
 
+    @Column("profile_picture")
+    val profilePicture: String? = null,
+
     @Column("status")
     val status: String = "active",
 

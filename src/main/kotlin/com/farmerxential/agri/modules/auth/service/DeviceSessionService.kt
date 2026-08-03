@@ -64,6 +64,13 @@ interface DeviceSessionService {
 
     /** Online-presence user IDs (backs GET /admin-dashboard/online). */
     suspend fun getOnlineUserIds(): List<String>
+
+    /** Record a live realtime connection (a WebSocket) for a user — makes them appear "online".
+     *  connectionId is the WS session id, so multiple tabs are tracked independently. */
+    fun markOnline(userId: String, connectionId: String)
+
+    /** Drop one realtime connection; the user goes offline once their last connection is gone. */
+    fun markOffline(userId: String, connectionId: String)
 }
 
 @Service
@@ -283,6 +290,20 @@ class DeviceSessionServiceImpl(
         redissonClient.getBucket<String>(previousRefreshKey(sessionId)).delete()
     }
 
+    override fun markOnline(userId: String, connectionId: String) {
+        // A per-user set of live connection ids: adding is idempotent, and the key vanishes on its own
+        // once the set empties (Redis deletes empty collections), so getOnlineUserIds sees only users
+        // with at least one open connection. The TTL is a safety net for a missed disconnect.
+        val set = redissonClient.getSet<String>(onlineKey(userId))
+        set.add(connectionId)
+        set.expire(SESSION_TTL)
+    }
+
+    override fun markOffline(userId: String, connectionId: String) {
+        redissonClient.getSet<String>(onlineKey(userId)).remove(connectionId)
+    }
+
+    private fun onlineKey(userId: String) = "online:$userId"
     private fun sessionKey(sessionId: String) = "user_session:$sessionId"
     private fun refreshKey(sessionId: String) = "refresh_token:$sessionId"
     private fun previousRefreshKey(sessionId: String) = "refresh_token:$sessionId:previous"

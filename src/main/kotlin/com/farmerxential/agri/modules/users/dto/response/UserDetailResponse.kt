@@ -19,6 +19,7 @@ data class UserDetailResponse(
     val address: String?,
     val state: String?,
     val lga: String?,
+    val profilePicture: String?,
     val status: String,
     val roles: List<String>,
     val farmer: FarmerProfileDetail? = null,
@@ -36,7 +37,6 @@ data class FarmerProfileDetail(
     val incomeBand: String?,
     val supportReceived: String?,
     val marketAccess: String?,
-    val profilePicture: String?,
     val verificationStatus: String,
     val farms: List<FarmResponse>,
 )

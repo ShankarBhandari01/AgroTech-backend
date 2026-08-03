@@ -30,9 +30,6 @@ data class FarmerProfileEntity(
     @Column("tenant_id")
     val tenantId: UUID,
 
-    @Column("profile_picture")
-    val profilePicture: String? = null,
-
     @Column("region_id")
     val regionId: UUID? = null,
 

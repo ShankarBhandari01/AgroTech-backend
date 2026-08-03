@@ -20,6 +20,7 @@ data class User(
     val address: String? = null,
     val state: String? = null,
     val lga: String? = null,
+    val profilePicture: String? = null,
     val status: String = "active",
     @JsonIgnore
     val passwordHash: String,

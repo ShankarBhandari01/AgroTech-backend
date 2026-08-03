@@ -33,6 +33,7 @@ import com.farmerxential.agri.modules.users.farms.dto.response.FarmResponse
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.flow.toList
 import org.springframework.stereotype.Service
 import java.util.UUID
@@ -70,6 +71,7 @@ class UsersServiceImpl(
     private val officeUserProfileRepository: OfficeUserProfileRepositoryPort,
     private val regionRepository: RegionRepositoryPort,
     private val specialtyRepository: SpecialtyRepositoryPort,
+    private val permissionChecker: com.farmerxential.agri.core.security.PermissionChecker,
     private val objectMapper: ObjectMapper
 ) : UsersService {
     override suspend fun getUsersForTenant(tenantIdStr: String): Flow<User> {
@@ -232,12 +234,30 @@ class UsersServiceImpl(
         val currentRoles = roleRepository.findRoleNamesByUserId(userId).toList().map { it.uppercase() }.toSet()
         val requestedRoles = request.roles?.map { it.uppercase() }?.toSet() ?: currentRoles
         val newlyAdded = requestedRoles - currentRoles
-        // Privilege-escalation guard: a non-admin editor may only add the FARMER role. They cannot
-        // promote a user to ADMIN/OWNER/etc. via the edit form. Admins are unrestricted.
-        if (!isAdmin && newlyAdded.any { it != RoleEnum.FARMER.name }) {
-            throw org.springframework.security.access.AccessDeniedException(
-                "You can only assign the farmer role. Granting other roles requires an administrator."
-            )
+        // Privilege-escalation guard — PERMISSION-DRIVEN, mirroring createUser: a non-admin editor may
+        // only ADD roles their permissions allow (farmers:create → FARMER; users:create → EXTENSION_WORKER,
+        // OFFICE_USER; users:manage/admin → any). Anything beyond that is 403. Removing/keeping roles is fine.
+        if (newlyAdded.isNotEmpty()) {
+            val isAdminActor = isAdmin ||
+                (authentication != null && permissionChecker.hasAny(authentication, "users:manage").awaitSingle())
+            if (!isAdminActor) {
+                val allowed = mutableSetOf<String>()
+                if (authentication != null) {
+                    if (permissionChecker.hasAny(authentication, "farmers:create", "farmers:manage").awaitSingle()) {
+                        allowed.add(RoleEnum.FARMER.name)
+                    }
+                    if (permissionChecker.hasAny(authentication, "users:create").awaitSingle()) {
+                        allowed.add(RoleEnum.EXTENSION_WORKER.name)
+                        allowed.add(RoleEnum.OFFICE_USER.name)
+                    }
+                }
+                val disallowed = newlyAdded - allowed
+                if (disallowed.isNotEmpty()) {
+                    throw org.springframework.security.access.AccessDeniedException(
+                        "You may add: ${allowed.joinToString(", ").ifEmpty { "no roles" }}. Not permitted: ${disallowed.joinToString(", ")}."
+                    )
+                }
+            }
         }
         newlyAdded.forEach { roleName ->
             roleRepository.findByName(roleName)?.id?.let { roleId -> roleRepository.assignUserRole(userId, roleId) }

@@ -20,6 +20,8 @@ class RegionRepositoryAdapter(
 
     override suspend fun findById(id: UUID): Region? = repository.findById(id)?.toDomain()
 
+    override suspend fun findByName(name: String): Region? = repository.findByNameIgnoreCase(name)?.toDomain()
+
     override suspend fun save(region: Region): Region = repository.save(region.toEntity()).toDomain()
 
     override suspend fun deleteById(id: UUID) = repository.deleteById(id)

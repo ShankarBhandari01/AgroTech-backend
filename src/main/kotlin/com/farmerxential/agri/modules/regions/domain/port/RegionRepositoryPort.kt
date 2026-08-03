@@ -16,6 +16,8 @@ interface RegionRepositoryPort {
     fun findAll(): Flow<Region>
     fun findAllById(ids: Collection<UUID>): Flow<Region>
     suspend fun findById(id: UUID): Region?
+    /** Resolve a region by its name (case-insensitive), e.g. to derive a farm's region from its state. */
+    suspend fun findByName(name: String): Region?
     suspend fun save(region: Region): Region
     suspend fun deleteById(id: UUID)
     suspend fun findFirstForTenant(tenantId: UUID): Region?

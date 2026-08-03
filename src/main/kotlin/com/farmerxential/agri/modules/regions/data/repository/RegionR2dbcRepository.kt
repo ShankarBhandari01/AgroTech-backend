@@ -21,4 +21,9 @@ interface RegionR2dbcRepository : CoroutineCrudRepository<RegionEntity, UUID> {
         """
     )
     suspend fun findFirstForTenant(tenantId: UUID): RegionEntity?
+
+    // Resolve a region by name (case-insensitive) — used to derive a farm's region from its state,
+    // since regions are the 37 Nigerian states/FCT (global, no tenant_id).
+    @Query("SELECT * FROM regions WHERE LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun findByNameIgnoreCase(name: String): RegionEntity?
 }

@@ -38,6 +38,7 @@ interface UsersApi {
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) sortBy: String?,
         @RequestParam(required = false) minRisk: Double?,
+        @RequestParam(required = false) verificationStatus: String?,
         authentication: Authentication
     ): ApiResponse<PagedResponse<AdminUserResponse>>
 

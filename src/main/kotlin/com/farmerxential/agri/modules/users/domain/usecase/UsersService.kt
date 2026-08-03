@@ -39,7 +39,7 @@ import java.util.UUID
 
 interface UsersService {
     suspend fun getUsersForTenant(tenantIdStr: String): Flow<User>
-    suspend fun getAllUsersPaginated(tenantIdStr: String, status: String?, role: String?, page: Int = 1, limit: Int = 10, search: String?, sortBy: String? = null, minRisk: Double? = null, createdBy: UUID? = null): PagedResponse<AdminUserResponse>
+    suspend fun getAllUsersPaginated(tenantIdStr: String, status: String?, role: String?, page: Int = 1, limit: Int = 10, search: String?, sortBy: String? = null, minRisk: Double? = null, createdBy: UUID? = null, verificationStatus: String? = null): PagedResponse<AdminUserResponse>
     suspend fun getUserById(tenantIdStr: String, userId: UUID): User
     /** Full edit-ready view: identity + residential + every role profile the user has (farms included). */
     suspend fun getUserDetail(tenantIdStr: String, userId: UUID): UserDetailResponse
@@ -86,7 +86,8 @@ class UsersServiceImpl(
         search: String?,
         sortBy: String?,
         minRisk: Double?,
-        createdBy: UUID?
+        createdBy: UUID?,
+        verificationStatus: String?
     ): PagedResponse<AdminUserResponse> {
         val tenantUuid = tenantResolver.resolve(tenantIdStr)
             ?: return PagedResponse(emptyList(), page, limit, 0)
@@ -94,10 +95,11 @@ class UsersServiceImpl(
         // Normalise the role filter: uppercase, and treat "all"/blank as no filter.
         val roleFilter = role?.trim()?.takeIf { it.isNotEmpty() && !it.equals("all", ignoreCase = true) }?.uppercase()
         // sortBy=risk orders farmers by vulnerability_score DESC; minRisk drives the high-risk triage filter.
-        // createdBy scopes the result to one creator (used to restrict a farmers:read-only caller to their own farmers).
+        // createdBy scopes to one creator; verificationStatus filters the farmer review queue (e.g. PENDING).
         val sortKey = sortBy?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-        val data = userRepository.findAllByTenantFiltered(tenantUuid, status, roleFilter, search, sortKey, minRisk, createdBy, limit, offset).toList()
-        val total = userRepository.countAllByTenantFiltered(tenantUuid, status, roleFilter, search, minRisk, createdBy)
+        val vStatus = verificationStatus?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val data = userRepository.findAllByTenantFiltered(tenantUuid, status, roleFilter, search, sortKey, minRisk, createdBy, vStatus, limit, offset).toList()
+        val total = userRepository.countAllByTenantFiltered(tenantUuid, status, roleFilter, search, minRisk, createdBy, vStatus)
 
         // Enrich each row with its role names in ONE batched query (userId -> [roleName]) rather
         // than a per-user lookup — so the directory's Roles column isn't empty.

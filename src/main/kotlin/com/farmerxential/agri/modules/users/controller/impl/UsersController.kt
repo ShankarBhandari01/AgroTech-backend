@@ -42,6 +42,7 @@ class UsersController(
         @RequestParam(required = false) search: String?,
         @RequestParam(required = false) sortBy: String?,
         @RequestParam(required = false) minRisk: Double?,
+        @RequestParam(required = false) verificationStatus: String?,
         authentication: Authentication
     ): ApiResponse<PagedResponse<AdminUserResponse>> {
         // A caller who only holds farmers:read (no users:read) may see ONLY farmers, and only the ones
@@ -58,7 +59,7 @@ class UsersController(
             if (privileged) null else runCatching { UUID.fromString(authentication.name) }.getOrNull()
 
         val result = usersService.getAllUsersPaginated(
-            tenantId, status, effectiveRole, page, limit, search, sortBy, minRisk, scopeCreatedBy,
+            tenantId, status, effectiveRole, page, limit, search, sortBy, minRisk, scopeCreatedBy, verificationStatus,
         )
         return ApiResponse(success = true, message = "Users fetched successfully.", data = result)
     }

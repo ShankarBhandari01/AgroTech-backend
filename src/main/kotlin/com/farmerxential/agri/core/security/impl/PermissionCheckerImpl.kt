@@ -1,14 +1,17 @@
 package com.farmerxential.agri.core.security.impl
 
+import com.farmerxential.agri.core.security.CurrentUser
 import com.farmerxential.agri.core.security.PermissionChecker
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.auth.dto.response.RoleWithPermissions
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonTypeRef
 import io.r2dbc.postgresql.codec.Json
+import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactor.mono
 import org.slf4j.LoggerFactory
 import org.springframework.security.core.Authentication
+import org.springframework.security.core.context.ReactiveSecurityContextHolder
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.stereotype.Component
 import reactor.core.publisher.Mono
@@ -42,6 +45,15 @@ class PermissionCheckerImpl(
         } ?: return Mono.just(false)
 
         return mono { checkPermission(userId, required.toList()) }
+    }
+
+    override suspend fun hasAny(user: CurrentUser, vararg required: String): Boolean =
+        checkPermission(user.userId, required.toList())
+
+    override suspend fun hasAnyCurrent(vararg required: String): Boolean {
+        val auth = ReactiveSecurityContextHolder.getContext().awaitFirstOrNull()?.authentication ?: return false
+        val userId = CurrentUser.from(auth)?.userId ?: return false
+        return checkPermission(userId, required.toList())
     }
 
     private suspend fun checkPermission(userId: UUID, required: List<String>): Boolean {

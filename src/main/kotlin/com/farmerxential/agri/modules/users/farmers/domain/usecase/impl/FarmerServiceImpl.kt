@@ -129,7 +129,19 @@ class FarmerServiceImpl(
             verificationStatus = request.status.uppercase(),
             rejectionReason = if (request.status.equals("REJECTED", ignoreCase = true)) request.reason else null
         )
+        val saved = farmerRepository.update(updated)
 
-        return farmerRepository.update(updated)
+        // Keep the account status in lock-step with the verification decision: approving a pending farmer
+        // activates the account (it was disabled at registration); rejecting keeps it disabled.
+        val newUserStatus = when (request.status.uppercase()) {
+            "APPROVED" -> "active"
+            "REJECTED" -> "disabled"
+            else -> null
+        }
+        if (newUserStatus != null) {
+            userRepository.findById(profile.userId)?.let { userRepository.save(it.copy(status = newUserStatus)) }
+        }
+
+        return saved
     }
 }

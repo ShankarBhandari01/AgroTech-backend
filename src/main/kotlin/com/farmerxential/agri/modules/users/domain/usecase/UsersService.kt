@@ -128,7 +128,8 @@ class UsersServiceImpl(
                 farmerSummaries[uid] = FarmerSummary(
                     riskScore = farmer?.vulnerabilityScore ?: 0.0,
                     lga = farms.firstOrNull { !it.lga.isNullOrBlank() }?.lga,
-                    farmCount = farms.size
+                    farmCount = farms.size,
+                    verificationStatus = farmer?.verificationStatus ?: "PENDING"
                 )
             }
             if (userRoles.contains(RoleEnum.EXTENSION_WORKER.name)) {

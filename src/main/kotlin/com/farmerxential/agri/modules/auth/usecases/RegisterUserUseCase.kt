@@ -162,6 +162,12 @@ class RegisterUserUseCase(
             logger.error("Failed to enqueue vulnerability prediction for farmer ${savedFarmer.userId}", e)
         }
 
+        // A pending (non-auto-approved) farmer's account stays DISABLED until an admin approves — so it
+        // can't be used before verification. Approval flips it back to active (see updateVerificationStatus).
+        if (!autoApprove) {
+            userRepository.findById(userId)?.let { userRepository.save(it.copy(status = "disabled")) }
+        }
+
         // A farmer that wasn't auto-approved needs admin review — publish a domain event; the
         // @EventListener (see PredictionEvents) turns it into a realtime, admin-targeted notification.
         if (!autoApprove) {

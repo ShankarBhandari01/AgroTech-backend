@@ -7,6 +7,7 @@ import com.farmerxential.agri.modules.auth.dto.AuthUserProjection
 import com.farmerxential.agri.modules.auth.dto.CurrentUserProjection
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
 import org.springframework.stereotype.Component
 import java.util.UUID
 
@@ -34,6 +35,9 @@ class UserRepositoryAdapter(
         repository.countAllByTenantFiltered(tenantId, status, role, search, minRisk, createdBy, verificationStatus)
 
     override suspend fun countByTenantId(tenantId: UUID): Long = repository.countByTenantId(tenantId)
+
+            override suspend fun getUserStatsCounts(tenantId: UUID): Map<String, Long> =
+                repository.getUserStats(tenantId).toList().associate { it.metric to it.cnt }
 
     override suspend fun save(user: User): User = repository.save(user.toEntity()).toDomain()
 

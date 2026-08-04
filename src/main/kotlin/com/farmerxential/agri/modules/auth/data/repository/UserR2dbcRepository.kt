@@ -3,6 +3,7 @@ package com.farmerxential.agri.modules.auth.data.repository
 import com.farmerxential.agri.modules.auth.data.entity.UserEntity
 import com.farmerxential.agri.modules.auth.dto.AuthUserProjection
 import com.farmerxential.agri.modules.auth.dto.CurrentUserProjection
+import com.farmerxential.agri.modules.auth.dto.UserStatCountProjection
 import kotlinx.coroutines.flow.Flow
 import org.springframework.data.r2dbc.repository.Query
 import org.springframework.data.repository.kotlin.CoroutineCrudRepository
@@ -96,6 +97,38 @@ interface UserR2dbcRepository : CoroutineCrudRepository<UserEntity, UUID> {
     suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, minRisk: Double?, createdBy: UUID?, verificationStatus: String?): Long
 
     suspend fun countByTenantId(tenantId: UUID): Long
+
+    /**
+     * All admin directory stat-card counts in ONE query: the tenant's users are scanned once in a CTE,
+     * scalar cards come from COUNT(*) FILTER, and per-role counts (a user may hold several roles) are
+     * UNION ALL'd on with their own GROUP BY. 'disabled' is the plain count of deactivated accounts;
+     * a pending farmer that's disabled counts in both 'disabled' and 'pendingReview' (it is genuinely both).
+     */
+    @Query(
+        """
+        WITH scoped AS (
+            SELECT u.id, u.status,
+                EXISTS(
+                    SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+                    WHERE ur.user_id = u.id AND r.name = 'FARMER'
+                ) AS is_farmer,
+                fp.verification_status AS vstatus
+            FROM users u
+            LEFT JOIN farmer_profiles fp ON fp.user_id = u.id
+            WHERE u.tenant_id = :tenantId
+        )
+        SELECT 'total' AS metric, count(*)::bigint AS cnt FROM scoped
+        UNION ALL SELECT 'active', count(*) FILTER (WHERE status = 'active') FROM scoped
+        UNION ALL SELECT 'disabled', count(*) FILTER (WHERE status = 'disabled') FROM scoped
+        UNION ALL SELECT 'pendingReview', count(*) FILTER (WHERE is_farmer AND vstatus = 'PENDING') FROM scoped
+        UNION ALL SELECT 'role:' || r.name, count(DISTINCT ur.user_id)
+            FROM user_roles ur
+            JOIN roles r ON r.id = ur.role_id
+            JOIN scoped s ON s.id = ur.user_id
+            GROUP BY r.name
+    """
+    )
+    fun getUserStats(tenantId: UUID): Flow<UserStatCountProjection>
 
     suspend fun deleteAllByTenantId(tenantId: UUID)
 }

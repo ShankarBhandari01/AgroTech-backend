@@ -175,29 +175,20 @@ class UsersServiceImpl(
     override suspend fun getUserStats(tenantIdStr: String): UserStatsResponse {
         val tenantUuid = tenantResolver.resolve(tenantIdStr)
             ?: return UserStatsResponse(0, 0, 0, emptyMap(), 0)
-        // Every count reuses the SAME countAllByTenantFiltered the list uses, so a card and the
-        // filtered list it drives can never disagree. Counts are cheap COUNT(*) queries; run them
-        // concurrently rather than serially.
-        return coroutineScope {
-            val total = async { userRepository.countAllByTenantFiltered(tenantUuid, null, null, null, null, null, null) }
-            val active = async { userRepository.countAllByTenantFiltered(tenantUuid, "active", null, null, null, null, null) }
-            val disabledTotal = async { userRepository.countAllByTenantFiltered(tenantUuid, "disabled", null, null, null, null, null) }
-            val pending = async { userRepository.countAllByTenantFiltered(tenantUuid, null, RoleEnum.FARMER.name, null, null, null, FarmerVerificationStatus.PENDING.name) }
-            val byRole = RoleEnum.values().map { it.name }.associateWith { roleName ->
-                async { userRepository.countAllByTenantFiltered(tenantUuid, null, roleName, null, null, null, null) }
-            }
-            // Pending farmers are created with status="disabled", so they'd otherwise be counted in BOTH
-            // the disabled card and pendingReview. Report `disabled` net of the review queue so the two
-            // cards don't overlap (deactivated/rejected accounts vs. farmers still awaiting verification).
-            val pendingCount = pending.await()
-            UserStatsResponse(
-                total = total.await(),
-                active = active.await(),
-                disabled = (disabledTotal.await() - pendingCount).coerceAtLeast(0),
-                byRole = byRole.mapValues { it.value.await() }.filterValues { it > 0 },
-                pendingReview = pendingCount
-            )
-        }
+        // One consolidated query (single table scan) returns every card's count keyed by metric,
+        // instead of a dozen concurrent COUNT round-trips. `disabled` already excludes farmers awaiting
+        // review (see the query); those surface under pendingReview.
+        val c = userRepository.getUserStatsCounts(tenantUuid)
+        val byRole = RoleEnum.values().map { it.name }
+            .associateWith { roleName -> c["role:$roleName"] ?: 0L }
+            .filterValues { it > 0 }
+        return UserStatsResponse(
+            total = c["total"] ?: 0,
+            active = c["active"] ?: 0,
+            disabled = c["disabled"] ?: 0,
+            byRole = byRole,
+            pendingReview = c["pendingReview"] ?: 0
+        )
     }
 
     override suspend fun getUserById(tenantIdStr: String, userId: UUID): User {

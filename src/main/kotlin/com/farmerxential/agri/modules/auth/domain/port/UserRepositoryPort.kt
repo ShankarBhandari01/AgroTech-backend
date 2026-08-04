@@ -15,6 +15,8 @@ interface UserRepositoryPort {
     fun findAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, sortBy: String?, minRisk: Double?, createdBy: UUID?, verificationStatus: String?, limit: Int, offset: Int): Flow<User>
     suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, minRisk: Double?, createdBy: UUID?, verificationStatus: String?): Long
     suspend fun countByTenantId(tenantId: UUID): Long
+    /** All directory stat-card counts in one query, keyed by metric ('total','active','disabled','pendingReview','role:<NAME>'). */
+    suspend fun getUserStatsCounts(tenantId: UUID): Map<String, Long>
     suspend fun save(user: User): User
     suspend fun delete(user: User)
     suspend fun deleteAllByTenantId(tenantId: UUID)

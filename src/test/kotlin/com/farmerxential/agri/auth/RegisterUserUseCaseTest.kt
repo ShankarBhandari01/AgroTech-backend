@@ -44,6 +44,7 @@ class RegisterUserUseCaseTest {
     private lateinit var farmService: FarmService
     private lateinit var mediaService: com.farmerxential.agri.infra.storage.MediaService
     private lateinit var eventPublisher: org.springframework.context.ApplicationEventPublisher
+    private lateinit var referenceNumberService: com.farmerxential.agri.modules.auth.usecases.ReferenceNumberService
     private lateinit var useCase: RegisterUserUseCase
 
     private val tenantIdHeader = "farmerxential-org"
@@ -62,13 +63,16 @@ class RegisterUserUseCaseTest {
         farmService = mockk()
         mediaService = mockk()
         eventPublisher = mockk(relaxed = true)
+        referenceNumberService = mockk()
         coEvery { farmService.saveFarmsForFarmer(any(), any(), any()) } returns emptyList()
         coEvery { mediaService.promote(any()) } returns null
+        coEvery { referenceNumberService.generate(any(), any()) } returns "FX-FRM-000001"
 
         useCase = RegisterUserUseCase(
             userRepository, roleRepository, tenantResolver, tenantSettingsRepository,
             farmerRepository, farmService, extensionWorkerRepository,
             officeUserProfileRepository, predictionService, mediaService, eventPublisher,
+            referenceNumberService,
             jacksonObjectMapper(),
             jakarta.validation.Validation.buildDefaultValidatorFactory().validator
         )
@@ -236,5 +240,23 @@ class RegisterUserUseCaseTest {
         // Assert
         assertEquals(userId, result.id)
         coVerify(exactly = 0) { roleRepository.assignUserRole(any(), any()) }
+    }
+
+    @Test
+    fun `execute assigns the generated reference number to the saved user`() = runTest {
+        val userId = UUID.randomUUID()
+        val slot = io.mockk.slot<com.farmerxential.agri.modules.auth.domain.model.User>()
+        coEvery { userRepository.save(capture(slot)) } answers { slot.captured.copy(id = userId) }
+        coEvery { roleRepository.findByName(any()) } returns null   // skip role/profile side-effects
+
+        useCase.execute(
+            RegisterUserRequest<Unit>(
+                firstName = "Jane", lastName = "Doe", email = "jane3@example.com",
+                phone = "555", password = "pw", roles = listOf(RoleEnum.FARMER.name)
+            ),
+            tenantIdHeader
+        )
+
+        assertEquals("FX-FRM-000001", slot.captured.referenceNo)
     }
 }

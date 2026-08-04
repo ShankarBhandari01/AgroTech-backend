@@ -48,6 +48,7 @@ class RegisterUserUseCase(
     private val predictionService: PredictionService,
     private val mediaService: com.farmerxential.agri.infra.storage.MediaService,
     private val eventPublisher: org.springframework.context.ApplicationEventPublisher,
+    private val referenceNumberService: ReferenceNumberService,
     private val objectMapper: ObjectMapper,
     private val validator: jakarta.validation.Validator
 ) {
@@ -70,6 +71,9 @@ class RegisterUserUseCase(
             try { UUID.fromString(it) } catch (e: Exception) { null }
         }
 
+        val roles = request.roles.ifEmpty { listOf(RoleEnum.FARMER.name) }
+        // Memorable per-user reference number, allocated inside this transaction (null for guests).
+        val referenceNo = referenceNumberService.generate(tenantUuid, roles)
         val newUser = userRepository.save(
             User(
                 tenantId = tenantUuid,
@@ -81,6 +85,7 @@ class RegisterUserUseCase(
                 state = request.state,
                 lga = request.lga,
                 profilePicture = request.profilePicture,
+                referenceNo = referenceNo,
                 passwordHash = passwordEncoder.encode(request.password),
                 createdBy = createdByUuid
             )
@@ -89,7 +94,6 @@ class RegisterUserUseCase(
         // Adopt the staged user-level profile-picture upload (no-op for a blank value / legacy URL).
         mediaService.promote(request.profilePicture)
 
-        val roles = request.roles.ifEmpty { listOf(RoleEnum.FARMER.name) }
         roles.forEach { roleName -> assignRole(userId, roleName) }
 
         request.userProfile?.let { profile ->

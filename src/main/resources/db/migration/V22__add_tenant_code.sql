@@ -20,5 +20,15 @@ SET code = CASE WHEN d.rn = 1 THEN d.raw ELSE d.raw || (d.rn - 1)::text END
 FROM deduped d
 WHERE t.id = d.id;
 
+-- The platform's primary tenant uses the branded short code FX instead of the slug-derived default
+-- ("FARM"), so its user reference numbers read FX-FRM-000123. This MUST run before V23 mints
+-- reference numbers, since those embed the code and can't be re-derived afterward. Guarded so it is a
+-- no-op if the tenant is absent or another tenant already holds FX.
+UPDATE tenants
+SET code = 'FX'
+WHERE slug = 'farmerxential-org'
+  AND code IS DISTINCT FROM 'FX'
+  AND NOT EXISTS (SELECT 1 FROM tenants x WHERE x.code = 'FX' AND x.slug <> 'farmerxential-org');
+
 ALTER TABLE tenants ALTER COLUMN code SET NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tenants_code ON tenants (code);

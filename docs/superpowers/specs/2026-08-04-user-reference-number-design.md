@@ -43,24 +43,38 @@ FX-FRM-000123      FX-STF-000045
 - Sequence is **per (tenant, population)** — restarts at 1 for each org, so numbers stay
   small and memorable.
 
-### Tenant component — QUEUED, decision needed
+### Tenant component (decided: short tenant code)
 
-Tenants already have a `slug` (`NOT NULL`, `^[a-z0-9-]+$`, e.g. `farmerxential-org`, used
-by `findBySlug`). Two ways to derive the leading segment:
+A dedicated short **`tenants.code`** leads the ID, so numbers stay memorable
+(`FX-FRM-000123`, not the long slug). Tenants already have a `slug`
+(`NOT NULL`, `^[a-z0-9-]+$`, e.g. `farmerxential-org`); the code is derived from it but
+kept short:
 
-| Option | Example | Trade-off |
-|--------|---------|-----------|
-| **A. New short `tenant.code`** *(recommend)* | `FX-FRM-000123` | Add a 2–5 char uppercase code on `tenants` (unique, set at creation, defaulted from the slug). Keeps IDs genuinely memorable. Costs one column + a backfill for existing tenants. |
-| B. Uppercased `slug` as-is | `FARMERXENTIAL-ORG-FRM-000123` | Zero new schema, but long slugs defeat the "memorable" goal and make the numeric part hard to read. |
+```sql
+tenants.code   VARCHAR(6)   -- 2–6 chars, ^[A-Z0-9]+$ (no hyphens), globally UNIQUE
+```
 
-Recommendation: **A** — a dedicated short tenant code, defaulted from the slug at tenant
-creation and editable by an admin, since memorability is the whole point. This adds a
-small amount of tenant-side work (column + backfill + expose on tenant create/edit) that
-must be resolved before the reference-number work can format IDs.
+- **Set at tenant creation**, defaulted from the slug (see below), overridable in the
+  create request; **globally unique** (it must identify exactly one org across the
+  platform, since it leads a self-describing ID).
+- **Treated as immutable after creation** — editing it is *out of scope* here. This is
+  deliberate: `users.reference_no` stores the full formatted string, so a code change
+  would strand every already-issued number. Freezing the code keeps every user's ID
+  stable for life.
+- **No hyphens** in the code, so the three ID segments (`CODE-PREFIX-SEQ`) parse
+  unambiguously by splitting on `-`.
+
+**Default derivation from slug** (at creation and in the tenant backfill): uppercase the
+slug, drop non-alphanumerics, take the first 4 chars; on collision, append the smallest
+digit that makes it unique. Example: `farmerxential-org` → `FARM`. Admins may pass a
+nicer code (e.g. `FX`) in the create request instead. Uniqueness is enforced by a
+constraint regardless of source.
+
 - Zero-padded to a **minimum** width of 6 digits (capacity 999,999 before it grows to 7
   digits; padding is a minimum, never a truncation).
-- **Unique within a tenant** — the same string may recur across tenants (per-tenant
-  sequence). Enforced by `UNIQUE (tenant_id, reference_no)`.
+- **Globally unique string** — the leading tenant code (itself globally unique) makes the
+  full `reference_no` unique across the whole platform, even though the numeric sequence
+  is per (tenant, population). Guarded by `UNIQUE (tenant_id, reference_no)`.
 - **Immutable** — assigned once at user creation, never changed by any edit or role
   change.
 
@@ -70,16 +84,15 @@ One column on `users` (role-agnostic home; keeping it on `users` — not a role 
 table — means it survives any role change):
 
 ```sql
-users.reference_no   TEXT   -- "FX-FRM-000123" / "FX-STF-000045"; NULL for guests
+users.reference_no   TEXT   -- full string "FX-FRM-000123" / "FX-STF-000045"; NULL for guests
 UNIQUE (tenant_id, reference_no)   -- partial index WHERE reference_no IS NOT NULL
 ```
 
-> **Format-dependent details** — the concrete stored string and the backfill's
-> sequence-parsing (`substring(...)` below) assume the layout `<TENANT>-<PREFIX>-<seq>`
-> and are finalized once the tenant-component decision (A vs B above) lands. The
-> generation mechanism, counter table, and per-(tenant,population) uniqueness are
-> **unaffected** — the tenant segment is presentation only; the sequence is already
-> per tenant.
+`reference_no` stores the **full formatted string** (`CODE-PREFIX-SEQ`), denormalized so
+reads never need to re-join the tenant. Because the tenant code is immutable, this string
+never goes stale. The generation mechanism, counter table, and per-(tenant,population)
+uniqueness are independent of the tenant segment — the code is a presentation prefix; the
+sequence itself is per (tenant, population).
 
 A counter table holds the per-population high-water mark per tenant:
 
@@ -139,17 +152,49 @@ are known, derive the population, allocate the next sequence, format, and set
 `users.reference_no`, all within the existing `@Transactional`. Guest-only users are
 left `NULL`.
 
-**Existing users (backfill migration, V22)** — classify each user by their current roles,
-number them per `(tenant, population)` ordered by `created_at, id`, format, and write
-`reference_no`; then seed `reference_counters` to the max sequence handed out per
-`(tenant, population)`. Only fills `NULL`s, so it is safe to re-run.
+**Migrations run in two ordered steps — tenant code is a prerequisite of the reference
+numbers (which embed it).**
 
-Backfill sketch:
+**V22 — tenant code.** Add `tenants.code`, backfill each existing tenant a unique code
+derived from its slug (uppercase, alnum-only, first 4 chars; append the smallest digit on
+collision), then enforce `NOT NULL` + `UNIQUE`.
+
+```sql
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS code VARCHAR(6);
+
+-- Deterministic default from slug, de-duplicated by row_number over collisions.
+WITH base AS (
+    SELECT id, upper(left(regexp_replace(slug, '[^a-zA-Z0-9]', '', 'g'), 4)) AS raw
+    FROM tenants WHERE code IS NULL
+),
+deduped AS (
+    SELECT id, raw,
+        row_number() OVER (PARTITION BY raw ORDER BY id) AS rn
+    FROM base
+)
+UPDATE tenants t
+SET code = CASE WHEN d.rn = 1 THEN d.raw ELSE d.raw || (d.rn - 1)::text END
+FROM deduped d WHERE t.id = d.id;
+
+ALTER TABLE tenants ALTER COLUMN code SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tenants_code ON tenants (code);
+```
+
+> Collision handling above is best-effort for the common case; a tenant whose derived
+> code + digit still collides (rare) is resolved manually before the `UNIQUE` index is
+> added. The implementation plan calls this out as a migration pre-check.
+
+**V23 — reference numbers.** Classify each user by current roles, number them per
+`(tenant, population)` in signup order, write the full `CODE-PREFIX-SEQ` string, and seed
+`reference_counters` to the max sequence per `(tenant, population)`. Fills only `NULL`s.
 
 ```sql
 ALTER TABLE users ADD COLUMN IF NOT EXISTS reference_no TEXT;
 
-CREATE TABLE IF NOT EXISTS reference_counters (...);   -- as above
+CREATE TABLE IF NOT EXISTS reference_counters (
+    tenant_id UUID NOT NULL, population VARCHAR(16) NOT NULL,
+    last_seq BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (tenant_id, population)
+);
 
 WITH classified AS (
     SELECT u.id, u.tenant_id, u.created_at,
@@ -171,14 +216,17 @@ numbered AS (
     FROM classified WHERE population IS NOT NULL
 )
 UPDATE users u
-SET reference_no = CASE n.population WHEN 'FARMER' THEN 'FRM-' ELSE 'STF-' END
-                   || lpad(n.seq::text, 6, '0')
-FROM numbered n WHERE u.id = n.id;
+SET reference_no = t.code || '-'
+                   || CASE n.population WHEN 'FARMER' THEN 'FRM' ELSE 'STF' END
+                   || '-' || lpad(n.seq::text, 6, '0')
+FROM numbered n JOIN tenants t ON t.id = n.tenant_id
+WHERE u.id = n.id;
 
+-- Seed counters. Population + seq parse from the fixed 2nd/3rd '-'-segments (code has no '-').
 INSERT INTO reference_counters (tenant_id, population, last_seq)
 SELECT tenant_id,
-       CASE WHEN reference_no LIKE 'FRM-%' THEN 'FARMER' ELSE 'STAFF' END,
-       MAX(substring(reference_no FROM 5)::bigint)
+       CASE split_part(reference_no, '-', 2) WHEN 'FRM' THEN 'FARMER' ELSE 'STAFF' END,
+       MAX(split_part(reference_no, '-', 3)::bigint)
 FROM users WHERE reference_no IS NOT NULL
 GROUP BY tenant_id, 2
 ON CONFLICT (tenant_id, population) DO UPDATE SET last_seq = EXCLUDED.last_seq;
@@ -189,15 +237,28 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_users_tenant_reference_no
 
 ## Components
 
+Reference-number side:
+
 - **`ReferenceCounterRepository`** — one method: `allocateNext(tenantId, population): Long`
   backed by the upsert-returning query above.
-- **`ReferenceNumberService`** — derives population from a role set, calls
-  `allocateNext`, and formats `<prefix>-<lpad seq>`. Single responsibility: turn
-  (tenant, roles) into a formatted reference number, or `null` for guests.
+- **`ReferenceNumberService`** — turns (tenant, roles) into a formatted reference number
+  or `null` (guests): derives population from the role set, looks up the tenant `code`,
+  allocates the next sequence, and formats `<code>-<prefix>-<lpad seq>`. Single
+  responsibility.
 - **`RegisterUserUseCase`** — calls the service after user + role assignment, sets
   `reference_no` on the user within the transaction.
 - **Prefix/population mapping** lives in one place (a small enum or object) so it is not
   duplicated between the service and the migration.
+
+Tenant side (prerequisite):
+
+- **`tenants.code`** column + V22 migration/backfill (above).
+- **`Tenant` model / `TenantEntity` / adapter** carry `code`.
+- **`CreateTenantRequest`** gains an optional `code` (validated `^[A-Z0-9]{2,6}$`); when
+  omitted, `TenantService` derives the default from the slug (same rule as the backfill)
+  and ensures uniqueness. Code is not editable after creation (out of scope), matching the
+  immutability requirement.
+- Tenant read responses expose `code`.
 
 ## API surface (read-only)
 
@@ -231,11 +292,15 @@ test asserting an edit leaves it unchanged, including when a role is added.
 ## Testing
 
 - **Unit** — population derivation (`{FARMER}`→FARMER, `{EXTENSION_WORKER}`→STAFF,
-  `{FARMER, ADMIN}`→FARMER, `{GUEST}`→null); format helper (prefix + 6-wide zero-pad).
+  `{FARMER, ADMIN}`→FARMER, `{GUEST}`→null); format helper (`code-prefix-` + 6-wide
+  zero-pad → `FX-FRM-000123`); tenant-code default derivation from slug + collision
+  suffixing.
 - **Concurrency** — two simultaneous allocations for the same (tenant, population) return
   distinct, consecutive numbers.
-- **Registration** — a new farmer gets `FRM-…`, a new office/extension/admin user gets
-  `STF-…`, a guest gets `NULL`.
+- **Registration** — a new farmer gets `FX-FRM-…`, a new office/extension/admin user gets
+  `FX-STF-…`, a guest gets `NULL`.
+- **Tenant code** — create-tenant with an explicit `code` uses it; without one, derives a
+  unique default; duplicate code is rejected.
 - **Immutability** — editing a user (including adding a role) leaves `reference_no`
   unchanged.
 - **Backfill** — assigns unique per-(tenant,population) numbers in signup order and seeds

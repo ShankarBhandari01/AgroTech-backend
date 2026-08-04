@@ -306,6 +306,25 @@ test asserting an edit leaves it unchanged, including when a role is added.
 - **Backfill** — assigns unique per-(tenant,population) numbers in signup order and seeds
   the counter to the max (verified against a seeded dataset).
 
+## Implementation sequencing (two plans)
+
+This design ships as **two sequential implementation plans** — the tenant code is a hard
+prerequisite of the reference numbers (which embed it), so it lands and stabilizes first.
+
+**Plan 1 — Tenant code.** `tenants.code` column + V22 migration/backfill (unique,
+immutable, slug-derived default); `Tenant` model / entity / adapter; `CreateTenantRequest`
+optional `code` with slug-derived default + uniqueness in `TenantService`; expose `code`
+on tenant read responses; tests. Ships and merges independently — no user-facing reference
+numbers yet, so it's safe on its own.
+
+**Plan 2 — Reference numbers.** Depends on Plan 1. `users.reference_no` + `reference_counters`
++ V23 migration/backfill; `ReferenceCounterRepository`; `ReferenceNumberService` (population
+derivation + tenant-code lookup + format); wire into `RegisterUserUseCase`; add `referenceNo`
+to `User`/`UserEntity`/adapter, `AdminUserResponse`, `UserDetailResponse`, `CurrentUserResponse`;
+immutability guard; tests.
+
+Each plan gets its own implementation-plan document and is built/verified before the next.
+
 ## Out of scope
 
 - The existing manual `office_user_profiles.employee_code` (hand-typed HR text) is **not**

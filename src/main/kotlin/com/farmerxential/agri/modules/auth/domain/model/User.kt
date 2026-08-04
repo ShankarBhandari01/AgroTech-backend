@@ -21,6 +21,7 @@ data class User(
     val state: String? = null,
     val lga: String? = null,
     val profilePicture: String? = null,
+    val referenceNo: String? = null,
     val status: String = "active",
     @JsonIgnore
     val passwordHash: String,

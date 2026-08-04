@@ -40,6 +40,9 @@ data class UserEntity(
     @Column("profile_picture")
     val profilePicture: String? = null,
 
+    @Column("reference_no")
+    val referenceNo: String? = null,
+
     @Column("status")
     val status: String = "active",
 

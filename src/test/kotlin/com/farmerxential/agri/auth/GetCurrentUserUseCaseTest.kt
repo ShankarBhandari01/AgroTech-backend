@@ -56,7 +56,7 @@ class GetCurrentUserUseCaseTest {
             firstName = "Amina",
             lastName = "Bello",
             phone = "08011112222",
-            status = "active",
+            status = "active", referenceNo = "FX-FRM-000001",
             tenant = Json.of("""{"id":"$tenantId","name":"Farmerxential","slug":"farmerxential-org","status":"ACTIVE","type":"COMPANY"}"""),
             roles = Json.of("""[{"id":"$roleId","name":"FARMER","description":"Farmer role","permissions":[{"id":"$permissionId","name":"FARMERS_READ","description":"Read farmers"}]}]"""),
             extensionWorker = null,
@@ -83,7 +83,7 @@ class GetCurrentUserUseCaseTest {
         val regionId = UUID.randomUUID()
         coEvery { userRepository.getCurrentUserProfile(userId) } returns CurrentUserProjection(
             userId = userId, email = null, firstName = "Farmer", lastName = "Two",
-            phone = "080", status = "active",
+            phone = "080", status = "active", referenceNo = "FX-FRM-000001",
             tenant = null, roles = Json.of("[]"), extensionWorker = null,
             farmer = Json.of("""{"verificationStatus":"APPROVED","vulnerabilityScore":42.0,"regionId":"$regionId","region":{"id":"$regionId","name":"Kaduna Central","district":"Kaduna North"}}"""),
             officeProfile = null
@@ -101,7 +101,7 @@ class GetCurrentUserUseCaseTest {
         val specialtyId = UUID.randomUUID()
         coEvery { userRepository.getCurrentUserProfile(userId) } returns CurrentUserProjection(
             userId = userId, email = null, firstName = "Agent", lastName = "One",
-            phone = "080", status = "active",
+            phone = "080", status = "active", referenceNo = "FX-FRM-000001",
             tenant = null, roles = Json.of("[]"),
             extensionWorker = Json.of("""{"regionId":"$regionId","activeCases":5,"region":{"id":"$regionId","name":"Kano South","district":"Kano"},"specialties":[{"id":"$specialtyId","name":"Irrigation","description":null}]}"""),
             farmer = null, officeProfile = null
@@ -118,7 +118,7 @@ class GetCurrentUserUseCaseTest {
     fun `deserializes office profile`() = runTest {
         coEvery { userRepository.getCurrentUserProfile(userId) } returns CurrentUserProjection(
             userId = userId, email = null, firstName = "Office", lastName = "User",
-            phone = "080", status = "active",
+            phone = "080", status = "active", referenceNo = "FX-FRM-000001",
             tenant = null, roles = Json.of("[]"), extensionWorker = null, farmer = null,
             officeProfile = Json.of("""{"employeeCode":"EMP-1","jobTitle":"Coordinator","department":null,"designation":null}""")
         )

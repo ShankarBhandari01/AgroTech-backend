@@ -11,6 +11,7 @@ data class CurrentUserProjection(
     val lastName: String,
     val phone: String,
     val status: String,
+    val referenceNo: String?,
     val tenant: Json?,
     val roles: Json,
     val extensionWorker: Json?,

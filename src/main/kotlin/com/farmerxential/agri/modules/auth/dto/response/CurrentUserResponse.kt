@@ -51,6 +51,7 @@ data class CurrentUserResponse(
     val lastName: String,
     val phone: String,
     val status: String,
+    val referenceNo: String?,
     val tenant: TenantSummary?,
     val roles: List<RoleWithPermissions>,
     val extensionWorkerProfile: ExtensionWorkerProfileSummary?,

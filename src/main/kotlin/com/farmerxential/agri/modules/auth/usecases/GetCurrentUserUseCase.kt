@@ -43,6 +43,7 @@ class GetCurrentUserUseCase(
             lastName = row.lastName,
             phone = row.phone,
             status = row.status,
+            referenceNo = row.referenceNo,
             tenant = row.tenant?.toObject<TenantSummary>(),
             roles = row.roles.toObject<List<RoleWithPermissions>>(),
             extensionWorkerProfile = row.extensionWorker?.toObject<ExtensionWorkerProfileSummary>(),

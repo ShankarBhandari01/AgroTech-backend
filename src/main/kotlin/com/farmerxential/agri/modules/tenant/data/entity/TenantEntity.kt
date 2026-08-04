@@ -24,6 +24,9 @@ data class TenantEntity(
     @Column("slug")
     val slug: String,
 
+    @Column("code")
+    val code: String,
+
     @Column("status")
     val status: TenantStatus = TenantStatus.ACTIVE,
 

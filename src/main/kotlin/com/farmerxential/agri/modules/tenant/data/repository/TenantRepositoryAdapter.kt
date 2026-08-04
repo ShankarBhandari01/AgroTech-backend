@@ -19,6 +19,8 @@ class TenantRepositoryAdapter(
 
     override suspend fun findBySlug(slug: String): Tenant? = repository.findBySlug(slug)?.toDomain()
 
+    override suspend fun findByCode(code: String): Tenant? = repository.findByCode(code)?.toDomain()
+
     override suspend fun findFirstByType(type: String): Tenant? = repository.findFirstByType(type)?.toDomain()
 
     override fun findAllFiltered(status: String?, type: String?, search: String?, limit: Int, offset: Int): Flow<Tenant> =
@@ -27,8 +29,8 @@ class TenantRepositoryAdapter(
     override suspend fun countAllFiltered(status: String?, type: String?, search: String?): Long =
         repository.countAllFiltered(status, type, search)
 
-    override suspend fun insertTenant(name: String, slug: String, status: String, type: String): Tenant =
-        repository.insertTenant(name, slug, status, type).toDomain()
+    override suspend fun insertTenant(name: String, slug: String, code: String, status: String, type: String): Tenant =
+        repository.insertTenant(name, slug, code, status, type).toDomain()
 
     override suspend fun updateTenantRow(id: UUID, name: String, slug: String, status: String, type: String): Tenant? =
         repository.updateTenantRow(id, name, slug, status, type)?.toDomain()
@@ -36,6 +38,7 @@ class TenantRepositoryAdapter(
     override suspend fun deleteById(id: UUID) = repository.deleteById(id)
 
     private fun TenantEntity.toDomain() = Tenant(
-        id = id, name = name, slug = slug, status = status, type = type, createdAt = createdAt, updatedAt = updatedAt
+        id = id, name = name, slug = slug, code = code, status = status, type = type,
+        createdAt = createdAt, updatedAt = updatedAt
     )
 }

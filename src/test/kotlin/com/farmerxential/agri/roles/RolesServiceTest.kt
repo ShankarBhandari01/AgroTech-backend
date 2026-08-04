@@ -52,7 +52,7 @@ class RolesServiceTest {
         // Arrange
         val name = "AGRICULTURAL_OFFICER"
         val platformTenantId = UUID.randomUUID()
-        val platformTenant = Tenant(id = platformTenantId, name = "farmerxential", slug = "farmerxential-org")
+        val platformTenant = Tenant(id = platformTenantId, name = "farmerxential", slug = "farmerxential-org", code = "FARM")
         val mockRole = Role(
             id = UUID.randomUUID(),
             tenantId = platformTenantId,

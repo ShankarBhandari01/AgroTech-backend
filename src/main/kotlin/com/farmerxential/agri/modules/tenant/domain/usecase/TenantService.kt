@@ -2,6 +2,7 @@ package com.farmerxential.agri.modules.tenant.domain.usecase
 
 import com.farmerxential.agri.core.enums.TenantStatus
 import com.farmerxential.agri.modules.tenant.domain.model.Tenant
+import com.farmerxential.agri.modules.tenant.domain.model.TenantCode
 import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
 import com.farmerxential.agri.modules.tenant.dto.request.CreateTenantRequest
 import kotlinx.coroutines.flow.Flow
@@ -29,11 +30,33 @@ class TenantServiceImpl(
             throw IllegalArgumentException("Tenant with slug ${request.slug} already exists")
         }
 
-        return tenantRepository.insertTenant(request.name, request.slug, TenantStatus.ACTIVE.name, request.type.name)
+        val code = resolveTenantCode(request.code, request.slug)
+        return tenantRepository.insertTenant(
+            request.name, request.slug, code, TenantStatus.ACTIVE.name, request.type.name
+        )
     }
 
     override suspend fun getTenantById(id: UUID): Tenant {
         return tenantRepository.findById(id)
             ?: throw IllegalArgumentException("Tenant not found with ID: $id")
+    }
+
+    /**
+     * An explicit code must be valid and free; otherwise derive [TenantCode.defaultFromSlug] and append
+     * the smallest numeric suffix until it is unique.
+     */
+    private suspend fun resolveTenantCode(requestedCode: String?, slug: String): String {
+        if (requestedCode != null) {
+            require(TenantCode.isValid(requestedCode)) { "Invalid tenant code: $requestedCode" }
+            if (tenantRepository.findByCode(requestedCode) != null) {
+                throw IllegalArgumentException("Tenant code $requestedCode is already in use")
+            }
+            return requestedCode
+        }
+        val base = TenantCode.defaultFromSlug(slug)
+        if (tenantRepository.findByCode(base) == null) return base
+        var n = 1
+        while (tenantRepository.findByCode(TenantCode.withSuffix(base, n)) != null) n++
+        return TenantCode.withSuffix(base, n)
     }
 }

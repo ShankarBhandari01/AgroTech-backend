@@ -11,6 +11,8 @@ import java.util.UUID
 interface TenantR2dbcRepository : CoroutineCrudRepository<TenantEntity, UUID> {
     suspend fun findBySlug(slug: String): TenantEntity?
 
+    suspend fun findByCode(code: String): TenantEntity?
+
     // The registered EnumCodec (see R2dbcCustomConversionsConfig) handles decoding tenant_type
     // when reading a full row, but does not reliably handle encoding an enum value bound as a
     // derived-query WHERE parameter — CAST(:type AS tenant_type) with a plain String sidesteps
@@ -62,12 +64,12 @@ interface TenantR2dbcRepository : CoroutineCrudRepository<TenantEntity, UUID> {
     // pre-existing simple /tenants create endpoint). The explicit CAST sidesteps it the same way.
     @Query(
         """
-        INSERT INTO tenants (name, slug, status, type)
-        VALUES (:name, :slug, CAST(:status AS tenant_status), CAST(:type AS tenant_type))
+        INSERT INTO tenants (name, slug, code, status, type)
+        VALUES (:name, :slug, :code, CAST(:status AS tenant_status), CAST(:type AS tenant_type))
         RETURNING *
     """
     )
-    suspend fun insertTenant(name: String, slug: String, status: String, type: String): TenantEntity
+    suspend fun insertTenant(name: String, slug: String, code: String, status: String, type: String): TenantEntity
 
     @Query(
         """

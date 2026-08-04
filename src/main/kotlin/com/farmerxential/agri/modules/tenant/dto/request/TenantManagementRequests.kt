@@ -9,6 +9,7 @@ data class CreateTenantManageRequest(
     val name: String,
 
     val slug: String? = null,
+    val code: String? = null,
     val type: TenantType = TenantType.COMPANY
 )
 

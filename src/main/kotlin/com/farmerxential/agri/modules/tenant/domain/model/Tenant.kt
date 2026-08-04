@@ -9,6 +9,7 @@ data class Tenant(
     val id: UUID? = null,
     val name: String,
     val slug: String,
+    val code: String,
     val status: TenantStatus = TenantStatus.ACTIVE,
     val type: TenantType = TenantType.COMPANY,
     val createdAt: LocalDateTime = LocalDateTime.now(),

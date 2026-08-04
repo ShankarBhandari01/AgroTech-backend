@@ -4,6 +4,7 @@ import com.farmerxential.agri.core.enums.TenantStatus
 import com.farmerxential.agri.core.enums.TenantType
 import com.farmerxential.agri.core.exception.TenantNotFoundException
 import com.farmerxential.agri.modules.tenant.domain.model.Tenant
+import com.farmerxential.agri.modules.tenant.domain.model.TenantCode
 import com.farmerxential.agri.modules.audit.domain.port.AuditLogRepositoryPort
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
@@ -68,7 +69,27 @@ class TenantManagementServiceImpl(
         if (existing != null) {
             throw IllegalArgumentException("Tenant with slug $slug already exists")
         }
-        return tenantRepository.insertTenant(request.name, slug, TenantStatus.ACTIVE.name, request.type.name)
+        val code = resolveTenantCode(request.code, slug)
+        return tenantRepository.insertTenant(request.name, slug, code, TenantStatus.ACTIVE.name, request.type.name)
+    }
+
+    /**
+     * An explicit code must be valid and free; otherwise derive [TenantCode.defaultFromSlug] and append
+     * the smallest numeric suffix until it is unique.
+     */
+    private suspend fun resolveTenantCode(requestedCode: String?, slug: String): String {
+        if (requestedCode != null) {
+            require(TenantCode.isValid(requestedCode)) { "Invalid tenant code: $requestedCode" }
+            if (tenantRepository.findByCode(requestedCode) != null) {
+                throw IllegalArgumentException("Tenant code $requestedCode is already in use")
+            }
+            return requestedCode
+        }
+        val base = TenantCode.defaultFromSlug(slug)
+        if (tenantRepository.findByCode(base) == null) return base
+        var n = 1
+        while (tenantRepository.findByCode(TenantCode.withSuffix(base, n)) != null) n++
+        return TenantCode.withSuffix(base, n)
     }
 
     override suspend fun updateTenant(id: UUID, request: UpdateTenantManageRequest): Tenant {

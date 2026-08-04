@@ -12,5 +12,9 @@ data class CreateTenantRequest(
     @field:Pattern(regexp = "^[a-z0-9-]+$", message = "Slug must contain only lowercase letters, numbers, and hyphens")
     val slug: String,
 
+    // Optional short tenant code (leads user reference numbers). Omit to derive one from the slug.
+    @field:Pattern(regexp = "^[A-Z0-9]{2,6}$", message = "Code must be 2-6 uppercase letters or digits")
+    val code: String? = null,
+
     val type: TenantType = TenantType.COMPANY
 )

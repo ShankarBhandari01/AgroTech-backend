@@ -31,6 +31,7 @@ import com.farmerxential.agri.modules.users.dto.response.OfficeProfileDetail
 import com.farmerxential.agri.modules.users.dto.response.UserDetailResponse
 import com.farmerxential.agri.modules.users.dto.response.UserStatsResponse
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import com.farmerxential.agri.modules.users.farms.dto.response.FarmResponse
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
@@ -118,36 +119,45 @@ class UsersServiceImpl(
         }
         // Type-aware summaries so ONE directory can show farmer risk/LGA/plots and worker
         // region/caseload/specialties inline — reusing the same repos the ranked-farmers and
-        // workers-report views use (no parallel query). Only fetched for the roles a row actually has,
-        // over the current page (small), so it's a handful of lookups, not an N+1 over the whole table.
+        // workers-report views use. Only fetched for the roles a row actually has, and the per-row
+        // lookups run CONCURRENTLY across the page (each R2DBC call takes its own pooled connection),
+        // so page latency is bounded by the slowest row, not the sum of every row's queries.
         val farmerSummaries = HashMap<UUID, FarmerSummary>()
         val workerSummaries = HashMap<UUID, WorkerSummary>()
-        for (user in data) {
-            val uid = user.id ?: continue
-            val userRoles = rolesByUser[uid] ?: emptyList()
-            if (userRoles.contains(RoleEnum.FARMER.name)) {
-                val farmer = farmerRepository.findByUserId(uid)
-                // farms.farmer_profile_id references farmer_profiles.user_id, so the user id IS the key.
-                val farms = farmService.listFarmsForFarmer(uid)
-                farmerSummaries[uid] = FarmerSummary(
-                    riskScore = farmer?.vulnerabilityScore ?: 0.0,
-                    lga = farms.firstOrNull { !it.lga.isNullOrBlank() }?.lga,
-                    farmCount = farms.size,
-                    verificationStatus = farmer?.verificationStatus ?: "PENDING"
-                )
-            }
-            if (userRoles.contains(RoleEnum.EXTENSION_WORKER.name)) {
-                val worker = extensionWorkerRepository.findByUserId(uid)
-                val regionName = worker?.regionId?.let { regionRepository.findById(it)?.name }
-                val specialtyNames = worker?.id?.let { wid ->
-                    extensionWorkerRepository.findSpecialtyIdsForWorker(wid).toList()
-                        .mapNotNull { specialtyRepository.findById(it)?.name }
-                } ?: emptyList()
-                workerSummaries[uid] = WorkerSummary(
-                    regionName = regionName,
-                    activeCases = worker?.activeCases ?: 0,
-                    specialties = specialtyNames
-                )
+        coroutineScope {
+            data.mapNotNull { user ->
+                val uid = user.id ?: return@mapNotNull null
+                val userRoles = rolesByUser[uid] ?: emptyList()
+                async {
+                    val farmerSummary = if (userRoles.contains(RoleEnum.FARMER.name)) {
+                        val farmer = farmerRepository.findByUserId(uid)
+                        // farms.farmer_profile_id references farmer_profiles.user_id, so the user id IS the key.
+                        val farms = farmService.listFarmsForFarmer(uid)
+                        FarmerSummary(
+                            riskScore = farmer?.vulnerabilityScore ?: 0.0,
+                            lga = farms.firstOrNull { !it.lga.isNullOrBlank() }?.lga,
+                            farmCount = farms.size,
+                            verificationStatus = farmer?.verificationStatus ?: "PENDING"
+                        )
+                    } else null
+                    val workerSummary = if (userRoles.contains(RoleEnum.EXTENSION_WORKER.name)) {
+                        val worker = extensionWorkerRepository.findByUserId(uid)
+                        val regionName = worker?.regionId?.let { regionRepository.findById(it)?.name }
+                        val specialtyNames = worker?.id?.let { wid ->
+                            extensionWorkerRepository.findSpecialtyIdsForWorker(wid).toList()
+                                .mapNotNull { specialtyRepository.findById(it)?.name }
+                        } ?: emptyList()
+                        WorkerSummary(
+                            regionName = regionName,
+                            activeCases = worker?.activeCases ?: 0,
+                            specialties = specialtyNames
+                        )
+                    } else null
+                    Triple(uid, farmerSummary, workerSummary)
+                }
+            }.awaitAll().forEach { (uid, farmerSummary, workerSummary) ->
+                farmerSummary?.let { farmerSummaries[uid] = it }
+                workerSummary?.let { workerSummaries[uid] = it }
             }
         }
 
@@ -171,17 +181,21 @@ class UsersServiceImpl(
         return coroutineScope {
             val total = async { userRepository.countAllByTenantFiltered(tenantUuid, null, null, null, null, null, null) }
             val active = async { userRepository.countAllByTenantFiltered(tenantUuid, "active", null, null, null, null, null) }
-            val disabled = async { userRepository.countAllByTenantFiltered(tenantUuid, "disabled", null, null, null, null, null) }
+            val disabledTotal = async { userRepository.countAllByTenantFiltered(tenantUuid, "disabled", null, null, null, null, null) }
             val pending = async { userRepository.countAllByTenantFiltered(tenantUuid, null, RoleEnum.FARMER.name, null, null, null, FarmerVerificationStatus.PENDING.name) }
             val byRole = RoleEnum.values().map { it.name }.associateWith { roleName ->
                 async { userRepository.countAllByTenantFiltered(tenantUuid, null, roleName, null, null, null, null) }
             }
+            // Pending farmers are created with status="disabled", so they'd otherwise be counted in BOTH
+            // the disabled card and pendingReview. Report `disabled` net of the review queue so the two
+            // cards don't overlap (deactivated/rejected accounts vs. farmers still awaiting verification).
+            val pendingCount = pending.await()
             UserStatsResponse(
                 total = total.await(),
                 active = active.await(),
-                disabled = disabled.await(),
+                disabled = (disabledTotal.await() - pendingCount).coerceAtLeast(0),
                 byRole = byRole.mapValues { it.value.await() }.filterValues { it > 0 },
-                pendingReview = pending.await()
+                pendingReview = pendingCount
             )
         }
     }
@@ -336,7 +350,9 @@ class UsersServiceImpl(
                 ))
                 profileReq.farms?.let { farms -> farmService.saveFarmsForFarmer(userId, existingFarmer.tenantId, farms) }
             } else if (RoleEnum.FARMER.name in requestedRoles) {
-                registerUserUseCase.createProfileForRole(user.tenantId, userId, RoleEnum.FARMER.name, blob, actorId)
+                // Edit-time create-on-role-add: create the farmer profile but DON'T run new-registration
+                // onboarding (no account disable, no pending-review alert) on an existing user.
+                registerUserUseCase.createProfileForRole(user.tenantId, userId, RoleEnum.FARMER.name, blob, actorId, newRegistration = false)
             }
 
             // --- Extension-worker profile (region, active cases, specialties) ---

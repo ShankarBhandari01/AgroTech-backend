@@ -108,17 +108,31 @@ class RegisterUserUseCase(
         roleRepository.assignUserRole(userId, role.id!!)
     }
 
-    /** Public so the edit flow can create a role's profile when that role is newly assigned to an
-     *  existing user (create-on-role-add). */
-    suspend fun createProfileForRole(tenantId: UUID, userId: UUID, roleName: String, profile: Any, createdByUuid: UUID?) {
+    /**
+     * Public so the edit flow can create a role's profile when that role is newly assigned to an
+     * existing user (create-on-role-add).
+     *
+     * [newRegistration] gates the new-farmer onboarding side effects (disable the account until
+     * approval + publish the pending-review alert). It is true only for a genuinely new user coming
+     * through [execute]; the edit flow passes false so adding a FARMER role to an already-existing
+     * (possibly active, multi-role) user never disables their account or fires a spurious review alert.
+     */
+    suspend fun createProfileForRole(
+        tenantId: UUID,
+        userId: UUID,
+        roleName: String,
+        profile: Any,
+        createdByUuid: UUID?,
+        newRegistration: Boolean = true
+    ) {
         when (roleName.uppercase()) {
-            RoleEnum.FARMER.name -> createFarmerProfile(tenantId, userId, profile, createdByUuid)
+            RoleEnum.FARMER.name -> createFarmerProfile(tenantId, userId, profile, createdByUuid, newRegistration)
             RoleEnum.EXTENSION_WORKER.name -> createExtensionWorkerProfile(tenantId, userId, profile)
             RoleEnum.OFFICE_USER.name -> createOfficeUserProfile(tenantId, userId, profile)
         }
     }
 
-    private suspend fun createFarmerProfile(tenantId: UUID, userId: UUID, profile: Any, createdByUuid: UUID?) {
+    private suspend fun createFarmerProfile(tenantId: UUID, userId: UUID, profile: Any, createdByUuid: UUID?, newRegistration: Boolean = true) {
         val fields = objectMapper.convertValue(profile, UpdateFarmerProfileRequest::class.java)
         val violations = validator.validate(fields)
         if (violations.isNotEmpty()) {
@@ -126,8 +140,10 @@ class RegisterUserUseCase(
         }
         var autoApprove = tenantSettingsRepository.findByTenantId(tenantId)?.autoApproveFarmers ?: false
         if (!autoApprove && createdByUuid != null) {
-            val creatorRoles = roleRepository.findRoleNamesByUserId(createdByUuid).toList()
-            if (creatorRoles.any { it == "ROLE_ADMIN" || it == "ROLE_SUPER_ADMIN" || it == "ROLE_OWNER" }) {
+            // roles table stores bare names (ADMIN/SUPER_ADMIN/OWNER); the ROLE_ prefix only exists on
+            // JWT authorities (see JwtDecoderConfig), so match the unprefixed name here.
+            val creatorRoles = roleRepository.findRoleNamesByUserId(createdByUuid).toList().map { it.uppercase() }
+            if (creatorRoles.any { it == "ADMIN" || it == "SUPER_ADMIN" || it == "OWNER" }) {
                 autoApprove = true
             }
         }
@@ -167,13 +183,16 @@ class RegisterUserUseCase(
 
         // A pending (non-auto-approved) farmer's account stays DISABLED until an admin approves — so it
         // can't be used before verification. Approval flips it back to active (see updateVerificationStatus).
-        if (!autoApprove) {
+        // Only for a NEW registration: never downgrade an existing (possibly active, multi-role) account
+        // just because a farmer profile was added to it during an edit.
+        if (!autoApprove && newRegistration) {
             userRepository.findById(userId)?.let { userRepository.save(it.copy(status = "disabled")) }
         }
 
         // A farmer that wasn't auto-approved needs admin review — publish a domain event; the
         // @EventListener (see PredictionEvents) turns it into a realtime, admin-targeted notification.
-        if (!autoApprove) {
+        // Skipped for edit-time create-on-role-add (an admin is already acting on the record).
+        if (!autoApprove && newRegistration) {
             try {
                 val name = userRepository.findById(userId)?.let { "${it.firstName} ${it.lastName}".trim() }
                 eventPublisher.publishEvent(

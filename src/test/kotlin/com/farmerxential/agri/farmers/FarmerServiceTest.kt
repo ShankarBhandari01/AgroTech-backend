@@ -51,6 +51,8 @@ class FarmerServiceTest {
 
         coEvery { farmerRepository.findById(userId) } returns existingProfile
         coEvery { farmerRepository.update(any()) } returns updatedProfile
+        // Approving syncs the account status to active; the user read is best-effort (skipped if absent).
+        coEvery { userRepository.findById(userId) } returns null
 
         val result = farmerService.updateVerificationStatus(
             userId,

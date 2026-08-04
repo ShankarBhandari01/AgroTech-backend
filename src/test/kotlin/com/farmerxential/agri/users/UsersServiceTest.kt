@@ -17,6 +17,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import java.time.LocalDateTime
 import org.junit.jupiter.api.Assertions.*
@@ -35,6 +36,10 @@ class UsersServiceTest {
     private lateinit var farmService: com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
     private lateinit var extensionWorkerRepository: com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
     private lateinit var officeUserProfileRepository: com.farmerxential.agri.modules.users.officeusers.domain.port.OfficeUserProfileRepositoryPort
+    private lateinit var regionRepository: com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
+    private lateinit var specialtyRepository: com.farmerxential.agri.modules.specialties.domain.port.SpecialtyRepositoryPort
+    private lateinit var permissionChecker: com.farmerxential.agri.core.security.PermissionChecker
+    private lateinit var mediaService: com.farmerxential.agri.infra.storage.MediaService
     private lateinit var objectMapper: com.fasterxml.jackson.databind.ObjectMapper
     private lateinit var usersService: UsersService
 
@@ -52,8 +57,12 @@ class UsersServiceTest {
         farmService = mockk()
         extensionWorkerRepository = mockk()
         officeUserProfileRepository = mockk()
+        regionRepository = mockk()
+        specialtyRepository = mockk()
+        permissionChecker = mockk()
+        mediaService = mockk()
         objectMapper = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper()
-        usersService = UsersServiceImpl(userRepository, farmerRepository, roleRepository, tenantSettingsRepository, tenantResolver, registerUserUseCase, farmService, extensionWorkerRepository, officeUserProfileRepository, objectMapper)
+        usersService = UsersServiceImpl(userRepository, farmerRepository, roleRepository, tenantSettingsRepository, tenantResolver, registerUserUseCase, farmService, extensionWorkerRepository, officeUserProfileRepository, regionRepository, specialtyRepository, permissionChecker, mediaService, objectMapper)
 
         coEvery { tenantResolver.resolve(tenantIdHeader) } returns tenantId
     }
@@ -75,6 +84,8 @@ class UsersServiceTest {
 
         coEvery { userRepository.findById(userId) } returns existingUser
         coEvery { userRepository.save(any()) } returns updatedUser
+        // updateUser reconciles roles: no roles requested here, so it just reads the current set.
+        every { roleRepository.findRoleNamesByUserId(userId) } returns flowOf()
 
         // Act
         val result = usersService.updateUser(tenantIdHeader, userId, UpdateUserRequest(firstName = "Mustapha"))
@@ -103,9 +114,8 @@ class UsersServiceTest {
 
         // Act & Assert
         org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
-            kotlinx.coroutines.runBlocking {
-                usersService.getUserById(tenantIdHeader, userId)
-            }
+            usersService.getUserById(tenantIdHeader, userId)
+
         }
     }
 
@@ -142,11 +152,14 @@ class UsersServiceTest {
             email = "$first@x.com", phone = "0800", passwordHash = "hash"
         )
 
-        every { userRepository.findAllByTenantFiltered(tenantId, null, null, null, 10, 0) } returns
+        every { userRepository.findAllByTenantFiltered(tenantId, null, null, null, null, null, null, null, 10, 0) } returns
             flowOf(mk(u1, "Ada"), mk(u2, "Bem"))
-        coEvery { userRepository.countAllByTenantFiltered(tenantId, null, null, null) } returns 2
+        coEvery { userRepository.countAllByTenantFiltered(tenantId, null, null, null, null, null, null) } returns 2
         every { roleRepository.findRoleNamesByUserIds(any()) } returns
             flowOf(u1 to "ADMIN", u1 to "SUPER_ADMIN", u2 to "FARMER")
+        // u2 is a FARMER, so the row is enriched with a farmer summary (profile + farms).
+        coEvery { farmerRepository.findByUserId(u2) } returns null
+        coEvery { farmService.listFarmsForFarmer(u2) } returns emptyList()
 
         val page = usersService.getAllUsersPaginated(tenantIdHeader, null, null, 1, 10, null)
 

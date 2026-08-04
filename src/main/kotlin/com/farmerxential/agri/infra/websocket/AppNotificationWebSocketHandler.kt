@@ -9,6 +9,7 @@ import org.springframework.web.reactive.socket.WebSocketHandler
 import org.springframework.web.reactive.socket.WebSocketSession
 import reactor.core.publisher.Mono
 import reactor.core.publisher.Sinks
+import reactor.core.scheduler.Schedulers
 
 /**
  * WebSocket transport for realtime notifications, and the concrete [RealtimeNotificationPublisher].
@@ -75,9 +76,15 @@ class AppNotificationWebSocketHandler(
             })
             .flatMap { ctx ->
                 logger.info("[WS] session=${session.id} connected, tenantId=${ctx.tenantId}")
-                // Mark the user online for the life of this connection so the admin directory's
-                // presence dot lights up. Guarded on a non-blank userId; cleaned up in doFinally below.
-                if (!ctx.userId.isNullOrBlank()) deviceSessionService.markOnline(ctx.userId, session.id)
+                // Mark the user online for the life of this connection so the admin directory's presence
+                // dot lights up. markOnline/markOffline are BLOCKING Redisson calls, so they run on the
+                // boundedElastic scheduler, never the Netty event loop. Cleaned up in doFinally below.
+                val markOnline = if (!ctx.userId.isNullOrBlank()) {
+                    Mono.fromRunnable<Void> { deviceSessionService.markOnline(ctx.userId, session.id) }
+                        .subscribeOn(Schedulers.boundedElastic())
+                } else {
+                    Mono.empty()
+                }
                 val output = sink.asFlux()
                     // Deliver only within the tenant AND to the payload's audience (empty = everyone).
                     .filter { it.tenantId == ctx.tenantId && (it.audienceRoles.isNullOrEmpty() || it.audienceRoles.any { role -> role in ctx.roles }) }
@@ -86,9 +93,12 @@ class AppNotificationWebSocketHandler(
                 val inbound = session.receive().then()
                 val outbound = session.send(output)
 
-                outbound.and(inbound)
+                markOnline.then(outbound.and(inbound))
                     .doFinally {
-                        if (!ctx.userId.isNullOrBlank()) deviceSessionService.markOffline(ctx.userId, session.id)
+                        // Off the event loop too — doFinally runs on the terminating thread.
+                        if (!ctx.userId.isNullOrBlank()) {
+                            Schedulers.boundedElastic().schedule { deviceSessionService.markOffline(ctx.userId, session.id) }
+                        }
                         logger.info("[WS] session=${session.id} disconnected (tenantId=${ctx.tenantId})")
                     }
             }

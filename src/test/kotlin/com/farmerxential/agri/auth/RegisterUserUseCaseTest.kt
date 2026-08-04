@@ -42,6 +42,8 @@ class RegisterUserUseCaseTest {
     private lateinit var officeUserProfileRepository: OfficeUserProfileRepositoryPort
     private lateinit var predictionService: PredictionService
     private lateinit var farmService: FarmService
+    private lateinit var mediaService: com.farmerxential.agri.infra.storage.MediaService
+    private lateinit var eventPublisher: org.springframework.context.ApplicationEventPublisher
     private lateinit var useCase: RegisterUserUseCase
 
     private val tenantIdHeader = "farmerxential-org"
@@ -58,12 +60,16 @@ class RegisterUserUseCaseTest {
         officeUserProfileRepository = mockk()
         predictionService = mockk()
         farmService = mockk()
+        mediaService = mockk()
+        eventPublisher = mockk(relaxed = true)
         coEvery { farmService.saveFarmsForFarmer(any(), any(), any()) } returns emptyList()
+        coEvery { mediaService.promote(any()) } returns null
 
         useCase = RegisterUserUseCase(
             userRepository, roleRepository, tenantResolver, tenantSettingsRepository,
             farmerRepository, farmService, extensionWorkerRepository,
-            officeUserProfileRepository, predictionService, jacksonObjectMapper(),
+            officeUserProfileRepository, predictionService, mediaService, eventPublisher,
+            jacksonObjectMapper(),
             jakarta.validation.Validation.buildDefaultValidatorFactory().validator
         )
 
@@ -116,6 +122,9 @@ class RegisterUserUseCaseTest {
             email = "jane@example.com", phone = "333", passwordHash = "hashed"
         )
         coEvery { userRepository.save(any()) } returns newUser
+        // Pending (non-auto-approved) farmer: the flow re-reads the user to disable the account and to
+        // build the review-notification name.
+        coEvery { userRepository.findById(userId) } returns newUser
         coEvery { roleRepository.findByName(RoleEnum.FARMER.name) } returns Role(id = roleId, tenantId = tenantId, name = "FARMER")
         coEvery { roleRepository.assignUserRole(any(), any()) } returns Unit
         coEvery { tenantSettingsRepository.findByTenantId(tenantId) } returns TenantSettings(tenantId = tenantId, autoApproveFarmers = false)

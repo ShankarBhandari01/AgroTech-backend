@@ -20,6 +20,7 @@ data class UserDetailResponse(
     val state: String?,
     val lga: String?,
     val profilePicture: String?,
+    val referenceNo: String?,
     val status: String,
     val roles: List<String>,
     val farmer: FarmerProfileDetail? = null,

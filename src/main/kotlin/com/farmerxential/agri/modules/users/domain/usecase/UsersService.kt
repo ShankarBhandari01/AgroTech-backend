@@ -238,7 +238,7 @@ class UsersServiceImpl(
         return UserDetailResponse(
             id = user.id, firstName = user.firstName, lastName = user.lastName, email = user.email,
             phone = user.phone, address = user.address, state = user.state, lga = user.lga,
-            profilePicture = user.profilePicture, status = user.status,
+            profilePicture = user.profilePicture, referenceNo = user.referenceNo, status = user.status,
             roles = roles, farmer = farmer, extensionWorker = extension, officeProfile = office,
         )
     }

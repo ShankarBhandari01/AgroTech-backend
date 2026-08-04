@@ -9,6 +9,7 @@ data class TenantManageSummary(
     val id: UUID,
     val name: String,
     val slug: String,
+    val code: String,
     val status: TenantStatus,
     val type: TenantType,
     val createdAt: LocalDateTime,

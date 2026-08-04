@@ -132,6 +132,7 @@ class TenantManagementServiceImpl(
         id = id!!,
         name = name,
         slug = slug,
+        code = code,
         status = status,
         type = type,
         createdAt = createdAt,

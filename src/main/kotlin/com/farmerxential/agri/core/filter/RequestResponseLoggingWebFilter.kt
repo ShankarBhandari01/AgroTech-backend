@@ -33,6 +33,16 @@ class RequestResponseLoggingWebFilter : WebFilter {
         val method = request.method.name()
         val headers = sanitizedHeaders(request.headers)
 
+        // Multipart uploads: never buffer/re-wrap the body. Draining and re-emitting a multipart
+        // stream corrupts boundary detection (the parser fails with "Could not find first boundary"),
+        // and buffering a whole file into memory just to log it is wasteful. Log headers only and pass
+        // the original body straight through to WebFlux's native multipart parser; still log the response.
+        if (request.headers.contentType?.type.equals("multipart", ignoreCase = true)) {
+            logger.info("[HTTP REQ] $method $path headers=$headers body=<multipart, not buffered>")
+            val decoratedResponse = LoggingResponseDecorator(exchange.response, method, path)
+            return chain.filter(exchange.mutate().response(decoratedResponse).build())
+        }
+
         return DataBufferUtils.join(request.body)
             .defaultIfEmpty(exchange.response.bufferFactory().wrap(ByteArray(0)))
             .flatMap { buffer ->

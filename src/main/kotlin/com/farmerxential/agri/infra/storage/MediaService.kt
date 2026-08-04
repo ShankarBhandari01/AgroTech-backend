@@ -144,6 +144,7 @@ class MediaService(
                 reader.input = it
                 reader.getWidth(0) to reader.getHeight(0)
             } catch (e: Exception) {
+                logger.warn("readImageDimensions: reader threw while reading dimensions: ${e.message}")
                 null
             } finally {
                 reader.dispose()

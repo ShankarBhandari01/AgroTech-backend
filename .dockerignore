@@ -8,7 +8,9 @@ build/
 .env
 .env.*
 !.env.example
-data/
+# Anchored deliberately: unanchored, this would also match every module's data/ package under
+# src/ and ship a source tree that does not compile. See the same note in .gcloudignore.
+/data/
 
 .git/
 .github/

@@ -1,0 +1,33 @@
+# What NOT to upload to Cloud Build. Written explicitly rather than letting gcloud generate one
+# from .gitignore — the generated version does not exclude data/ or the 250 MB of build output,
+# and every excluded megabyte is upload time on every build.
+#
+# Mirrors .dockerignore. Keep the two in step: anything the Docker build does not read has no
+# reason to travel.
+
+.git/
+.github/
+.gitignore
+
+build/
+.gradle/
+.kotlin/
+
+.env
+.env.*
+!.env.example
+!.env.prod.example
+# Leading slash is load-bearing. This file uses gitignore syntax, where an unanchored "data/"
+# matches a directory of that name at ANY depth — which silently deleted every module's
+# data/ package (auth/data, tenant/data, regions/data, ...) from the upload and broke the
+# build with unresolved references. Anchored, it means only the upload directory at the root.
+/data/
+
+.idea/
+.vscode/
+*.iml
+.DS_Store
+**/.DS_Store
+*.log
+
+docs/

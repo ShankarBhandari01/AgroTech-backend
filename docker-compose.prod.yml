@@ -8,7 +8,11 @@
 
 services:
   postgres:
-    image: postgis/postgis:16-3.4-alpine
+    # 17 to match the source database the schema is restored from — pg_restore cannot load a
+    # custom-format dump into an older major. Plain postgres, not postgis/postgis: the only
+    # extension the agrotech database actually installs is plpgsql. Switch to postgis/postgis:17-*
+    # if geometry columns ever land.
+    image: postgres:17-alpine
     restart: always
     environment:
       POSTGRES_DB: ${DB_NAME}

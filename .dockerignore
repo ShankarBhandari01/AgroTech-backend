@@ -1,0 +1,24 @@
+# Build output — the image builds its own; copying the host's busts the layer cache
+# and can smuggle a stale jar into build/libs where the runtime stage globs for it.
+build/
+.gradle/
+.kotlin/
+
+# Secrets and local state must never reach an image that gets pushed to a registry.
+.env
+.env.*
+!.env.example
+data/
+
+.git/
+.github/
+.idea/
+.vscode/
+*.iml
+
+.DS_Store
+**/.DS_Store
+*.log
+
+docs/
+docker-compose.yml

@@ -1,22 +1,22 @@
-# STAGE 1: Build Application with Gradle 8.8 & JDK 21
-FROM eclipse-temurin:21-jdk-alpine AS builder
+# Build Application with Gradle 8.8 & JDK 21
+# The Gradle distribution comes from the image, not `./gradlew` — this repo ships
+# gradle/wrapper/ but no wrapper script, so the wrapper can't be invoked here.
+# Keep this version in sync with gradle/wrapper/gradle-wrapper.properties.
+FROM gradle:8.8-jdk21-alpine AS builder
 WORKDIR /app
 
-# Copy Gradle wrappers and configuration
-COPY gradle gradle
+# Build config first, so the dependency layer only re-resolves when deps actually change
 COPY build.gradle.kts settings.gradle.kts ./
-COPY gradle/wrapper/gradle-wrapper.properties gradle/wrapper/
-
-# Pre-fetch Gradle dependencies
-RUN ./gradlew dependencies --no-daemon || true
+RUN gradle dependencies --no-daemon || true
 
 # Copy source code
 COPY src src
 
-# Build production executable JAR
-RUN ./gradlew bootJar --no-daemon -x test
+# Build production executable JAR. Tests run in CI, not here — a broken test should fail
+# the pipeline without also making every image build pay for the test run.
+RUN gradle bootJar --no-daemon -x test
 
-# STAGE 2: Lightweight Runtime Container
+#  Lightweight Runtime Container
 FROM eclipse-temurin:21-jre-alpine AS runner
 WORKDIR /app
 
@@ -24,8 +24,9 @@ WORKDIR /app
 RUN addgroup -S agri && adduser -S agri -G agri
 USER agri:agri
 
-# Copy built JAR artifact from builder
-COPY --from=builder /app/build/libs/agri-saas-kotlin-backend-0.0.1-SNAPSHOT.jar app.jar
+# Glob, not the versioned filename — bumping `version` in build.gradle.kts shouldn't break the build.
+# Only `bootJar` runs above, so build/libs holds exactly one jar.
+COPY --from=builder /app/build/libs/*.jar app.jar
 
 EXPOSE 8080
 

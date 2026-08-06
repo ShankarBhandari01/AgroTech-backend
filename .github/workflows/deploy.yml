@@ -108,6 +108,6 @@ jobs:
           gcloud compute ssh "${{ vars.GCE_INSTANCE }}" \
             --zone "${{ vars.GCE_ZONE }}" --project "${{ vars.GCP_PROJECT_ID }}" \
             --command "for i in \$(seq 1 30); do \
-                if docker exec agri-app wget -qO- http://localhost:8080/actuator/health | grep -q '\"status\":\"UP\"'; then \
+                if docker exec agri-app wget -qO- http://localhost:8080/api/v1/actuator/health | grep -q '\"status\":\"UP\"'; then \
                   echo 'app healthy'; exit 0; fi; sleep 5; done; \
               echo 'app did not become healthy'; docker compose -f /opt/agri/docker-compose.prod.yml logs --tail=50 app; exit 1"

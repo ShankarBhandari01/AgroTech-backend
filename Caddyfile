@@ -1,11 +1,14 @@
-# TLS terminates here. Caddy provisions and renews a Let's Encrypt certificate for $DOMAIN
-# automatically — the only requirement is that $DOMAIN's A record points at this VM and
-# ports 80/443 are open.
+# Site address comes from $DOMAIN, defaulting to :80 — so with DOMAIN unset Caddy serves plain
+# HTTP on the VM's IP, and the day an A record exists you set DOMAIN and Caddy provisions a
+# Let's Encrypt certificate automatically. Same file, no restructuring.
 #
-# This is not optional dressing: the prod profile sets cookie-secure: true, so accessToken /
-# refreshToken cookies are never sent over plain HTTP. Without TLS in front, auth silently
-# fails. Caddy also sets X-Forwarded-Proto, which is what application-prod.yml's
-# forward-headers-strategy: framework reads to know the original request was HTTPS.
+# While on plain HTTP you must also set COOKIE_SECURE=false in /opt/agri/.env, because cookies
+# marked Secure are never sent over HTTP and login fails with no visible error. Both settings
+# come back off together once TLS is real: cookies and session tokens travel in cleartext until
+# then, so treat the IP-only phase as a smoke test, not something to hand to real users.
+#
+# Caddy sets X-Forwarded-Proto either way, which is what application-prod.yml's
+# forward-headers-strategy: framework reads.
 
 {$DOMAIN} {
 	reverse_proxy app:8080

@@ -66,7 +66,9 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      DOMAIN: ${DOMAIN}
+      # :- substitutes when DOMAIN is unset *or empty*, so an empty line in .env still yields
+      # a valid Caddy site address. ":80" means plain HTTP on the VM's IP with no cert attempt.
+      DOMAIN: ${DOMAIN:-:80}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

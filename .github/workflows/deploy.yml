@@ -77,37 +77,23 @@ jobs:
           docker push "$IMG"
           echo "IMG=$IMG" >> "$GITHUB_ENV"
 
-      # Copied every deploy so a change to either file ships with the commit that made it,
+      # Copied every deploy so a change to any of them ships with the commit that made it,
       # rather than drifting on the VM until someone remembers to update it by hand.
-      - name: Copy compose files to VM
+      - name: Copy deploy files to VM
         if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
-          gcloud compute scp docker-compose.prod.yml Caddyfile \
-            "${{ vars.GCE_INSTANCE }}:/opt/agri/" \
+          gcloud compute scp docker-compose.prod.yml Caddyfile scripts/deploy.sh \
+            "${{ vars.GCE_INSTANCE }}:~/" \
             --zone "${{ vars.GCE_ZONE }}" --project "${{ vars.GCP_PROJECT_ID }}"
 
-      # Rollback: re-run this workflow from an older commit, or on the VM run
-      #   APP_IMAGE=<older-tag> docker compose -f docker-compose.prod.yml up -d
-      - name: Restart stack on VM
+      # deploy.sh pulls, restarts and health-checks; it exits non-zero if the app never
+      # reports UP, which fails the job. Rollback: re-run this workflow from an older commit,
+      # or on the VM: sudo APP_IMAGE=<older-tag> docker compose -f docker-compose.prod.yml up -d
+      - name: Deploy and verify
         if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           gcloud compute ssh "${{ vars.GCE_INSTANCE }}" \
             --zone "${{ vars.GCE_ZONE }}" --project "${{ vars.GCP_PROJECT_ID }}" \
-            --command "cd /opt/agri \
-              && gcloud auth configure-docker $REGISTRY -q \
-              && APP_IMAGE=$IMG docker compose -f docker-compose.prod.yml pull \
-              && APP_IMAGE=$IMG docker compose -f docker-compose.prod.yml up -d --remove-orphans \
-              && docker image prune -f"
-
-      - name: Verify app is healthy
-        if: github.event_name != 'pull_request'
-        run: |
-          set -euo pipefail
-          gcloud compute ssh "${{ vars.GCE_INSTANCE }}" \
-            --zone "${{ vars.GCE_ZONE }}" --project "${{ vars.GCP_PROJECT_ID }}" \
-            --command "for i in \$(seq 1 30); do \
-                if docker exec agri-app wget -qO- http://localhost:8080/api/v1/actuator/health | grep -q '\"status\":\"UP\"'; then \
-                  echo 'app healthy'; exit 0; fi; sleep 5; done; \
-              echo 'app did not become healthy'; docker compose -f /opt/agri/docker-compose.prod.yml logs --tail=50 app; exit 1"
+            --command "chmod +x ~/deploy.sh && ~/deploy.sh '$IMG' '$REGISTRY'"

@@ -10,10 +10,14 @@ import org.springframework.context.annotation.Configuration
 @Configuration
 class RedissonConfig {
 
-    @Value("\${spring.redis.host:localhost}")
+    // spring.data.redis.*, not spring.redis.* — the latter is the Spring Boot 2 name, which
+    // application.yml does not define, so it bound to nothing and silently fell back to
+    // localhost. Harmless in local dev where Redis really is on localhost; in any deployment
+    // where Redis is a separate host the app failed to start on RedisConnectionException.
+    @Value("\${spring.data.redis.host:localhost}")
     private lateinit var redisHost: String
 
-    @Value("\${spring.redis.port:6379}")
+    @Value("\${spring.data.redis.port:6379}")
     private var redisPort: Int = 6379
 
     @Bean

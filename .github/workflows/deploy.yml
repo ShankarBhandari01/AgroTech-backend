@@ -15,6 +15,11 @@ name: deploy
 on:
   push:
     branches: [master]
+  # PRs into master run the tests only — that check is what branch protection requires
+  # before a merge is allowed. The GCP steps below are skipped for pull_request events,
+  # so opening a PR never deploys and never needs cloud credentials.
+  pull_request:
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -46,13 +51,16 @@ jobs:
         run: gradle test --no-daemon
 
       - uses: google-github-actions/auth@v2
+        if: github.event_name != 'pull_request'
         with:
           workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/gh/providers/gh
           service_account: gh-deployer@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
 
       - uses: google-github-actions/setup-gcloud@v2
+        if: github.event_name != 'pull_request'
 
       - name: Build & push image
+        if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           IMG="${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/agri/backend:${{ github.sha }}"
@@ -64,6 +72,7 @@ jobs:
       # Image only — every other flag persists from the service config.
       # Rollback: gcloud run services update-traffic agri-api --to-revisions=<prev>=100
       - name: Deploy to Cloud Run
+        if: github.event_name != 'pull_request'
         run: |
           gcloud run deploy agri-api \
             --image="$IMG" \

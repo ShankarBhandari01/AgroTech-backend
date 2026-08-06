@@ -53,6 +53,11 @@ jobs:
       - name: Test
         run: gradle test --no-daemon
 
+      # Before auth on purpose: a broken Dockerfile should fail here, not behind a cloud
+      # credentials error. Runs on PRs too, so the image is validated before a merge.
+      - name: Build image
+        run: docker build -t "agri-backend:${{ github.sha }}" .
+
       - uses: google-github-actions/auth@v2
         if: github.event_name != 'pull_request'
         with:
@@ -62,13 +67,13 @@ jobs:
       - uses: google-github-actions/setup-gcloud@v2
         if: github.event_name != 'pull_request'
 
-      - name: Build & push image
+      - name: Push image
         if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           IMG="$REGISTRY/${{ vars.GCP_PROJECT_ID }}/agri/backend:${{ github.sha }}"
           gcloud auth configure-docker "$REGISTRY" -q
-          docker build -t "$IMG" .
+          docker tag "agri-backend:${{ github.sha }}" "$IMG"
           docker push "$IMG"
           echo "IMG=$IMG" >> "$GITHUB_ENV"
 

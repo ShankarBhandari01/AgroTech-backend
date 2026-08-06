@@ -1,0 +1,78 @@
+# Production stack for the single GCE VM (lalishank, europe-west2-a).
+#
+# Unlike the dev docker-compose.yml, nothing here carries a default credential: every value
+# comes from /opt/agri/.env on the VM, which is never committed and never passes through CI.
+# The app image is built and pushed by GitHub Actions; this file only ever pulls it.
+#
+# Deploy:  APP_IMAGE=<registry>/backend:<sha> docker compose -f docker-compose.prod.yml up -d
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    restart: always
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # No ports: — Postgres is reachable only over the compose network, never from the internet.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    image: ${APP_IMAGE}
+    # Fixed name so the deploy workflow's health check can `docker exec agri-app` without
+    # guessing at compose's generated <project>-app-1 naming.
+    container_name: agri-app
+    restart: always
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      REDIS_HOST: redis
+      # Uploads land on a named volume, not the container filesystem — a redeploy replaces
+      # the container, and anything written inside it would go with the old one.
+      STORAGE_BASE_PATH: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    # No ports: — Caddy is the only thing that talks to the app, over the compose network.
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  postgres_data:
+  redis_data:
+  uploads:
+  caddy_data:
+  caddy_config:

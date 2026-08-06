@@ -1,14 +1,15 @@
-# Build + deploy to Cloud Run.
+# Build the image in CI, push it to Artifact Registry, then restart the compose stack on the
+# GCE VM over SSH.
 #
-# Config lives on the Cloud Run service, not here: env vars, secrets, VPC, volumes and CPU
-# settings are set once with `gcloud run services update` and persist across revisions. This
-# workflow only swaps the image, so CI never sees a secret and can't drift out of sync with
-# the service config.
+# Secrets never pass through CI: /opt/agri/.env lives only on the VM, and this workflow just
+# tells compose which image tag to run. Rolling back is re-running an older tag, not a rebuild.
 #
 # Required GitHub repo variables (Settings > Secrets and variables > Actions > Variables):
-#   GCP_PROJECT_ID      e.g. agri-saas-prod
-#   GCP_PROJECT_NUMBER  numeric, from `gcloud projects describe $PROJECT --format='value(projectNumber)'`
-#   GCP_REGION          e.g. asia-south1
+#   GCP_PROJECT_ID      farmerxential-backend
+#   GCP_PROJECT_NUMBER  numeric, from `gcloud projects describe <project> --format='value(projectNumber)'`
+#   GCP_REGION          europe-west2
+#   GCE_INSTANCE        lalishank
+#   GCE_ZONE            europe-west2-a
 # Auth is keyless via Workload Identity Federation — no service-account JSON in this repo.
 name: deploy
 
@@ -16,7 +17,7 @@ on:
   push:
     branches: [master]
   # PRs into master run the tests only — that check is what branch protection requires
-  # before a merge is allowed. The GCP steps below are skipped for pull_request events,
+  # before a merge is allowed. The deploy steps below are skipped for pull_request events,
   # so opening a PR never deploys and never needs cloud credentials.
   pull_request:
     branches: [master]
@@ -33,6 +34,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev
     steps:
       - uses: actions/checkout@v4
 
@@ -63,17 +66,43 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
-          IMG="${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/agri/backend:${{ github.sha }}"
-          gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" -q
+          IMG="$REGISTRY/${{ vars.GCP_PROJECT_ID }}/agri/backend:${{ github.sha }}"
+          gcloud auth configure-docker "$REGISTRY" -q
           docker build -t "$IMG" .
           docker push "$IMG"
           echo "IMG=$IMG" >> "$GITHUB_ENV"
 
-      # Image only — every other flag persists from the service config.
-      # Rollback: gcloud run services update-traffic agri-api --to-revisions=<prev>=100
-      - name: Deploy to Cloud Run
+      # Copied every deploy so a change to either file ships with the commit that made it,
+      # rather than drifting on the VM until someone remembers to update it by hand.
+      - name: Copy compose files to VM
         if: github.event_name != 'pull_request'
         run: |
-          gcloud run deploy agri-api \
-            --image="$IMG" \
-            --region="${{ vars.GCP_REGION }}"
+          set -euo pipefail
+          gcloud compute scp docker-compose.prod.yml Caddyfile \
+            "${{ vars.GCE_INSTANCE }}:/opt/agri/" \
+            --zone "${{ vars.GCE_ZONE }}" --project "${{ vars.GCP_PROJECT_ID }}"
+
+      # Rollback: re-run this workflow from an older commit, or on the VM run
+      #   APP_IMAGE=<older-tag> docker compose -f docker-compose.prod.yml up -d
+      - name: Restart stack on VM
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          gcloud compute ssh "${{ vars.GCE_INSTANCE }}" \
+            --zone "${{ vars.GCE_ZONE }}" --project "${{ vars.GCP_PROJECT_ID }}" \
+            --command "cd /opt/agri \
+              && gcloud auth configure-docker $REGISTRY -q \
+              && APP_IMAGE=$IMG docker compose -f docker-compose.prod.yml pull \
+              && APP_IMAGE=$IMG docker compose -f docker-compose.prod.yml up -d --remove-orphans \
+              && docker image prune -f"
+
+      - name: Verify app is healthy
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          gcloud compute ssh "${{ vars.GCE_INSTANCE }}" \
+            --zone "${{ vars.GCE_ZONE }}" --project "${{ vars.GCP_PROJECT_ID }}" \
+            --command "for i in \$(seq 1 30); do \
+                if docker exec agri-app wget -qO- http://localhost:8080/actuator/health | grep -q '\"status\":\"UP\"'; then \
+                  echo 'app healthy'; exit 0; fi; sleep 5; done; \
+              echo 'app did not become healthy'; docker compose -f /opt/agri/docker-compose.prod.yml logs --tail=50 app; exit 1"

@@ -26,6 +26,7 @@ on:
 permissions:
   contents: read
   id-token: write # required for Workload Identity Federation
+  deployments: write # lets the run record itself in the repo's Deployments tab
 
 concurrency:
   group: deploy-${{ github.ref }}
@@ -121,9 +122,43 @@ jobs:
       # reports UP, which fails the job. Rollback: re-run this workflow from an older commit,
       # or on the VM: sudo APP_IMAGE=<older-tag> docker compose -f docker-compose.prod.yml up -d
       - name: Deploy and verify
+        id: deploy
         if: github.ref == 'refs/heads/master'
         run: |
           set -euo pipefail
           gcloud compute ssh "${{ vars.GCE_INSTANCE }}" \
             --zone "${{ vars.GCE_ZONE }}" --project "${{ vars.GCP_PROJECT_ID }}" --quiet \
             --command "chmod +x ~/deploy.sh && ~/deploy.sh '$IMG' '$REGISTRY'"
+
+      # Populates the repo's Deployments tab, which is otherwise empty however many times we ship.
+      # Done through the REST API with the preinstalled gh rather than a marketplace action:
+      # allowed_actions is restricted to a short allowlist, and a deployment record is not worth
+      # widening it for. A job-level `environment:` would be the native route, but this is a single
+      # job that also runs on development and PRs — it would log a production deployment for runs
+      # that never touch the VM.
+      #
+      # always() so a failed deploy is recorded as failure rather than vanishing; the skipped check
+      # keeps non-master runs (where the deploy step never ran) out of the list entirely.
+      - name: Record deployment
+        if: always() && steps.deploy.conclusion != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ steps.deploy.conclusion == 'success' && 'success' || 'failure' }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/${{ github.repository }}/deployments" --method POST --jq .id \
+            -f ref="${{ github.sha }}" \
+            -f environment=production \
+            -f description="${IMG:-backend}" \
+            -F auto_merge=false \
+            -f required_contexts[]= 2>/dev/null || true)
+          if [ -z "$id" ]; then
+            echo "::warning::Could not create a deployment record; the deploy itself is unaffected."
+            exit 0
+          fi
+          gh api "repos/${{ github.repository }}/deployments/$id/statuses" --method POST \
+            -f state="$STATE" \
+            -f environment_url="https://34-142-56-214.sslip.io" \
+            -f log_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            -f description="$STATE via GitHub Actions" >/dev/null
+          echo "Recorded deployment $id as $STATE"

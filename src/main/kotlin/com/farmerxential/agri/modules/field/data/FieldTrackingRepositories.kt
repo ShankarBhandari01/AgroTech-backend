@@ -32,6 +32,30 @@ interface WorkerShiftR2dbcRepository : CoroutineCrudRepository<WorkerShiftEntity
         """
     )
     fun findRecentForUser(tenantId: UUID, userId: UUID, limit: Int): Flow<WorkerShiftEntity>
+
+    /**
+     * Closes shifts left open past the maximum duration — a dead battery, a lost phone, a
+     * force-quit app. ended_at is set to the last fix actually recorded rather than now(), so an
+     * abandoned shift does not claim hours the worker was not reporting; it falls back to the
+     * start time when no fix was ever received.
+     *
+     * auto_closed distinguishes this from the worker ending their own shift, which matters when
+     * the record is used to judge someone's day.
+     */
+    @Query(
+        """
+        UPDATE worker_shifts s
+           SET ended_at = COALESCE(
+                   (SELECT max(recorded_at) FROM worker_locations WHERE shift_id = s.id),
+                   s.started_at
+               ),
+               auto_closed = true,
+               point_count = (SELECT count(*) FROM worker_locations WHERE shift_id = s.id)
+         WHERE s.ended_at IS NULL
+           AND s.started_at < :cutoff
+        """
+    )
+    suspend fun closeAbandonedShifts(cutoff: OffsetDateTime): Long
 }
 
 /**

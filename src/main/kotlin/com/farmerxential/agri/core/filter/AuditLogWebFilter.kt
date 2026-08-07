@@ -33,7 +33,14 @@ class AuditLogWebFilter(
 
     override fun filter(exchange: ServerWebExchange, chain: WebFilterChain): Mono<Void> {
         val resource = resourcePath(exchange)
-        if (exchange.request.method !in auditedMethods || resource == null || resource.startsWith("audit-logs")) {
+        // auth/login is recorded by AuthService instead: it is the only place the user id is known
+        // at login time, since the request carries no JWT yet (the token is issued in the response).
+        // Leaving it here too would just add a second, unattributed row per sign-in.
+        if (exchange.request.method !in auditedMethods ||
+            resource == null ||
+            resource.startsWith("audit-logs") ||
+            resource == "auth/login"
+        ) {
             return chain.filter(exchange)
         }
 

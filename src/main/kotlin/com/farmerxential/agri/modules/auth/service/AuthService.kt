@@ -7,8 +7,11 @@ import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
 import com.farmerxential.agri.modules.auth.dto.response.LoginResponse
 import com.farmerxential.agri.modules.auth.dto.response.RefreshTokenResponse
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
+import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
 import kotlinx.coroutines.flow.toList
+import org.slf4j.LoggerFactory
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.stereotype.Service
 import java.util.Locale.getDefault
@@ -28,18 +31,30 @@ class AuthServiceImpl(
     private val roleRepository: RoleRepositoryPort,
     private val jwtTokenProvider: JwtTokenProvider,
     private val deviceSessionService: DeviceSessionService,
-    private val tenantResolver: TenantResolver
+    private val tenantResolver: TenantResolver,
+    private val auditLogService: AuditLogService
 ) : AuthService {
     private val passwordEncoder = BCryptPasswordEncoder()
+    private val logger = LoggerFactory.getLogger(AuthServiceImpl::class.java)
 
     override suspend fun login(request: LoginRequest, tenantIdHeader: String, meta: LoginMeta): LoginResponse {
         val tenantUuid = tenantResolver.resolve(tenantIdHeader.lowercase(getDefault()))
             ?: throw IllegalArgumentException("Invalid credentials")
 
+        // Sign-ins are recorded HERE, not by AuditLogWebFilter (which skips auth/login for exactly
+        // this reason): the filter reads the JWT off the REQUEST, and a login request has no token
+        // yet — the token is minted in the response. Every login row it wrote therefore had
+        // user_id = NULL and never appeared in a user's sign-in history.
         val user = userRepository.authenticateUser(tenantUuid, request.email)
-            ?: throw IllegalArgumentException("Invalid credentials")
+        if (user == null) {
+            // Unknown email: no user to attribute, but the attempt is still worth keeping — a burst
+            // of these from one IP is the signal you want.
+            recordLoginAttempt(tenantUuid.toString(), null, "FAILED", meta)
+            throw IllegalArgumentException("Invalid credentials")
+        }
 
         if (!passwordEncoder.matches(request.password, user.passwordHash)) {
+            recordLoginAttempt(tenantUuid.toString(), user.userId, "FAILED", meta)
             throw IllegalArgumentException("Invalid credentials")
         }
 
@@ -62,7 +77,31 @@ class AuthServiceImpl(
         )
         val refreshToken = deviceSessionService.issueRefreshToken(sessionId)
 
+        recordLoginAttempt(user.tenantId.toString(), user.userId, "SUCCESS", meta)
+
         return LoginResponse(token = token, refreshToken = refreshToken)
+    }
+
+    /**
+     * Best-effort: an audit write must never turn a successful login into a 500, nor mask the
+     * "Invalid credentials" error on a failed one. Mirrors how AuditLogWebFilter swallows its own
+     * failures.
+     */
+    private suspend fun recordLoginAttempt(tenantId: String, userId: UUID?, status: String, meta: LoginMeta) {
+        try {
+            auditLogService.recordLog(
+                tenantId,
+                CreateAuditLogRequest(
+                    userId = userId,
+                    action = "LOGIN",
+                    resource = "auth/login",
+                    status = status,
+                    ipAddress = meta.ipAddress
+                )
+            )
+        } catch (e: Exception) {
+            logger.warn("Failed to record $status login for user $userId: ${e.message}")
+        }
     }
 
     override suspend fun refreshToken(sessionId: String, presentedRefreshToken: String): RefreshTokenResponse {

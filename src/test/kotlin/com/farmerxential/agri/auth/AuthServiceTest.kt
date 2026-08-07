@@ -13,6 +13,7 @@ import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
@@ -29,6 +30,7 @@ class AuthServiceTest {
     private lateinit var jwtTokenProvider: JwtTokenProvider
     private lateinit var deviceSessionService: DeviceSessionService
     private lateinit var tenantResolver: TenantResolver
+    private lateinit var auditLogService: com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
     private lateinit var authService: AuthService
     private val passwordEncoder = BCryptPasswordEncoder()
 
@@ -39,8 +41,10 @@ class AuthServiceTest {
         jwtTokenProvider = mockk()
         deviceSessionService = mockk()
         tenantResolver = mockk()
+        auditLogService = mockk()
+        coEvery { auditLogService.recordLog(any(), any()) } returns mockk()
         authService = AuthServiceImpl(
-            userRepository, roleRepository, jwtTokenProvider, deviceSessionService, tenantResolver
+            userRepository, roleRepository, jwtTokenProvider, deviceSessionService, tenantResolver, auditLogService
         )
 
         coEvery { roleRepository.findRoleNamesByUserId(any()) } returns emptyFlow()
@@ -77,6 +81,60 @@ class AuthServiceTest {
         assertEquals("mock-refresh-token", response.refreshToken)
         coVerify(exactly = 0) { roleRepository.findRoleNamesByUserId(any()) }
         coVerify(exactly = 1) { deviceSessionService.createSession(any(), userId.toString(), tenantId.toString(), any(), any()) }
+    }
+
+    // The bug this pins: AuditLogWebFilter reads the JWT off the request, and a login request has
+    // none yet, so every auth/login row it wrote had user_id = NULL and the admin panel's sign-in
+    // history was permanently empty. Attribution has to happen here, where the user is known.
+    @Test
+    fun `login records an attributed LOGIN audit entry`() = runTest {
+        val email = "farmer@adamawa.ng"
+        val rawPassword = "securePassword123"
+        val userId = UUID.randomUUID()
+        val tenantId = UUID.randomUUID()
+        val authUser = AuthUserProjection(
+            userId = userId,
+            tenantId = tenantId,
+            email = email,
+            passwordHash = passwordEncoder.encode(rawPassword),
+            roles = listOf("FARMER")
+        )
+        coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
+        coEvery { userRepository.authenticateUser(tenantId, email) } returns authUser
+        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any()) } returns "mock-jwt-token-string"
+        val logged = slot<com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest>()
+        coEvery { auditLogService.recordLog(any(), capture(logged)) } returns mockk()
+
+        authService.login(LoginRequest(email, rawPassword), tenantId.toString())
+
+        assertEquals(userId, logged.captured.userId, "login must be attributed to the user")
+        assertEquals("LOGIN", logged.captured.action)
+        assertEquals("SUCCESS", logged.captured.status)
+    }
+
+    @Test
+    fun `login records a FAILED audit entry attributed to the user on a wrong password`() = runTest {
+        val email = "farmer@adamawa.ng"
+        val userId = UUID.randomUUID()
+        val tenantId = UUID.randomUUID()
+        val authUser = AuthUserProjection(
+            userId = userId,
+            tenantId = tenantId,
+            email = email,
+            passwordHash = passwordEncoder.encode("correctPassword"),
+            roles = listOf("FARMER")
+        )
+        coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
+        coEvery { userRepository.authenticateUser(tenantId, email) } returns authUser
+        val logged = slot<com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest>()
+        coEvery { auditLogService.recordLog(any(), capture(logged)) } returns mockk()
+
+        assertThrows<IllegalArgumentException> {
+            authService.login(LoginRequest(email, "wrongPassword"), tenantId.toString())
+        }
+
+        assertEquals(userId, logged.captured.userId)
+        assertEquals("FAILED", logged.captured.status)
     }
 
     @Test

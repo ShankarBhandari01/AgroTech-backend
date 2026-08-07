@@ -61,6 +61,27 @@ object Authz {
     const val ALERTS_READ = CHECK + STAFF + "', 'alert:read', 'alerts:read')"
     const val ALERTS_MANAGE = CHECK + MANAGERS + "', 'alert:manage', 'alerts:manage')"
 
+    // sessions & presence
+    //
+    // Deliberately role-only, and deliberately NOT expressed through CHECK like everything else.
+    // `check(auth, roles, perms)` is role AND permission, so routing this through it would require
+    // a `sessions:*` permission that no role currently grants — which would lock every admin out
+    // rather than tighten anything. It is also narrower than ADMINS: OWNER is excluded, matching
+    // what AdminSessionApi has always enforced.
+    //
+    // Live session lists and tenant-wide presence are account-control surfaces, so widening this
+    // is a policy decision, not a refactor. Changing it here changes it for every session and
+    // presence route at once — which is the point of naming it rather than repeating the literal.
+    const val SESSIONS_ADMIN = "hasAnyRole('ADMIN','SUPER_ADMIN')"
+
+    // field tracking
+    //
+    // Its OWN gate, not SESSIONS_ADMIN and not USERS_READ. Where a member of staff physically was
+    // is a different sensitivity from who is logged in, and today's Online-tab 403 is the standing
+    // lesson in what one over-broad gate costs. Viewing someone's location is audited at the
+    // controller; a worker reading their own trail needs no permission at all.
+    const val FIELD_TRACKING_READ = CHECK + ADMINS + "', 'field:track')"
+
     // audit & reports
     const val AUDIT_READ = CHECK + ADMINS + "', 'audit:read', 'reports:read')"
     const val REPORTS_READ = CHECK + STAFF + "', 'report:read', 'reports:read')"

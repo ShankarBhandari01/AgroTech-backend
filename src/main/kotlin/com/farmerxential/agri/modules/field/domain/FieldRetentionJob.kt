@@ -1,0 +1,96 @@
+package com.farmerxential.agri.modules.field.domain
+
+import kotlinx.coroutines.reactor.awaitSingleOrNull
+import org.slf4j.LoggerFactory
+import org.springframework.r2dbc.core.DatabaseClient
+import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.stereotype.Component
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+/**
+ * Keeps `worker_locations` inside the agreed 90-day retention, and keeps future partitions in
+ * existence so ingest never fails.
+ *
+ * Retention is a legal commitment, not a preference: it has to run on its own rather than sit in a
+ * document as an intention. Dropping a whole partition is instant and reclaims the disk outright;
+ * a DELETE over millions of rows would hold locks and leave the table bloated until a VACUUM FULL
+ * that this single shared VM has no headroom for.
+ *
+ * Partition creation runs first and ahead of time, because an INSERT with no matching partition is
+ * an ERROR — every worker's upload in that month would fail rather than degrade.
+ */
+@Component
+class FieldRetentionJob(
+    private val client: DatabaseClient
+) {
+    private val logger = LoggerFactory.getLogger(FieldRetentionJob::class.java)
+    private val suffix = DateTimeFormatter.ofPattern("yyyy_MM")
+
+    /** 03:30 daily — after the 02:15 database backup, so a dropped partition is already captured. */
+    @Scheduled(cron = "0 30 3 * * *")
+    fun run() {
+        kotlinx.coroutines.runBlocking {
+            runCatching { ensureFuturePartitions() }
+                .onFailure { logger.error("Field partition creation failed: ${it.message}", it) }
+            runCatching { dropExpiredPartitions() }
+                .onFailure { logger.error("Field retention drop failed: ${it.message}", it) }
+        }
+    }
+
+    /** This month plus the next two, so a month boundary can never arrive without a home for it. */
+    suspend fun ensureFuturePartitions() {
+        val firstOfThisMonth = LocalDate.now().withDayOfMonth(1)
+        for (offset in 0..2) {
+            val start = firstOfThisMonth.plusMonths(offset.toLong())
+            val end = start.plusMonths(1)
+            val table = "worker_locations_${start.format(suffix)}"
+            client.sql(
+                """
+                CREATE TABLE IF NOT EXISTS $table PARTITION OF worker_locations
+                FOR VALUES FROM ('$start') TO ('$end')
+                """.trimIndent()
+            ).fetch().rowsUpdated().awaitSingleOrNull()
+        }
+    }
+
+    /**
+     * A partition is dropped only once its ENTIRE range is older than the window — never the one
+     * still being written to, and never one holding a fix that is still inside 90 days.
+     */
+    suspend fun dropExpiredPartitions() {
+        val cutoff = LocalDate.now().minusDays(RETENTION_DAYS).withDayOfMonth(1)
+
+        val stale = client.sql(
+            """
+            SELECT c.relname
+              FROM pg_class c
+              JOIN pg_inherits i ON i.inhrelid = c.oid
+              JOIN pg_class p ON p.oid = i.inhparent
+             WHERE p.relname = 'worker_locations'
+            """.trimIndent()
+        ).map { row -> row.get("relname", String::class.java)!! }
+            .all()
+            .collectList()
+            .awaitSingleOrNull()
+            .orEmpty()
+            .filter { name ->
+                // worker_locations_YYYY_MM -> the month it covers. Anything unparseable is left
+                // alone: an unexpected table name is a reason to stop, not to guess and DROP.
+                val parsed = runCatching {
+                    LocalDate.parse(name.removePrefix("worker_locations_") + "_01", DateTimeFormatter.ofPattern("yyyy_MM_dd"))
+                }.getOrNull()
+                parsed != null && parsed.plusMonths(1).isBefore(cutoff.plusDays(1))
+            }
+
+        for (table in stale) {
+            client.sql("DROP TABLE IF EXISTS $table").fetch().rowsUpdated().awaitSingleOrNull()
+            logger.info("Field retention: dropped $table (older than $RETENTION_DAYS days)")
+        }
+    }
+
+    companion object {
+        /** Agreed retention for raw location history. Changing this is a privacy decision. */
+        const val RETENTION_DAYS = 90L
+    }
+}

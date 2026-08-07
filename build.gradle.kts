@@ -15,6 +15,7 @@ version = "0.0.1-SNAPSHOT"
 //
 // `commit` comes from -Pgit.sha, passed by the Dockerfile as a build-arg: the image build has no
 // .git directory, so the SHA cannot be read at build time and must be handed in.
+
 springBoot {
     buildInfo {
         properties {

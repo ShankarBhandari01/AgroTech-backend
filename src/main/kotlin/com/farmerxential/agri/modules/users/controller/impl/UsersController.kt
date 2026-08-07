@@ -176,7 +176,7 @@ class UsersController(
         @PathVariable id: UUID,
         user: CurrentUser
     ): ApiResponse<Nothing> {
-        usersService.deleteUser(user.tenantId, id)
+        usersService.deleteUser(user.tenantId, id, user)
         return ApiResponse(success = true, message = "User deleted successfully.")
     }
 

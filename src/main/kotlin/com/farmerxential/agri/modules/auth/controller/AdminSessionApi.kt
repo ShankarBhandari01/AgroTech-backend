@@ -16,9 +16,12 @@ interface AdminSessionApi {
     @GetMapping("/sessions")
     suspend fun getActiveSessions(): ApiResponse<List<DeviceSessionInfo>>
 
-    @Operation(summary = "Revoke session for specific user ID")
+    @Operation(summary = "Revoke every session for a user (admin force-logout). Cannot target yourself.")
     @DeleteMapping("/sessions/{userId}")
-    suspend fun revokeSession(@PathVariable userId: String): ApiResponse<Nothing>
+    suspend fun revokeSession(
+        @PathVariable userId: String,
+        user: com.farmerxential.agri.core.security.CurrentUser
+    ): ApiResponse<Nothing>
 
     @Operation(summary = "Get list of online user IDs")
     @GetMapping("/online")

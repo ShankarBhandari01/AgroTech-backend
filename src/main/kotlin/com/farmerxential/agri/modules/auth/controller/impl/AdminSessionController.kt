@@ -4,6 +4,7 @@ import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.modules.auth.controller.AdminSessionApi
 import com.farmerxential.agri.modules.auth.service.DeviceSessionInfo
 import com.farmerxential.agri.modules.auth.service.DeviceSessionService
+import org.springframework.security.access.AccessDeniedException
 import org.springframework.web.bind.annotation.*
 
 @RestController
@@ -21,7 +22,16 @@ class AdminSessionController(
 
     // {userId} here is the target user whose sessions are force-revoked — kills every device
     // session that user holds (admin logout).
-    override suspend fun revokeSession(@PathVariable userId: String): ApiResponse<Nothing> {
+    override suspend fun revokeSession(
+        @PathVariable userId: String,
+        user: com.farmerxential.agri.core.security.CurrentUser
+    ): ApiResponse<Nothing> {
+        // This revokes EVERY session the target holds, so aiming it at yourself is an immediate
+        // self-logout with no confirmation step. Use POST /auth/logout to end your own session, or
+        // DELETE /auth/sessions to drop your other devices while keeping this one.
+        if (userId.equals(user.userId.toString(), ignoreCase = true)) {
+            throw AccessDeniedException("You cannot revoke your own session here — use logout instead.")
+        }
         deviceSessionService.revokeAllSessionsForUser(userId)
         return ApiResponse(success = true, message = "Session revoked successfully.")
     }

@@ -75,7 +75,15 @@ interface UsersService {
     /** Admin password reset. Rehashes and revokes every session the target user holds. */
     suspend fun resetUserPassword(tenantIdStr: String, userId: UUID, request: ResetUserPasswordRequest)
 
-    suspend fun deleteUser(tenantIdStr: String, userId: UUID)
+    /**
+     * [actor] is the caller. Passing it enables the self-delete and platform-admin guards; it is
+     * nullable only so internal/system callers (which have no CurrentUser) still compile.
+     */
+    suspend fun deleteUser(
+        tenantIdStr: String,
+        userId: UUID,
+        actor: com.farmerxential.agri.core.security.CurrentUser? = null
+    )
 
 }
 
@@ -483,8 +491,27 @@ class UsersServiceImpl(
         deviceSessionService.revokeAllSessionsForUser(userId.toString())
     }
 
-    override suspend fun deleteUser(tenantIdStr: String, userId: UUID) {
+    override suspend fun deleteUser(
+        tenantIdStr: String,
+        userId: UUID,
+        actor: com.farmerxential.agri.core.security.CurrentUser?
+    ) {
         val user = getUserById(tenantIdStr, userId)
+
+        // Deleting yourself is never a legitimate admin action, and with a single admin it strands
+        // the tenant with no way back in — there is no self-service password reset or re-registration
+        // path (register requires an existing tenant AND an authenticated caller).
+        if (actor != null && actor.userId == userId) {
+            throw org.springframework.security.access.AccessDeniedException("You cannot delete your own account.")
+        }
+
+        // The platform owner is not an ordinary directory row. Losing the last SUPER_ADMIN leaves
+        // nobody able to manage roles, permissions or other admins.
+        val targetRoles = roleRepository.findRoleNamesByUserId(userId).toList()
+        if (RoleEnum.SUPER_ADMIN.name in targetRoles) {
+            throw org.springframework.security.access.AccessDeniedException("Platform super admins cannot be deleted.")
+        }
+
         userRepository.delete(user)
     }
 

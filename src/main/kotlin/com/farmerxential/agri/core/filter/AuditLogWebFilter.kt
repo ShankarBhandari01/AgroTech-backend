@@ -39,7 +39,8 @@ class AuditLogWebFilter(
         if (exchange.request.method !in auditedMethods ||
             resource == null ||
             resource.startsWith("audit-logs") ||
-            resource == "auth/login"
+            resource == "auth/login" ||
+            resource == "auth/logout"
         ) {
             return chain.filter(exchange)
         }

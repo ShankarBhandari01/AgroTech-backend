@@ -11,6 +11,8 @@ import com.farmerxential.agri.modules.field.dto.LocationBatchRequest
 import com.farmerxential.agri.modules.field.dto.LocationFix
 import com.farmerxential.agri.modules.field.dto.LivePosition
 import com.farmerxential.agri.modules.field.dto.ShiftResponse
+import com.farmerxential.agri.modules.field.dto.WorkerShiftGroup
+import com.farmerxential.agri.core.dto.PagedResponse
 import jakarta.validation.Valid
 import org.slf4j.LoggerFactory
 import org.springframework.web.bind.annotation.*
@@ -87,6 +89,28 @@ class AdminFieldTrackingController(
         // tab would drown the audit log and make the entries that matter unfindable. Reading an
         // INDIVIDUAL's history is the accountable act, and that is audited below.
         return ApiResponse(success = true, message = "Live positions retrieved.", data = positions)
+    }
+
+    override suspend fun listShifts(
+        @RequestParam(required = false) from: String?,
+        @RequestParam(required = false) to: String?,
+        @RequestParam(defaultValue = "false") openOnly: Boolean,
+        @RequestParam(required = false) minMinutes: Long?,
+        @RequestParam(required = false) search: String?,
+        @RequestParam(defaultValue = "1") page: Int,
+        @RequestParam(defaultValue = "20") limit: Int,
+        user: CurrentUser
+    ): ApiResponse<PagedResponse<WorkerShiftGroup>> {
+        // Not audited per call, unlike a trail view: this is aggregate roster information — who was
+        // on duty and for how long — not a reconstruction of one person's movements. Auditing a
+        // screen that lists everyone would bury the individual look-ups that actually matter.
+        val result = fieldTrackingService.listShifts(
+            user.tenantId,
+            from?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() },
+            to?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() },
+            openOnly, minMinutes, search, page, limit,
+        )
+        return ApiResponse(success = true, message = "Shifts retrieved.", data = result)
     }
 
     override suspend fun workerTrail(

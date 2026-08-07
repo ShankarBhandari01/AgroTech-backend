@@ -113,7 +113,13 @@ class CookieOrHeaderBearerTokenResolver : ServerAuthenticationConverter {
         }
 
         val isWebSocketPath = path.isEmpty() || path == "/" || path.endsWith("/notifications")
-        val isQueryTokenPath = isWebSocketPath || path.contains("/gis/sentinel/tiles/")
+        // /files/ joins the tile route for the same reason: an <img src> cannot set an Authorization
+        // header, and the access cookie is SameSite=Lax so it is not sent cross-origin from the
+        // frontend's domain to this API. Without this every uploaded photo renders as a broken
+        // image the moment its local blob preview is gone.
+        val isQueryTokenPath = isWebSocketPath ||
+            path.contains("/gis/sentinel/tiles/") ||
+            path.contains("/files/")
 
         val token = JwtRequestExtractor.extractToken(exchange)
             ?: (if (isWebSocketPath) extractWebSocketProtocolToken(exchange) else null)

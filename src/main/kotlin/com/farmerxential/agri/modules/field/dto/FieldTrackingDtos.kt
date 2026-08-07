@@ -53,3 +53,40 @@ data class LivePosition(
     val batteryPct: Short?,
     val recordedAt: String
 )
+
+/**
+ * One row of the admin shift-management screen. [autoClosed] is surfaced deliberately: a shift the
+ * system closed on timeout is not the same as one the worker ended, and hiding the difference would
+ * let a dead battery read as a completed day.
+ */
+data class ShiftSummary(
+    val shiftId: String,
+    val startedAt: String,
+    val endedAt: String?,
+    val open: Boolean,
+    val durationMinutes: Long,
+    val pointCount: Int,
+    val autoClosed: Boolean,
+    /** Where the shift finished — the last fix recorded against it, if any. */
+    val lastLatitude: Double?,
+    val lastLongitude: Double?
+)
+
+/**
+ * One worker and their shifts in the selected window. The page is over WORKERS, so these totals
+ * are complete for the window rather than "whatever happened to fall on this page" — which is the
+ * only way a performance figure means anything.
+ */
+data class WorkerShiftGroup(
+    val userId: String,
+    val name: String,
+    val email: String?,
+    val shiftCount: Int,
+    val totalMinutes: Long,
+    val totalPoints: Int,
+    val onShiftNow: Boolean,
+    /** Shifts the system closed on timeout — a dead battery, not a completed day. */
+    val autoClosedCount: Int,
+    val lastStartedAt: String,
+    val shifts: List<ShiftSummary>
+)

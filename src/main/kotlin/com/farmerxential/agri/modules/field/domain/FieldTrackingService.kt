@@ -8,6 +8,10 @@ import com.farmerxential.agri.modules.field.data.WorkerShiftR2dbcRepository
 import com.farmerxential.agri.modules.field.dto.LocationFix
 import com.farmerxential.agri.modules.field.dto.LivePosition
 import com.farmerxential.agri.modules.field.dto.ShiftResponse
+import com.farmerxential.agri.modules.field.dto.ShiftSummary
+import com.farmerxential.agri.modules.field.dto.WorkerShiftGroup
+import com.farmerxential.agri.modules.field.data.ShiftFilters
+import com.farmerxential.agri.modules.field.data.ShiftSummaryRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withContext
@@ -28,6 +32,18 @@ interface FieldTrackingService {
     suspend fun currentShift(userId: UUID): ShiftResponse?
     suspend fun ingest(tenantIdStr: String, userId: UUID, fixes: List<LocationFix>): Int
     suspend fun livePositions(tenantIdStr: String): List<LivePosition>
+
+    /** Tenant-wide shift history grouped by worker, paged over workers, for the management screen. */
+    suspend fun listShifts(
+        tenantIdStr: String,
+        from: OffsetDateTime?,
+        to: OffsetDateTime?,
+        openOnly: Boolean,
+        minMinutes: Long?,
+        search: String?,
+        page: Int,
+        limit: Int
+    ): com.farmerxential.agri.core.dto.PagedResponse<WorkerShiftGroup>
     suspend fun trail(tenantIdStr: String, userId: UUID, from: OffsetDateTime, to: OffsetDateTime): List<LocationFix>
 }
 
@@ -36,6 +52,7 @@ class FieldTrackingServiceImpl(
     private val shiftRepository: WorkerShiftR2dbcRepository,
     private val locationRepository: WorkerLocationQueryRepository,
     private val tenantResolver: TenantResolver,
+    private val shiftQueryRepository: com.farmerxential.agri.modules.field.data.ShiftQueryRepository,
     private val redissonClient: RedissonClient
 ) : FieldTrackingService {
 
@@ -175,6 +192,75 @@ class FieldTrackingServiceImpl(
         }
     }
 
+    override suspend fun listShifts(
+        tenantIdStr: String,
+        from: OffsetDateTime?,
+        to: OffsetDateTime?,
+        openOnly: Boolean,
+        minMinutes: Long?,
+        search: String?,
+        page: Int,
+        limit: Int
+    ): com.farmerxential.agri.core.dto.PagedResponse<WorkerShiftGroup> {
+        val tenantId = resolveTenant(tenantIdStr)
+        val now = OffsetDateTime.now()
+
+        // Default window is the last 7 days. Clamped to the 90-day retention because nothing older
+        // exists — offering a wider range would return an empty result that reads as a bug.
+        val until = to ?: now
+        val since = (from ?: until.minusDays(7)).coerceAtLeast(now.minusDays(RETENTION_DAYS))
+        require(!since.isAfter(until)) { "'from' must be before 'to'" }
+
+        val safeLimit = limit.coerceIn(1, MAX_PAGE_SIZE)
+        val safePage = page.coerceAtLeast(1)
+        val filters = ShiftFilters(since, until, openOnly, minMinutes, search)
+
+        val total = shiftQueryRepository.countWorkers(tenantId, filters)
+        val rows = shiftQueryRepository
+            .listShiftsForWorkerPage(tenantId, filters, safeLimit, (safePage - 1) * safeLimit)
+            .toList()
+
+        // Preserve the SQL ordering: LinkedHashMap keeps workers currently on shift at the top,
+        // which a plain groupBy would scramble.
+        val groups = LinkedHashMap<UUID, MutableList<ShiftSummaryRow>>()
+        rows.forEach { groups.getOrPut(it.userId) { mutableListOf() }.add(it) }
+
+        val data = groups.map { (userId, shifts) ->
+            val first = shifts.first()
+            val summaries = shifts.map { r ->
+                val end = r.endedAt ?: now
+                ShiftSummary(
+                    shiftId = r.shiftId.toString(),
+                    startedAt = r.startedAt.toString(),
+                    endedAt = r.endedAt?.toString(),
+                    open = r.endedAt == null,
+                    // An open shift measures to NOW; otherwise every live shift reports zero, which
+                    // is the opposite of what a performance view needs.
+                    durationMinutes = Duration.between(r.startedAt, end).toMinutes(),
+                    pointCount = r.pointCount,
+                    autoClosed = r.autoClosed,
+                    lastLatitude = r.lastLatitude,
+                    lastLongitude = r.lastLongitude
+                )
+            }
+            WorkerShiftGroup(
+                userId = userId.toString(),
+                name = listOf(first.firstName, first.lastName).filter { it.isNotBlank() }.joinToString(" ")
+                    .ifBlank { first.email ?: userId.toString().take(8) },
+                email = first.email,
+                shiftCount = summaries.size,
+                totalMinutes = summaries.sumOf { it.durationMinutes },
+                totalPoints = summaries.sumOf { it.pointCount },
+                onShiftNow = summaries.any { it.open },
+                autoClosedCount = summaries.count { it.autoClosed },
+                lastStartedAt = summaries.maxOf { it.startedAt },
+                shifts = summaries
+            )
+        }
+
+        return com.farmerxential.agri.core.dto.PagedResponse(data, safePage, safeLimit, total)
+    }
+
     override suspend fun trail(
         tenantIdStr: String,
         userId: UUID,
@@ -234,5 +320,11 @@ class FieldTrackingServiceImpl(
         /** A 1 km-accuracy fix is a cell-tower guess, not a GPS position — it would draw a trail
          *  through places the worker never went. */
         private const val MAX_ACCURACY_M = 1000f
+
+        /** Bounds the management screen. 90 days is the retention window; nothing older exists. */
+        private const val RETENTION_DAYS = 90L
+
+        /** Workers per page. Each carries all their shifts for the window, so this is not tiny. */
+        private const val MAX_PAGE_SIZE = 100
     }
 }

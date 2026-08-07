@@ -15,21 +15,49 @@ PostgreSQL, Redis via Redisson, and stateless JWT auth.
 
 ## Architecture
 
+Production runtime topology — one VM, one compose network, one public entry point:
+
+```mermaid
+flowchart LR
+    browser["browser / agri-ews"]
+    pgadmin["pgAdmin on a laptop"]
+
+    subgraph vm["GCE VM — docker compose network"]
+        caddy["caddy:2-alpine<br/>published :80 and :443<br/>the only public ports"]
+        app["app — Spring WebFlux on Netty :8080<br/>base-path /api/v1<br/>no published ports"]
+        ml["ml — FastAPI :8000<br/>AgroTech-ml-service<br/>no published ports"]
+        pg[("postgres:17-alpine<br/>published on 127.0.0.1:5432 only")]
+        redis[("redis:7-alpine<br/>no published ports")]
+    end
+
+    subgraph vols["named volumes"]
+        v1["postgres_data"]
+        v2["redis_data"]
+        v3["uploads, mounted at /data/uploads"]
+        v4["caddy_data and caddy_config"]
+    end
+
+    browser -->|"HTTPS"| caddy
+    caddy -->|"reverse_proxy app:8080"| app
+    app -->|"R2DBC on the request path, Flyway JDBC at startup"| pg
+    app -->|"Redisson: cache, rate limits, sessions, ML job queue"| redis
+    app -->|"FASTAPI_ML_URL = http://ml:8000"| ml
+    ml -->|"DATABASE_URL"| pg
+    pgadmin -.->|"SSH tunnel to 127.0.0.1:5432"| pg
+
+    pg -.- v1
+    redis -.- v2
+    app -.- v3
+    caddy -.- v4
 ```
-                       ┌────────────────────────────┐
-  browser / agri-ews ──▶│ Caddy (:80/:443, prod only)│
-                       └──────────────┬─────────────┘
-                                      │ http
-                       ┌──────────────▼─────────────┐        ┌──────────────────┐
-                       │  app — Spring WebFlux :8080│───────▶│ ml — FastAPI :8000│
-                       │  base-path /api/v1         │        │ (AgroTech-ml-svc) │
-                       └───┬────────────────────┬───┘        └──────────────────┘
-                           │ R2DBC / JDBC       │ Redisson          ▲
-                    ┌──────▼──────┐      ┌──────▼──────┐            │
-                    │ PostgreSQL  │      │    Redis    │────────────┘
-                    │ (Flyway)    │      │ cache/queue │  prediction job queue
-                    └─────────────┘      └─────────────┘
-```
+
+Postgres is the only backing service with a published port, and it is bound to the VM's loopback
+rather than `0.0.0.0` — Docker writes its own iptables rules ahead of the VPC firewall, so a
+`5432:5432` mapping would be internet-reachable regardless of GCP firewall rules. Loopback-bound,
+the only way in is an SSH tunnel, which already requires an authenticated OS Login principal.
+
+Locally (`docker-compose.yml`) there is no Caddy and no `ml` service, Postgres runs the PostGIS
+image, and the app publishes `8080` directly.
 
 Key properties:
 
@@ -49,6 +77,87 @@ Key properties:
   `sentinel2-api`, `chirps-api`, `soilgrids-api`, `gdo-api`, `nasapower-api`) in `application.yml`.
 - **ML is optional at runtime.** The prediction service degrades to `{"available": false}` when the
   FastAPI service is unreachable, so the rest of the API keeps serving.
+
+### How a request flows
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant Caddy
+    participant Sec as Spring Security chain
+    participant RL as RateLimitingWebFilter
+    participant Ctl as Controller
+    participant Svc as Service
+    participant DB as Postgres / Redis
+    participant Aud as AuditLogWebFilter
+
+    C->>Caddy: GET /api/v1/admin-dashboard/users
+    Caddy->>Sec: reverse_proxy app:8080, sets X-Forwarded-Proto
+    Sec->>Sec: CookieOrHeaderBearerTokenResolver reads the JWT from the Authorization header or the accessToken cookie
+    Sec->>Sec: NimbusReactiveJwtDecoder verifies HS256, exp, nbf, iss, aud
+    Note over Sec: 401 here if the token is absent or invalid.<br/>Public auth routes are skipped entirely, so a stale header cannot 401 a login.
+    Sec->>RL: authenticated exchange
+    RL->>DB: Redisson RRateLimiter tryAcquire on rate-limit:req:userId
+    alt budget exhausted
+        RL-->>C: 429 with Retry-After
+    else allowed
+        RL->>Ctl: the rest of the request is subscribed inside the Redis flatMap
+        Ctl->>Ctl: PreAuthorize expression from Authz, evaluated by PermissionChecker
+        Ctl->>Svc: suspend call, tenantId taken from CurrentUser
+        Svc->>DB: port to adapter to R2DBC, or ReactiveRedisCache
+        DB-->>Svc: rows
+        Svc-->>Ctl: domain models
+        Ctl-->>C: ApiResponse JSON
+    end
+    Ctl-)Aud: doOnTerminate, POST PUT PATCH DELETE only
+    Aud-)DB: audit row, subscribed independently so it never adds latency
+```
+
+The security chain registers at negative precedence, so `ReactiveSecurityContextHolder` is already
+populated by the time the app's own `WebFilter` beans run — that is what lets the rate limiter key
+its non-auth buckets on the authenticated user id. The app's filters
+(`CorrelationIdWebFilter`, `TelemetryFilter`, `RequestResponseLoggingWebFilter`,
+`RateLimitingWebFilter`, `AuditLogWebFilter`) declare no explicit `@Order`; they all sit at default
+precedence and none of them depends on running before another.
+
+Authorization detail (JWT claims, roles, permission wildcards) lives in
+[docs/SECURITY.md](docs/SECURITY.md); tenant scoping in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#multi-tenancy).
+
+### Realtime notifications and presence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Browser
+    participant Sec as Spring Security
+    participant WS as AppNotificationWebSocketHandler
+    participant R as Redis
+    participant P as Prediction event listener
+
+    C->>Sec: GET /api/v1/notifications, Upgrade websocket<br/>Sec-WebSocket-Protocol: access_token, JWT
+    Sec->>Sec: token pulled out of the subprotocol list, never the URL
+    alt no valid JWT, or no tenantId claim
+        WS-->>C: session closed, no frames ever delivered
+    else authenticated
+        Sec->>WS: 101 Switching Protocols, echoes back only the access_token marker
+        WS->>WS: capture tenantId, roles and userId once, at connect
+        WS->>R: markOnline on key online:tenantId:userId, TTL 90s
+        loop every 30s while the socket is open
+            WS->>R: heartbeat re-applies the 90s TTL
+        end
+        P->>WS: broadcastStatus with a NotificationPayload
+        WS->>WS: shared sink filtered to this tenant and to the payload audienceRoles
+        WS-->>C: JSON text frame with the job status
+        C->>WS: disconnect
+        WS->>R: markOffline
+    end
+```
+
+The short TTL plus the 30s heartbeat is what makes an abandoned connection (closed lid, dropped
+wifi) age out in about 90s instead of showing a user online indefinitely. Redisson calls are
+blocking, so they run on `boundedElastic`, never the Netty event loop.
 
 ## Tech stack
 
@@ -149,7 +258,7 @@ Everything is served under **`/api/v1`** (`spring.webflux.base-path`), port `808
 
 | Path | Notes |
 |---|---|
-| `/api/v1/auth/{login,register,refresh,logout}` | Public. IP-keyed rate limit: 10 req / 60s |
+| `/api/v1/auth/{login,register,refresh,logout}` | Public. `login`/`register`/`refresh` carry a tight IP-keyed rate limit of 10 req / 60s; `logout` uses the default bucket |
 | `/api/v1/actuator/health`, `/api/v1/actuator/info` | Public. `info` carries `build.commit`, `build.version`, `build.time` |
 | `/api/v1/actuator/**` (metrics, prometheus) | `ADMIN` / `SUPER_ADMIN` only; `env` is exposed in dev/uat but dropped in prod |
 | `/api/v1/health`, `/api/v1/ml/health` | Public liveness of the app and the ML dependency |
@@ -178,8 +287,47 @@ src/main/kotlin/com/farmerxential/agri/
 
 Each module follows the same layering: `controller/` (API interface + `impl/`), `dto/{request,response}`,
 `domain/{model,port,usecase}`, `data/{entity,repository}`. `modules/users` additionally nests the
-`farmers`, `farms`, `extensionagents` and `officeusers` sub-domains. See
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#layering-convention).
+`farmers`, `farms`, `extensionagents` and `officeusers` sub-domains.
+
+Ports and adapters, taking the `modules/users` slice down into its nested `farms` sub-domain as the
+worked example — every arrow points *inward*, at `domain/`:
+
+```mermaid
+flowchart TD
+    subgraph ctl["users/controller/"]
+        api["UsersApi<br/>interface — carries RequestMapping,<br/>PreAuthorize and OpenAPI annotations"]
+        impl["controller/impl/UsersController<br/>RestController, implements UsersApi"]
+    end
+
+    subgraph dom["domain/ — no Spring Data, no entities, no framework rows"]
+        svc["usecase/UsersService, farms/usecase/FarmService<br/>business rules, tenant scoping"]
+        port["farms/domain/port/FarmRepositoryPort<br/>interface, speaks domain models only"]
+        model["farms/domain/model/Farm<br/>domain model"]
+    end
+
+    subgraph dat["farms/data/"]
+        adapter["repository/FarmRepositoryAdapter<br/>Component, implements FarmRepositoryPort,<br/>maps entity to domain and back"]
+        crud["repository/FarmR2dbcRepository<br/>CoroutineCrudRepository"]
+        entity["entity/FarmEntity<br/>one row per record"]
+    end
+
+    store[("PostgreSQL over R2DBC")]
+    kv[("Redis via Redisson")]
+
+    api -.->|"implemented by"| impl
+    impl -->|"depends on"| svc
+    svc -->|"depends on"| port
+    svc --> model
+    adapter -.->|"implements"| port
+    adapter --> crud
+    crud --> entity
+    entity --> store
+    adapter -->|"cache adapters only"| kv
+```
+
+`domain/` names the port; `data/` supplies it. Nothing in `domain/` imports anything from `data/`,
+which is why the service can be unit-tested against a mocked port with no database in the picture.
+Details and the full module map: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#layering-convention).
 
 Other paths of note:
 
@@ -208,12 +356,41 @@ Target: a single GCE VM (`docker compose` + Caddy) in `europe-west2`, images in 
 Registry. Secrets live only in `/opt/agri/.env` on the VM and never pass through CI — see
 `.env.prod.example` for the template.
 
-| Trigger | What runs |
-|---|---|
-| push to `development` | `gradle test` only |
-| PR into `master` | `gradle test` + `docker build` |
-| push to `master` | test → build → push to Artifact Registry → copy deploy files to VM → `deploy.sh` → health check → record a GitHub Deployment |
-| `workflow_dispatch` with `image_tag` | Rollback: skips test/build, verifies the tag exists in Artifact Registry, redeploys it |
+```mermaid
+flowchart TD
+    dev["push to development"] --> t1["gradle test"]
+    t1 --> stop1["stop — no image build,<br/>no cloud credentials ever requested"]
+
+    pr["pull request into master"] --> t2["gradle test"]
+    t2 --> b2["docker build"]
+    b2 --> stop2["stop — a broken Dockerfile fails<br/>before the merge that would deploy it"]
+
+    master["push to master"] --> t3["gradle test"]
+    t3 --> b3["docker build with GIT_SHA baked into build-info.properties"]
+    b3 --> wif["authenticate to GCP<br/>keyless, Workload Identity Federation"]
+    wif --> push["docker push backend:commit-sha to Artifact Registry"]
+    push --> scp
+
+    rb["workflow_dispatch with image_tag"] --> chk["gcloud artifacts docker images describe<br/>tag must already exist, checked before the VM is touched"]
+    chk --> wif
+
+    scp["gcloud compute scp docker-compose.prod.yml, Caddyfile, deploy.sh"] --> ssh["ssh and run deploy.sh"]
+
+    subgraph vmjob["scripts/deploy.sh, on the VM"]
+        pull["install files into /opt/agri, registry login<br/>with the VM metadata token, compose pull"]
+        pull --> up["compose up -d --remove-orphans, then image prune"]
+        up --> hc{"actuator/health reports UP<br/>within 40 tries at 5s?"}
+    end
+
+    ssh --> pull
+    hc -->|yes| ok["record a GitHub Deployment as success"]
+    hc -->|no| bad["dump the last 60 app log lines, exit 1<br/>job fails, deployment recorded as failure"]
+```
+
+The rollback path skips test and build entirely: re-testing current source proves nothing about an
+older image, and rebuilding could produce a different artifact than the one that was running. The
+deploy steps are gated on `github.ref == refs/heads/master`, not on the event type, so a
+`development` push can never reach the VM.
 
 Auth to GCP is keyless via Workload Identity Federation (`gh-deployer@<project>.iam.gserviceaccount.com`).
 Required repo **Variables** (Settings → Secrets and variables → Actions → Variables); the workflow

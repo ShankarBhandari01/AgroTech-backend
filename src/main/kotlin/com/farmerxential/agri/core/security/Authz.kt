@@ -74,6 +74,14 @@ object Authz {
     // presence route at once — which is the point of naming it rather than repeating the literal.
     const val SESSIONS_ADMIN = "hasAnyRole('ADMIN','SUPER_ADMIN')"
 
+    // field tracking
+    //
+    // Its OWN gate, not SESSIONS_ADMIN and not USERS_READ. Where a member of staff physically was
+    // is a different sensitivity from who is logged in, and today's Online-tab 403 is the standing
+    // lesson in what one over-broad gate costs. Viewing someone's location is audited at the
+    // controller; a worker reading their own trail needs no permission at all.
+    const val FIELD_TRACKING_READ = CHECK + ADMINS + "', 'field:track')"
+
     // audit & reports
     const val AUDIT_READ = CHECK + ADMINS + "', 'audit:read', 'reports:read')"
     const val REPORTS_READ = CHECK + STAFF + "', 'report:read', 'reports:read')"

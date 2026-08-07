@@ -1,6 +1,7 @@
 package com.farmerxential.agri.modules.auth.controller
 
 import com.farmerxential.agri.core.dto.ApiResponse
+import com.farmerxential.agri.core.security.Authz
 import com.farmerxential.agri.modules.auth.service.DeviceSessionInfo
 import com.farmerxential.agri.modules.auth.service.OnlineUserInfo
 import io.swagger.v3.oas.annotations.Operation
@@ -10,7 +11,7 @@ import org.springframework.web.bind.annotation.*
 
 @Tag(name = "Admin Session Management", description = "Admin-wide active session monitoring and user session revocation")
 @RequestMapping("/admin-dashboard")
-@PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN')")
+@PreAuthorize(Authz.SESSIONS_ADMIN)
 interface AdminSessionApi {
 
     // Tenant-scoped, not "across system": the Redis key namespace is global, so these used to

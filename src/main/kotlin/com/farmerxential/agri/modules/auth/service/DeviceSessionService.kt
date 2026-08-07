@@ -4,6 +4,8 @@ import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.infra.database.entity.UserSessionEntity
 import com.farmerxential.agri.modules.auth.repository.UserSessionR2dbcRepository
 import com.fasterxml.jackson.databind.ObjectMapper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.redisson.api.RedissonClient
 import org.redisson.api.options.KeysScanOptions
 import org.redisson.client.codec.Codec
@@ -88,7 +90,19 @@ class DeviceSessionServiceImpl(
     private val blobCodec: Codec = TypedJsonJacksonCodec(DeviceSessionBlob::class.java, objectMapper)
     private val logger = LoggerFactory.getLogger(DeviceSessionServiceImpl::class.java)
 
-    override suspend fun createSession(sessionId: String, userId: String, tenantId: String, userAgent: String, ipAddress: String) {
+    // Every method here talks to Redis through Redisson's BLOCKING (sync) API, and a suspend
+    // function has no say in which thread it resumes on: anything upstream that awaits a Redisson
+    // publisher — RateLimitingWebFilter does, on every request — hands the continuation to a
+    // `redisson-netty-*` event-loop thread. Redisson then refuses its own sync calls there with
+    // "Sync methods can't be invoked from async/rx/reactive listeners", which surfaced as a blanket
+    // 500 on /admin-dashboard/sessions and /online. Dispatchers.IO moves the blocking work back to a
+    // thread that is allowed to block. markOnline/markOffline are non-suspend and already hop to
+    // boundedElastic at their call site in AppNotificationWebSocketHandler for the same reason.
+    // ponytail: blocking calls on an IO pool, not truly reactive — port to redissonClient.reactive()
+    // (as ReactiveRedisCache/RateLimitingWebFilter do) if session traffic ever makes the pool a cost.
+    private suspend fun <T> onRedisThread(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+
+    override suspend fun createSession(sessionId: String, userId: String, tenantId: String, userAgent: String, ipAddress: String): Unit = onRedisThread {
         val blob = DeviceSessionBlob(
             sessionId = sessionId,
             userId = userId,
@@ -123,7 +137,7 @@ class DeviceSessionServiceImpl(
         }
     }
 
-    override suspend fun getUserSessions(userId: String, currentSessionId: String?): List<DeviceSessionInfo> {
+    override suspend fun getUserSessions(userId: String, currentSessionId: String?): List<DeviceSessionInfo> = onRedisThread {
         val sessionIds = redissonClient.getSet<String>(userSessionsSetKey(userId)).readAll()
         val userSet = redissonClient.getSet<String>(userSessionsSetKey(userId))
 
@@ -147,22 +161,22 @@ class DeviceSessionServiceImpl(
             }
         }
 
-        return sessions.sortedWith(
+        sessions.sortedWith(
             compareByDescending<DeviceSessionInfo> { it.isCurrent }.thenByDescending { it.lastActiveAt }
         )
     }
 
-    override suspend fun revokeSessionForUser(userId: String, targetSessionId: String): Boolean {
+    override suspend fun revokeSessionForUser(userId: String, targetSessionId: String): Boolean = onRedisThread {
         val userSet = redissonClient.getSet<String>(userSessionsSetKey(userId))
-        if (!userSet.contains(targetSessionId)) return false
+        if (!userSet.contains(targetSessionId)) return@onRedisThread false
 
         deleteSessionKeys(targetSessionId)
         userSet.remove(targetSessionId)
         userSessionRepository.revokeById(UUID.fromString(targetSessionId))
-        return true
+        true
     }
 
-    override suspend fun revokeAllOtherSessions(userId: String, currentSessionId: String) {
+    override suspend fun revokeAllOtherSessions(userId: String, currentSessionId: String): Unit = onRedisThread {
         val userSet = redissonClient.getSet<String>(userSessionsSetKey(userId))
         val sessionIds = userSet.readAll()
         for (sid in sessionIds) {
@@ -173,7 +187,7 @@ class DeviceSessionServiceImpl(
         }
     }
 
-    override suspend fun revokeSession(sessionId: String) {
+    override suspend fun revokeSession(sessionId: String): Unit = onRedisThread {
         val blob = redissonClient.getBucket<DeviceSessionBlob>(sessionKey(sessionId), blobCodec).get()
         deleteSessionKeys(sessionId)
         if (blob != null) {
@@ -186,13 +200,13 @@ class DeviceSessionServiceImpl(
         }
     }
 
-    override suspend fun issueRefreshToken(sessionId: String): String {
+    override suspend fun issueRefreshToken(sessionId: String): String = onRedisThread {
         val token = UUID.randomUUID().toString()
         redissonClient.getBucket<String>(refreshKey(sessionId)).set(token, REFRESH_TOKEN_TTL)
-        return token
+        token
     }
 
-    override suspend fun validateAndRotateRefreshToken(sessionId: String, presentedToken: String): String? {
+    override suspend fun validateAndRotateRefreshToken(sessionId: String, presentedToken: String): String? = onRedisThread {
         val currentBucket = redissonClient.getBucket<String>(refreshKey(sessionId))
         val current = currentBucket.get()
 
@@ -201,12 +215,12 @@ class DeviceSessionServiceImpl(
             currentBucket.set(rotated, REFRESH_TOKEN_TTL)
             redissonClient.getBucket<String>(previousRefreshKey(sessionId)).set(current, GRACE_PERIOD_TTL)
             touchLastActive(sessionId)
-            return rotated
+            return@onRedisThread rotated
         }
 
         val previous = redissonClient.getBucket<String>(previousRefreshKey(sessionId)).get()
         if (previous != null && previous == presentedToken && current != null) {
-            return current
+            return@onRedisThread current
         }
 
         // Redis-cold fallback: confirm the session is still valid in Postgres before refusing.
@@ -214,24 +228,24 @@ class DeviceSessionServiceImpl(
         if (dbSession != null && !dbSession.isRevoked) {
             val rotated = UUID.randomUUID().toString()
             currentBucket.set(rotated, REFRESH_TOKEN_TTL)
-            return rotated
+            return@onRedisThread rotated
         }
 
-        return null
+        null
     }
 
-    override suspend fun getUserIdForSession(sessionId: String): String? {
+    override suspend fun getUserIdForSession(sessionId: String): String? = onRedisThread {
         val blob = redissonClient.getBucket<DeviceSessionBlob>(sessionKey(sessionId), blobCodec).get()
-        if (blob != null) return blob.userId
+        if (blob != null) return@onRedisThread blob.userId
 
-        return userSessionRepository.findActiveById(UUID.fromString(sessionId))?.userId?.toString()
+        userSessionRepository.findActiveById(UUID.fromString(sessionId))?.userId?.toString()
     }
 
     // Scans every live per-session blob. Tolerates a single unreadable/stale entry (e.g. a value
     // written under an older codec) by logging and skipping it, rather than failing the whole
     // admin view — same defensiveness the retired SessionService applied to its own scan.
-    override suspend fun getAllActiveSessions(): List<DeviceSessionInfo> {
-        return redissonClient.keys.getKeys(KeysScanOptions.defaults().pattern("user_session:*"))
+    override suspend fun getAllActiveSessions(): List<DeviceSessionInfo> = onRedisThread {
+        redissonClient.keys.getKeys(KeysScanOptions.defaults().pattern("user_session:*"))
             .mapNotNull { key ->
                 try {
                     redissonClient.getBucket<DeviceSessionBlob>(key, blobCodec).get()
@@ -254,7 +268,7 @@ class DeviceSessionServiceImpl(
             .sortedByDescending { it.lastActiveAt }
     }
 
-    override suspend fun revokeAllSessionsForUser(userId: String) {
+    override suspend fun revokeAllSessionsForUser(userId: String): Unit = onRedisThread {
         val userSet = redissonClient.getSet<String>(userSessionsSetKey(userId))
         for (sid in userSet.readAll()) {
             deleteSessionKeys(sid)
@@ -267,15 +281,15 @@ class DeviceSessionServiceImpl(
         }
     }
 
-    override suspend fun getOnlineUserIds(): List<String> {
-        return redissonClient.keys.getKeys(KeysScanOptions.defaults().pattern("online:*"))
+    override suspend fun getOnlineUserIds(): List<String> = onRedisThread {
+        redissonClient.keys.getKeys(KeysScanOptions.defaults().pattern("online:*"))
             .mapNotNull { it.substringAfter("online:", "").ifBlank { null } }
             .distinct()
     }
 
-    private suspend fun touchLastActive(sessionId: String) {
+    private suspend fun touchLastActive(sessionId: String): Unit = onRedisThread {
         val bucket = redissonClient.getBucket<DeviceSessionBlob>(sessionKey(sessionId), blobCodec)
-        val blob = bucket.get() ?: return
+        val blob = bucket.get() ?: return@onRedisThread
         bucket.set(blob.copy(lastActiveAt = OffsetDateTime.now().toString()), SESSION_TTL)
         try {
             userSessionRepository.touchLastActive(UUID.fromString(sessionId))

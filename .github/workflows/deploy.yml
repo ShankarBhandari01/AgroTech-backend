@@ -94,11 +94,13 @@ jobs:
         if: github.event.inputs.image_tag == ''
         run: gradle test --no-daemon
 
-      # Before auth on purpose: a broken Dockerfile should fail here, not behind a cloud
-      # credentials error. Runs on PRs too, so the image is validated before a merge.
+      # Skipped on development, where the point is a fast test signal — nothing there can deploy.
+      # Still runs on PRs into master and on master itself, and before auth on purpose: a broken
+      # Dockerfile should fail here rather than behind a cloud credentials error, and a PR should
+      # catch it before the merge that would deploy it.
       # GIT_SHA lands in build-info.properties and is served at /actuator/info.
       - name: Build image
-        if: github.event.inputs.image_tag == ''
+        if: github.event.inputs.image_tag == '' && github.ref != 'refs/heads/development'
         run: docker build --build-arg GIT_SHA="${{ github.sha }}" -t "agri-backend:${{ github.sha }}" .
 
       - uses: google-github-actions/auth@v3

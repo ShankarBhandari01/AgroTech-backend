@@ -26,7 +26,11 @@ class ReferenceCounterRepository(
         )
             .bind("tenantId", tenantId)
             .bind("population", population)
-            .map { row -> (row.get("last_seq", java.lang.Long::class.java) as java.lang.Long).toLong() }
+            // Read as Number, not java.lang.Long. `java.lang.Long::class.java` in Kotlin resolves to
+            // the PRIMITIVE long.class (you need .javaObjectType for the boxed class), and the
+            // following cast to java.lang.Long is what Qodana flags as never succeeding. Number
+            // covers whatever the driver boxes a bigint into and drops the cast entirely.
+            .map { row -> (row.get("last_seq") as Number).toLong() }
             .one()
             .awaitSingle()
 }

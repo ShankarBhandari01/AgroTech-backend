@@ -6,6 +6,7 @@ import com.farmerxential.agri.modules.auth.repository.UserSessionR2dbcRepository
 import com.fasterxml.jackson.databind.ObjectMapper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.toList
 import org.redisson.api.RedissonClient
 import org.redisson.api.options.KeysScanOptions
 import org.redisson.client.codec.Codec
@@ -28,6 +29,22 @@ data class DeviceSessionBlob(
     val userAgent: String,
     val ipAddress: String,
     val lastActiveAt: String
+)
+
+/**
+ * One row of the admin "Online" tab. [deviceCount] is live WebSocket connections (tabs), which is
+ * why it can exceed the number of device sessions.
+ */
+data class OnlineUserInfo(
+    val userId: String,
+    val firstName: String,
+    val lastName: String,
+    val email: String?,
+    val roles: List<String>,
+    val deviceCount: Int,
+    val lastActiveAt: String?,
+    val ipAddress: String?,
+    val userAgent: String?
 )
 
 data class DeviceSessionInfo(
@@ -65,21 +82,29 @@ interface DeviceSessionService {
      */
     suspend fun getSessionOwner(sessionId: String): Pair<String, String>?
 
-    /** Admin-wide view: every live device session across all users (backs GET /admin-dashboard/sessions). */
-    suspend fun getAllActiveSessions(): List<DeviceSessionInfo>
+    /** Admin-wide view: every live device session in ONE tenant (backs GET /admin-dashboard/sessions). */
+    suspend fun getAllActiveSessions(tenantId: String): List<DeviceSessionInfo>
 
     /** Admin force-logout: revoke every session belonging to a user (backs DELETE /admin-dashboard/sessions/{userId}). */
     suspend fun revokeAllSessionsForUser(userId: String)
 
-    /** Online-presence user IDs (backs GET /admin-dashboard/online). */
-    suspend fun getOnlineUserIds(): List<String>
+    /** Online-presence user IDs for ONE tenant (backs GET /admin-dashboard/online). */
+    suspend fun getOnlineUserIds(tenantId: String): List<String>
+
+    /** Enriched presence list for the admin "Online" tab: who is connected right now, with the
+     *  identity and device detail a bare id list cannot provide. */
+    suspend fun getOnlineUsers(tenantId: String): List<OnlineUserInfo>
 
     /** Record a live realtime connection (a WebSocket) for a user — makes them appear "online".
-     *  connectionId is the WS session id, so multiple tabs are tracked independently. */
-    fun markOnline(userId: String, connectionId: String)
+     *  connectionId is the WS session id, so multiple tabs are tracked independently.
+     *
+     *  Also serves as the heartbeat: calling it again on an open connection refreshes the key's
+     *  short TTL. Presence therefore expires on its own if the client stops pinging, which is what
+     *  makes "online" mean now rather than "connected at some point today". */
+    fun markOnline(tenantId: String, userId: String, connectionId: String)
 
     /** Drop one realtime connection; the user goes offline once their last connection is gone. */
-    fun markOffline(userId: String, connectionId: String)
+    fun markOffline(tenantId: String, userId: String, connectionId: String)
 }
 
 @Service
@@ -87,6 +112,8 @@ class DeviceSessionServiceImpl(
     private val redissonClient: RedissonClient,
     private val userSessionRepository: UserSessionR2dbcRepository,
     private val cacheProperties: CacheProperties,
+    private val userRepository: com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort,
+    private val roleRepository: com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort,
     objectMapper: ObjectMapper
 ) : DeviceSessionService {
 
@@ -260,7 +287,7 @@ class DeviceSessionServiceImpl(
         row?.let { it.userId.toString() to it.tenantId.toString() }
     }
 
-    override suspend fun getAllActiveSessions(): List<DeviceSessionInfo> = onRedisThread {
+    override suspend fun getAllActiveSessions(tenantId: String): List<DeviceSessionInfo> = onRedisThread {
         redissonClient.keys.getKeys(KeysScanOptions.defaults().pattern("user_session:*"))
             .mapNotNull { key ->
                 try {
@@ -270,6 +297,9 @@ class DeviceSessionServiceImpl(
                     null
                 }
             }
+            // Tenant scoping: the key namespace is global, so without this an admin in one tenant
+            // sees every other tenant's live sessions. The blob already carries the tenant.
+            .filter { blob -> blob.tenantId == tenantId }
             .map { blob ->
                 DeviceSessionInfo(
                     sessionId = blob.sessionId,
@@ -297,10 +327,52 @@ class DeviceSessionServiceImpl(
         }
     }
 
-    override suspend fun getOnlineUserIds(): List<String> = onRedisThread {
-        redissonClient.keys.getKeys(KeysScanOptions.defaults().pattern("online:*"))
-            .mapNotNull { it.substringAfter("online:", "").ifBlank { null } }
+    override suspend fun getOnlineUserIds(tenantId: String): List<String> = onRedisThread {
+        // Keys are online:{tenantId}:{userId}, so the scan itself does the tenant scoping.
+        val prefix = "online:$tenantId:"
+        redissonClient.keys.getKeys(KeysScanOptions.defaults().pattern("$prefix*"))
+            .mapNotNull { it.substringAfter(prefix, "").ifBlank { null } }
             .distinct()
+    }
+
+    override suspend fun getOnlineUsers(tenantId: String): List<OnlineUserInfo> {
+        val onlineIds = getOnlineUserIds(tenantId)
+        if (onlineIds.isEmpty()) return emptyList()
+
+        // How many live WS connections each user holds, read once per user.
+        val connectionCounts = onRedisThread {
+            onlineIds.associateWith { redissonClient.getSet<String>(onlineKey(tenantId, it)).size }
+        }
+
+        // Newest device session per user supplies ip/device/last-active. Presence and sessions are
+        // independent stores, so a user can be online with no session blob (Redis evicted) — those
+        // fields are simply null rather than dropping the row.
+        val latestSession = getAllActiveSessions(tenantId)
+            .groupBy { it.userId }
+            .mapValues { (_, sessions) -> sessions.maxByOrNull { it.lastActiveAt } }
+
+        val uuids = onlineIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
+        val users = userRepository.findAllById(uuids).toList().associateBy { it.id }
+        val rolesByUser = roleRepository.findRoleNamesByUserIds(uuids).toList()
+            .groupBy({ it.first }, { it.second })
+
+        return onlineIds.mapNotNull { id ->
+            val uuid = runCatching { UUID.fromString(id) }.getOrNull() ?: return@mapNotNull null
+            // A presence key with no user row means the account was deleted while connected.
+            val user = users[uuid] ?: return@mapNotNull null
+            val session = latestSession[id]
+            OnlineUserInfo(
+                userId = id,
+                firstName = user.firstName,
+                lastName = user.lastName,
+                email = user.email,
+                roles = rolesByUser[uuid].orEmpty(),
+                deviceCount = connectionCounts[id] ?: 0,
+                lastActiveAt = session?.lastActiveAt,
+                ipAddress = session?.ipAddress,
+                userAgent = session?.userAgent
+            )
+        }.sortedBy { "${it.firstName} ${it.lastName}" }
     }
 
     private suspend fun touchLastActive(sessionId: String): Unit = onRedisThread {
@@ -320,26 +392,33 @@ class DeviceSessionServiceImpl(
         redissonClient.getBucket<String>(previousRefreshKey(sessionId)).delete()
     }
 
-    override fun markOnline(userId: String, connectionId: String) {
+    override fun markOnline(tenantId: String, userId: String, connectionId: String) {
         // A per-user set of live connection ids: adding is idempotent, and the key vanishes on its own
         // once the set empties (Redis deletes empty collections), so getOnlineUserIds sees only users
-        // with at least one open connection. The TTL is a safety net for a missed disconnect.
-        val set = redissonClient.getSet<String>(onlineKey(userId))
+        // with at least one open connection.
+        //
+        // PRESENCE_TTL is deliberately short and re-applied by the WebSocket heartbeat on every ping.
+        // It used to be 24h "as a safety net", which meant a laptop closing its lid left the user
+        // showing as online for the rest of the day — fine for a dot, a lie for a list.
+        val set = redissonClient.getSet<String>(onlineKey(tenantId, userId))
         set.add(connectionId)
-        set.expire(SESSION_TTL)
+        set.expire(PRESENCE_TTL)
     }
 
-    override fun markOffline(userId: String, connectionId: String) {
-        redissonClient.getSet<String>(onlineKey(userId)).remove(connectionId)
+    override fun markOffline(tenantId: String, userId: String, connectionId: String) {
+        redissonClient.getSet<String>(onlineKey(tenantId, userId)).remove(connectionId)
     }
 
-    private fun onlineKey(userId: String) = "online:$userId"
+    private fun onlineKey(tenantId: String, userId: String) = "online:$tenantId:$userId"
     private fun sessionKey(sessionId: String) = "user_session:$sessionId"
     private fun refreshKey(sessionId: String) = "refresh_token:$sessionId"
     private fun previousRefreshKey(sessionId: String) = "refresh_token:$sessionId:previous"
     private fun userSessionsSetKey(userId: String) = "user_sessions_set:$userId"
 
     companion object {
+        /** Must exceed the WebSocket heartbeat interval with room for missed pings — see
+         *  AppNotificationWebSocketHandler.PRESENCE_HEARTBEAT. 90s tolerates two dropped pings. */
+        val PRESENCE_TTL: Duration = Duration.ofSeconds(90)
         private val SESSION_TTL: Duration = Duration.ofHours(24)
         private val REFRESH_TOKEN_TTL: Duration = Duration.ofDays(7)
         private val GRACE_PERIOD_TTL: Duration = Duration.ofSeconds(30)

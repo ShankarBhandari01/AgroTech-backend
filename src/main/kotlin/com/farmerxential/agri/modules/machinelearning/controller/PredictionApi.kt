@@ -23,8 +23,13 @@ import java.util.UUID
 @PreAuthorize(Authz.DASHBOARD_READ)
 interface PredictionApi {
 
+    // SecurityConfig already permitAll()s this path — it is a liveness probe, not tenant data, and
+    // reports one boolean about a downstream service. Without this override the interface-level
+    // @PreAuthorize still applies and method security 403s every unauthenticated call, making the
+    // allowlist entry a no-op.
     @Operation(summary = "Check FastAPI ML service readiness")
     @GetMapping("/health")
+    @PreAuthorize("permitAll()")
     suspend fun mlHealth(): ApiResponse<Map<String, Boolean>>
 
     @Operation(summary = "Enqueue coldstart coordinate prediction job")

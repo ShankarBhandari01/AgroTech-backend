@@ -58,6 +58,13 @@ interface DeviceSessionService {
     suspend fun validateAndRotateRefreshToken(sessionId: String, presentedToken: String): String?
     suspend fun getUserIdForSession(sessionId: String): String?
 
+    /**
+     * (userId, tenantId) for a session. Logout has to be audited from the session rather than the
+     * JWT: it is routinely called *after* the access token has expired, which is exactly when
+     * AuditLogWebFilter cannot identify the caller and writes an unattributed row.
+     */
+    suspend fun getSessionOwner(sessionId: String): Pair<String, String>?
+
     /** Admin-wide view: every live device session across all users (backs GET /admin-dashboard/sessions). */
     suspend fun getAllActiveSessions(): List<DeviceSessionInfo>
 
@@ -244,6 +251,15 @@ class DeviceSessionServiceImpl(
     // Scans every live per-session blob. Tolerates a single unreadable/stale entry (e.g. a value
     // written under an older codec) by logging and skipping it, rather than failing the whole
     // admin view — same defensiveness the retired SessionService applied to its own scan.
+    override suspend fun getSessionOwner(sessionId: String): Pair<String, String>? = onRedisThread {
+        val blob = redissonClient.getBucket<DeviceSessionBlob>(sessionKey(sessionId), blobCodec).get()
+        if (blob != null) return@onRedisThread blob.userId to blob.tenantId
+
+        // Redis-cold fallback, same as getUserIdForSession.
+        val row = userSessionRepository.findActiveById(UUID.fromString(sessionId))
+        row?.let { it.userId.toString() to it.tenantId.toString() }
+    }
+
     override suspend fun getAllActiveSessions(): List<DeviceSessionInfo> = onRedisThread {
         redissonClient.keys.getKeys(KeysScanOptions.defaults().pattern("user_session:*"))
             .mapNotNull { key ->

@@ -4,6 +4,7 @@ import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.modules.audit.controller.AdminAuditLogApi
 import com.farmerxential.agri.modules.audit.domain.model.UserActivityLog
+import com.farmerxential.agri.modules.audit.dto.response.AuditLogResponse
 import com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
@@ -19,7 +20,7 @@ class AdminAuditLogController(
         @RequestParam(required = false) userId: String?,
         @RequestParam(required = false) action: String?,
         @RequestParam(required = false) resource: String?
-    ): ApiResponse<PagedResponse<UserActivityLog>> {
+    ): ApiResponse<PagedResponse<AuditLogResponse>> {
         val result = auditLogService.getAuditLogs(page, limit, userId, action, resource)
         return ApiResponse(success = true, message = "Audit logs fetched successfully.", data = result)
     }

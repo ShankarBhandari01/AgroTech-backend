@@ -3,6 +3,8 @@ package com.farmerxential.agri.modules.auth.controller.impl
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.CurrentTenant
 import com.farmerxential.agri.core.security.JwtTokenProvider
+import com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
+import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
 import com.farmerxential.agri.modules.auth.controller.AuthApi
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
@@ -28,6 +30,8 @@ import org.springframework.web.bind.annotation.*
 import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.server.ServerWebExchange
 import java.time.Duration
+import java.util.UUID
+import org.slf4j.LoggerFactory
 
 @RestController
 class AuthController(
@@ -37,8 +41,11 @@ class AuthController(
     private val registerUserUseCase: RegisterUserUseCase,
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
     private val jwtTokenProvider: JwtTokenProvider,
+    private val auditLogService: AuditLogService,
     @Value("\${app.security.cookie-secure:true}") private val cookieSecure: Boolean
 ) : AuthApi {
+
+    private val logger = LoggerFactory.getLogger(AuthController::class.java)
 
     override suspend fun getMe(@AuthenticationPrincipal jwt: Jwt): ApiResponse<CurrentUserResponse> {
         val user = try {
@@ -117,7 +124,10 @@ class AuthController(
         val refreshCookie = exchange.request.cookies.getFirst(HttpConstants.REFRESH_COOKIE_NAME)?.value
         val sessionId = refreshCookie?.split(".", limit = 2)?.getOrNull(0)
         if (sessionId != null) {
+            // Resolve the owner BEFORE revoking — revokeSession deletes the blob this reads.
+            val owner = runCatching { deviceSessionService.getSessionOwner(sessionId) }.getOrNull()
             deviceSessionService.revokeSession(sessionId)
+            owner?.let { (userId, tenantId) -> recordLogout(tenantId, userId, exchange) }
         }
 
         exchange.response.addCookie(expireCookie(HttpConstants.ACCESS_COOKIE_NAME))
@@ -127,6 +137,27 @@ class AuthController(
             success = true,
             message = "Logged out successfully"
         )
+    }
+
+    // Logout is audited here, not by AuditLogWebFilter (which skips auth/logout): the filter reads
+    // the access token off the request, and logout is routinely called once that token has already
+    // expired — leaving user_id NULL on every logout row. The session id from the refresh cookie
+    // identifies the user regardless of access-token state. Best-effort: never fail a logout.
+    private suspend fun recordLogout(tenantId: String, userId: String, exchange: ServerWebExchange) {
+        try {
+            auditLogService.recordLog(
+                tenantId,
+                CreateAuditLogRequest(
+                    userId = UUID.fromString(userId),
+                    action = "LOGOUT",
+                    resource = "auth/logout",
+                    status = "SUCCESS",
+                    ipAddress = exchange.request.remoteAddress?.address?.hostAddress
+                )
+            )
+        } catch (e: Exception) {
+            logger.warn("Failed to record logout for user $userId: ${e.message}")
+        }
     }
 
     override suspend fun getSessions(@AuthenticationPrincipal jwt: Jwt): ApiResponse<List<DeviceSessionInfo>> {

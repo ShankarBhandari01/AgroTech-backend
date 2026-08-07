@@ -8,10 +8,6 @@
 
 services:
   postgres:
-    # 17 to match the source database the schema is restored from — pg_restore cannot load a
-    # custom-format dump into an older major. Plain postgres, not postgis/postgis: the only
-    # extension the agrotech database actually installs is plpgsql. Switch to postgis/postgis:17-*
-    # if geometry columns ever land.
     image: postgres:17-alpine
     restart: always
     environment:
@@ -20,7 +16,16 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    # No ports: — Postgres is reachable only over the compose network, never from the internet.
+    ports:
+      # Bound to the VM's loopback, NOT 0.0.0.0 — the leading 127.0.0.1 is the whole security
+      # story here. Without it Docker publishes on every interface and, because Docker writes its
+      # own iptables rules ahead of the VPC rules, the port would be exposed to the internet even
+      # though no GCP firewall rule allows 5432. Loopback-bound, the only way in is a tunnel over
+      # SSH, which already requires an authenticated OS Login principal:
+      #   gcloud compute ssh lalishank --zone europe-west2-a -- -N -L 5433:localhost:5432
+      # That gives pgAdmin a stable localhost:5433 instead of chasing the container's IP, which
+      # changes every time the container is recreated.
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 5s
@@ -38,6 +43,29 @@ services:
       timeout: 5s
       retries: 5
 
+  # FastAPI inference service (repo: AgroTech-ml-service). Network-only like postgres/redis — the
+  # Kotlin app is its only caller. It is deliberately NOT in app's depends_on: PredictionService
+  # already degrades to {"available": false} when the ML service is unreachable, so a failed model
+  # load must not also stop the API from serving every non-ML route.
+  ml:
+    image: ${ML_IMAGE}
+    container_name: agri-ml
+    restart: always
+    environment:
+      DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}
+      USE_LOCAL_MODEL: "true"
+      SENTINEL_CLIENT_ID: ${SENTINEL_CLIENT_ID:-}
+      SENTINEL_CLIENT_SECRET: ${SENTINEL_CLIENT_SECRET:-}
+    healthcheck:
+      # python, not curl/wget — the slim base image ships neither.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    depends_on:
+      postgres: { condition: service_healthy }
+
   app:
     image: ${APP_IMAGE}
     # Fixed name so the deploy workflow's health check can `docker exec agri-app` without
@@ -49,6 +77,9 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       DB_HOST: postgres
       REDIS_HOST: redis
+      # Compose service name, not localhost — the default in application.yml assumes both run on
+      # one host, which inside a container means the app container itself.
+      FASTAPI_ML_URL: http://ml:8000
       # Uploads land on a named volume, not the container filesystem — a redeploy replaces
       # the container, and anything written inside it would go with the old one.
       STORAGE_BASE_PATH: /data/uploads

@@ -14,6 +14,7 @@ import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerStat
 import com.farmerxential.agri.modules.users.farmers.dto.response.RankedFarmerResponse
 import com.farmerxential.agri.modules.users.controller.UsersApi
 import com.farmerxential.agri.modules.users.domain.usecase.UsersService
+import com.farmerxential.agri.modules.users.dto.request.ResetUserPasswordRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import com.farmerxential.agri.modules.users.dto.response.AdminUserResponse
@@ -21,6 +22,7 @@ import com.farmerxential.agri.modules.users.dto.response.UserDetailResponse
 import com.farmerxential.agri.modules.users.dto.response.UserStatsResponse
 import com.farmerxential.agri.core.security.PermissionChecker
 import jakarta.validation.Valid
+import org.springframework.security.access.AccessDeniedException
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
@@ -115,8 +117,10 @@ class UsersController(
             val requested = request.roles.map { it.uppercase() }.toSet()
             val disallowed = requested - allowed
             if (disallowed.isNotEmpty()) {
-                throw org.springframework.security.access.AccessDeniedException(
-                    "You may create: ${allowed.joinToString(", ").ifEmpty { "no roles" }}. Not permitted: ${disallowed.joinToString(", ")}."
+                throw AccessDeniedException(
+                    "You may create: ${
+                        allowed.joinToString(", ").ifEmpty { "no roles" }
+                    }. Not permitted: ${disallowed.joinToString(", ")}."
                 )
             }
         }
@@ -143,7 +147,7 @@ class UsersController(
         if (!privileged) {
             val target = usersService.getUserById(user.tenantId, id)
             if (target.createdBy != user.userId) {
-                throw org.springframework.security.access.AccessDeniedException("You can only edit farmers you registered.")
+                throw AccessDeniedException("You can only edit farmers you registered.")
             }
         }
         val updatedUser = usersService.updateUser(user.tenantId, id, request, user)
@@ -159,11 +163,20 @@ class UsersController(
         return ApiResponse(success = true, message = "User status updated to ${request.status}.", data = updated)
     }
 
+    override suspend fun resetUserPassword(
+        @PathVariable id: UUID,
+        @Valid @RequestBody request: ResetUserPasswordRequest,
+        user: CurrentUser
+    ): ApiResponse<Nothing> {
+        usersService.resetUserPassword(user.tenantId, id, request)
+        return ApiResponse(success = true, message = "Password reset successfully. The user's active sessions were revoked.")
+    }
+
     override suspend fun deleteUser(
         @PathVariable id: UUID,
         user: CurrentUser
     ): ApiResponse<Nothing> {
-        usersService.deleteUser(user.tenantId, id)
+        usersService.deleteUser(user.tenantId, id, user)
         return ApiResponse(success = true, message = "User deleted successfully.")
     }
 

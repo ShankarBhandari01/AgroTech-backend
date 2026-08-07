@@ -12,9 +12,14 @@ RUN gradle dependencies --no-daemon || true
 # Copy source code
 COPY src src
 
+# The commit is passed in, not read: there is no .git directory in the build context (.dockerignore
+# excludes it), so buildInfo cannot discover the SHA on its own. Defaults to "unknown" for local
+# builds; CI passes --build-arg GIT_SHA=${{ github.sha }}.
+ARG GIT_SHA=unknown
+
 # Build production executable JAR. Tests run in CI, not here — a broken test should fail
 # the pipeline without also making every image build pay for the test run.
-RUN gradle bootJar --no-daemon -x test
+RUN gradle bootJar --no-daemon -x test -Pgit.sha="$GIT_SHA"
 
 #  Lightweight Runtime Container
 FROM eclipse-temurin:21-jre-alpine AS runner

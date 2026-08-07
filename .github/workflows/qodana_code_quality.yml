@@ -33,6 +33,10 @@ jobs:
           use-caches: true
           post-pr-comment: true
           use-annotations: true
+          # Without this the PR summary names the inspections but not the files, so a finding
+          # cannot be acted on without reproducing the scan locally. Uploads qodana.sarif.json
+          # (file, line and rationale for every problem) as a job artifact.
+          upload-result: true
           # Upload Qodana results (SARIF, other artifacts, logs) as an artifact to the job
           upload-result: false
           # quick-fixes available in Ultimate and Ultimate Plus plans

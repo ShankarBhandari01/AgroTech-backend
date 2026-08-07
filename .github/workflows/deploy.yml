@@ -21,7 +21,16 @@ on:
     branches: [master, development]
   pull_request:
     branches: [master]
+  # Rollback path: run this workflow with image_tag set to a tag that is already in Artifact
+  # Registry (any previous commit SHA — see the Deployments tab for the history). Test and build
+  # are skipped entirely, so putting the previous build back takes about a minute and cannot
+  # produce a different artifact than the one that was running before.
   workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Existing image tag to redeploy (rollback). Leave empty to build this ref.'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -79,13 +88,18 @@ jobs:
         with:
           gradle-version: '8.8'
 
+      # Skipped on a rollback: the artifact already exists and was already tested when it was built.
+      # Re-testing current source would prove nothing about an older image.
       - name: Test
+        if: github.event.inputs.image_tag == ''
         run: gradle test --no-daemon
 
       # Before auth on purpose: a broken Dockerfile should fail here, not behind a cloud
       # credentials error. Runs on PRs too, so the image is validated before a merge.
+      # GIT_SHA lands in build-info.properties and is served at /actuator/info.
       - name: Build image
-        run: docker build -t "agri-backend:${{ github.sha }}" .
+        if: github.event.inputs.image_tag == ''
+        run: docker build --build-arg GIT_SHA="${{ github.sha }}" -t "agri-backend:${{ github.sha }}" .
 
       - uses: google-github-actions/auth@v2
         if: github.ref == 'refs/heads/master'
@@ -97,13 +111,31 @@ jobs:
         if: github.ref == 'refs/heads/master'
 
       - name: Push image
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' && github.event.inputs.image_tag == ''
         run: |
           set -euo pipefail
           IMG="$REGISTRY/${{ vars.GCP_PROJECT_ID }}/agri/backend:${{ github.sha }}"
           gcloud auth configure-docker "$REGISTRY" -q
           docker tag "agri-backend:${{ github.sha }}" "$IMG"
           docker push "$IMG"
+          echo "IMG=$IMG" >> "$GITHUB_ENV"
+
+      # Rollback path. Confirms the tag actually exists BEFORE the VM is touched — deploying a
+      # typo'd tag would otherwise fail at `docker compose pull` with the old container already
+      # stopped, turning a rollback into an outage.
+      - name: Resolve rollback image
+        if: github.ref == 'refs/heads/master' && github.event.inputs.image_tag != ''
+        run: |
+          set -euo pipefail
+          IMG="$REGISTRY/${{ vars.GCP_PROJECT_ID }}/agri/backend:${{ github.event.inputs.image_tag }}"
+          if ! gcloud artifacts docker images describe "$IMG" >/dev/null 2>&1; then
+            echo "::error::Image not found in Artifact Registry: $IMG"
+            echo "Available tags:"
+            gcloud artifacts docker tags list \
+              "$REGISTRY/${{ vars.GCP_PROJECT_ID }}/agri/backend" --format='value(tag)' | tail -20
+            exit 1
+          fi
+          echo "Rolling back to $IMG"
           echo "IMG=$IMG" >> "$GITHUB_ENV"
 
       # Copied every deploy so a change to any of them ships with the commit that made it,

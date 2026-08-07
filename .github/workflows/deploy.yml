@@ -173,19 +173,28 @@ jobs:
       # keeps non-master runs (where the deploy step never ran) out of the list entirely.
       - name: Record deployment
         if: always() && steps.deploy.conclusion != 'skipped'
+        # Bookkeeping must never turn a successful deploy into a red run. The app is already live by
+        # this point; a missing record is a reporting gap, not a deployment failure.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           STATE: ${{ steps.deploy.conclusion == 'success' && 'success' || 'failure' }}
         run: |
-          set -euo pipefail
-          id=$(gh api "repos/${{ github.repository }}/deployments" --method POST --jq .id \
-            -f ref="${{ github.sha }}" \
-            -f environment=production \
-            -f description="${IMG:-backend}" \
-            -F auto_merge=false \
-            -f required_contexts[]= 2>/dev/null || true)
+          set -uo pipefail
+          # required_contexts MUST be an explicit empty array. Omitted, GitHub requires every commit
+          # status on the SHA to be green first — including the `deploy` check belonging to this very
+          # run, which is still in_progress — so creation always 409s. It has to be real JSON, which
+          # `gh api -f` cannot express, hence --input.
+          body=$(jq -nc \
+            --arg ref "${{ github.sha }}" \
+            --arg desc "${IMG:-backend}" \
+            '{ref:$ref, environment:"production", description:$desc, auto_merge:false, required_contexts:[]}')
+          resp=$(printf '%s' "$body" | gh api "repos/${{ github.repository }}/deployments" \
+            --method POST --input - 2>&1) || true
+          id=$(printf '%s' "$resp" | jq -r '.id // empty' 2>/dev/null)
           if [ -z "$id" ]; then
             echo "::warning::Could not create a deployment record; the deploy itself is unaffected."
+            echo "$resp"
             exit 0
           fi
           gh api "repos/${{ github.repository }}/deployments/$id/statuses" --method POST \

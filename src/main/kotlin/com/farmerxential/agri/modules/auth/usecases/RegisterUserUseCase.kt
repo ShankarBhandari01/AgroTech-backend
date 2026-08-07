@@ -94,7 +94,7 @@ class RegisterUserUseCase(
         // Adopt the staged user-level profile-picture upload (no-op for a blank value / legacy URL).
         mediaService.promote(request.profilePicture)
 
-        roles.forEach { roleName -> assignRole(userId, roleName) }
+        roles.forEach { roleName -> assignRole(tenantUuid, userId, roleName) }
 
         request.userProfile?.let { profile ->
             roles.forEach { roleName -> createProfileForRole(tenantUuid, userId, roleName, profile, createdByUuid) }
@@ -103,8 +103,10 @@ class RegisterUserUseCase(
         return newUser
     }
 
-    private suspend fun assignRole(userId: UUID, roleName: String) {
-        val role = roleRepository.findByName(roleName.uppercase())
+    private suspend fun assignRole(tenantUuid: UUID, userId: UUID, roleName: String) {
+        // Scoped to the user's OWN tenant. Unscoped, a role name resolved to whichever tenant
+        // happened to own it, silently linking a new organisation's user to another tenant's role.
+        val role = roleRepository.findByTenantIdAndName(tenantUuid, roleName.uppercase())
         if (role == null) {
             logger.warn("Skipping unknown role '$roleName' during registration of user $userId")
             return

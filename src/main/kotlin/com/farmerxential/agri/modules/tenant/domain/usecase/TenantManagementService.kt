@@ -23,6 +23,9 @@ interface TenantManagementService {
     suspend fun listTenants(page: Int, limit: Int, search: String?, status: TenantStatus?, type: TenantType?): PagedResponse<TenantManageSummary>
     suspend fun getTenantById(id: UUID): TenantManageSummary
     suspend fun createTenant(request: CreateTenantManageRequest): Tenant
+
+    /** Public organisation sign-up — creates the tenant PENDING approval. */
+    suspend fun signupTenant(name: String, type: TenantType): Tenant
     suspend fun updateTenant(id: UUID, request: UpdateTenantManageRequest): Tenant
     suspend fun updateTenantStatus(id: UUID, status: TenantStatus): Tenant
     suspend fun deleteTenant(id: UUID)
@@ -70,7 +73,42 @@ class TenantManagementServiceImpl(
             throw IllegalArgumentException("Tenant with slug $slug already exists")
         }
         val code = resolveTenantCode(request.code, slug)
-        return tenantRepository.insertTenant(request.name, slug, code, TenantStatus.ACTIVE.name, request.type.name)
+        val tenant = tenantRepository.insertTenant(request.name, slug, code, TenantStatus.ACTIVE.name, request.type.name)
+        seedRoles(tenant)
+        return tenant
+    }
+
+    /**
+     * Self-service organisation sign-up. Same creation path as the admin route, but the tenant
+     * starts PENDING: its users cannot log in until the platform owner approves it.
+     */
+    override suspend fun signupTenant(name: String, type: TenantType): Tenant {
+        val slug = slugify(name)
+        // Deliberately vague to the caller upstream: telling an anonymous visitor which
+        // organisation names are already registered is free reconnaissance.
+        if (tenantRepository.findBySlug(slug) != null) {
+            throw IllegalArgumentException("An organisation with this name is already registered")
+        }
+        val code = resolveTenantCode(null, slug)
+        val tenant = tenantRepository.insertTenant(name, slug, code, TenantStatus.PENDING.name, type.name)
+        seedRoles(tenant)
+        return tenant
+    }
+
+    /**
+     * A tenant with no roles is unusable — nobody in it can be assigned one — so this runs on every
+     * creation path rather than being left to whoever remembers. Failing loudly is deliberate: a
+     * half-created organisation that looks fine until the first user is added is worse than an
+     * error at creation time.
+     */
+    private suspend fun seedRoles(tenant: Tenant) {
+        val tenantId = tenant.id ?: throw IllegalStateException("Tenant was created without an id")
+        val seeded = roleRepository.seedRolesForTenant(tenantId)
+        if (seeded == 0) {
+            throw IllegalStateException(
+                "No roles were seeded for tenant ${tenant.name}: the PLATFORM tenant has no role template"
+            )
+        }
     }
 
     /**

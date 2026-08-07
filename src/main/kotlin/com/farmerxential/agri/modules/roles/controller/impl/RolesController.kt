@@ -30,8 +30,11 @@ class RolesController(
         return ApiResponse(success = true, message = "Roles retrieved", data = rolesService.getAllRolesWithPermissions())
     }
 
-    override suspend fun createRole(@Valid @RequestBody request: CreateRoleRequest): ApiResponse<Role> {
-        val created = rolesService.createRole(request.name, request.description)
+    override suspend fun createRole(
+        @CurrentTenant tenantId: String,
+        @Valid @RequestBody request: CreateRoleRequest
+    ): ApiResponse<Role> {
+        val created = rolesService.createRole(tenantId, request.name, request.description)
         return ApiResponse(success = true, message = "Role created", data = created)
     }
 

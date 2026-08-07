@@ -1,6 +1,7 @@
 package com.farmerxential.agri.modules.auth.service
 
 import com.farmerxential.agri.core.enums.RoleEnum
+import com.farmerxential.agri.core.enums.TenantStatus
 import com.farmerxential.agri.core.security.JwtTokenProvider
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
@@ -32,6 +33,7 @@ class AuthServiceImpl(
     private val jwtTokenProvider: JwtTokenProvider,
     private val deviceSessionService: DeviceSessionService,
     private val tenantResolver: TenantResolver,
+    private val tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort,
     private val auditLogService: AuditLogService
 ) : AuthService {
     private val passwordEncoder = BCryptPasswordEncoder()
@@ -45,6 +47,23 @@ class AuthServiceImpl(
         // this reason): the filter reads the JWT off the REQUEST, and a login request has no token
         // yet — the token is minted in the response. Every login row it wrote therefore had
         // user_id = NULL and never appeared in a user's sign-in history.
+        // The tenant gate. Without it PENDING is decoration: a self-registered organisation could
+        // sign in immediately and approval would decide nothing. Checked BEFORE the credential so a
+        // suspended or unapproved tenant cannot be used to probe which emails exist.
+        val tenant = tenantRepository.findById(tenantUuid)
+        if (tenant == null || !tenant.status.allowsLogin) {
+            recordLoginAttempt(tenantUuid.toString(), null, "FAILED", meta)
+            throw IllegalArgumentException(
+                when (tenant?.status) {
+                    TenantStatus.PENDING ->
+                        "This organisation is awaiting approval. You will be able to sign in once it is approved."
+                    TenantStatus.REJECTED -> "This organisation's registration was not approved."
+                    TenantStatus.SUSPENDED -> "This organisation's access has been suspended."
+                    else -> "Invalid credentials"
+                }
+            )
+        }
+
         val user = userRepository.authenticateUser(tenantUuid, request.email)
         if (user == null) {
             // Unknown email: no user to attribute, but the attempt is still worth keeping — a burst

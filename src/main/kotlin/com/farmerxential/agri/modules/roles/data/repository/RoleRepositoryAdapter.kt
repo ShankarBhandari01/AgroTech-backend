@@ -19,7 +19,16 @@ class RoleRepositoryAdapter(
 
     override suspend fun findById(id: UUID): Role? = repository.findById(id)?.toDomain()
 
-    override suspend fun findByName(name: String): Role? = repository.findByName(name)?.toDomain()
+    override suspend fun findByTenantIdAndName(tenantId: UUID, name: String): Role? =
+        repository.findByTenantIdAndName(tenantId, name)?.toDomain()
+
+    override suspend fun seedRolesForTenant(tenantId: UUID): Int {
+        val roles = repository.seedRolesFromPlatformTemplate(tenantId)
+        // Permissions second and unconditionally: a partially seeded tenant (roles created, grants
+        // missing) would look correct in the UI and deny everything at runtime.
+        repository.seedRolePermissionsFromPlatformTemplate(tenantId)
+        return roles.toInt()
+    }
 
     override fun findRoleNamesByUserId(userId: UUID): Flow<String> = repository.findRoleNamesByUserId(userId)
 

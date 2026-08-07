@@ -28,6 +28,10 @@ import java.util.UUID
 
 class RolesServiceTest {
 
+    /** Tenant identifier as the controller passes it (slug or uuid string). */
+    private val TENANT_ID = "farmerxential"
+
+
     private lateinit var roleRepository: RoleRepositoryPort
     private lateinit var tenantRepository: TenantRepositoryPort
     private lateinit var permissionRepository: PermissionRepositoryPort
@@ -60,12 +64,12 @@ class RolesServiceTest {
             description = "Field Officer"
         )
 
-        coEvery { roleRepository.findByName(name) } returns null
-        coEvery { tenantRepository.findFirstByType(TenantType.PLATFORM.name) } returns platformTenant
+        coEvery { tenantResolver.resolve(TENANT_ID) } returns platformTenantId
+        coEvery { roleRepository.findByTenantIdAndName(any(), name) } returns null
         coEvery { roleRepository.save(any()) } returns mockRole
 
         // Act
-        val result = rolesService.createRole(name, "Field Officer")
+        val result = rolesService.createRole(TENANT_ID, name, "Field Officer")
 
         // Assert
         assertNotNull(result)
@@ -74,15 +78,21 @@ class RolesServiceTest {
         coVerify(exactly = 1) { roleRepository.save(any()) }
     }
 
+    // Replaces "throws when no platform tenant is configured". That behaviour is gone: a custom
+    // role now belongs to the tenant that created it, so there is no platform lookup left to fail.
+    // What matters instead is that it is saved against the CALLER's tenant.
     @Test
-    fun `createRole throws when no platform tenant is configured`() = runTest {
+    fun `createRole saves the role against the caller's own tenant`() = runTest {
         val name = "AGRICULTURAL_OFFICER"
-        coEvery { roleRepository.findByName(name) } returns null
-        coEvery { tenantRepository.findFirstByType(TenantType.PLATFORM.name) } returns null
+        val tenantUuid = UUID.randomUUID()
+        coEvery { tenantResolver.resolve(TENANT_ID) } returns tenantUuid
+        coEvery { roleRepository.findByTenantIdAndName(tenantUuid, name) } returns null
+        val saved = slot<Role>()
+        coEvery { roleRepository.save(capture(saved)) } answers { saved.captured }
 
-        assertThrows(IllegalStateException::class.java) {
-            kotlinx.coroutines.runBlocking { rolesService.createRole(name) }
-        }
+        rolesService.createRole(TENANT_ID, name)
+
+        assertEquals(tenantUuid, saved.captured.tenantId)
     }
 
     @Test

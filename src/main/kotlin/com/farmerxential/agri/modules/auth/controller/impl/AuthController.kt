@@ -8,7 +8,8 @@ import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
 import com.farmerxential.agri.modules.auth.controller.AuthApi
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
-import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
+import com.farmerxential.agri.modules.tenant.dto.request.TenantSignupRequest
+import com.farmerxential.agri.modules.tenant.dto.request.TenantSignupResponse
 import com.farmerxential.agri.modules.auth.dto.response.CurrentUserResponse
 import com.farmerxential.agri.modules.auth.dto.response.LoginResponse
 import com.farmerxential.agri.modules.auth.dto.response.RefreshTokenResponse
@@ -18,7 +19,6 @@ import com.farmerxential.agri.modules.auth.service.LoginMeta
 import com.farmerxential.agri.modules.auth.usecases.GetCurrentUserUseCase
 import com.farmerxential.agri.modules.auth.usecases.LoginUseCase
 import com.farmerxential.agri.modules.auth.usecases.RefreshTokenUseCase
-import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
 import com.farmerxential.agri.shared.constants.HttpConstants
 import jakarta.validation.Valid
 import org.springframework.beans.factory.annotation.Value
@@ -38,7 +38,7 @@ class AuthController(
     private val deviceSessionService: DeviceSessionService,
     private val authUseCase: LoginUseCase,
     private val refreshTokenUseCase: RefreshTokenUseCase,
-    private val registerUserUseCase: RegisterUserUseCase,
+    private val tenantSignupService: com.farmerxential.agri.modules.tenant.domain.usecase.TenantSignupService,
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
     private val jwtTokenProvider: JwtTokenProvider,
     private val auditLogService: AuditLogService,
@@ -108,16 +108,11 @@ class AuthController(
         )
     }
 
-    override suspend fun register(
-        @CurrentTenant tenantId: String,
-        @Valid @RequestBody request: RegisterUserRequest<*>
-    ): ApiResponse<User> {
-        val user = registerUserUseCase.execute(request, tenantId)
-        return ApiResponse(
-            success = true,
-            message = "User registered successfully",
-            data = user
-        )
+    override suspend fun tenantSignup(
+        @Valid @RequestBody request: TenantSignupRequest
+    ): ApiResponse<TenantSignupResponse> {
+        val result = tenantSignupService.signup(request)
+        return ApiResponse(success = true, message = result.message, data = result)
     }
 
     override suspend fun logout(exchange: ServerWebExchange): ApiResponse<Nothing> {

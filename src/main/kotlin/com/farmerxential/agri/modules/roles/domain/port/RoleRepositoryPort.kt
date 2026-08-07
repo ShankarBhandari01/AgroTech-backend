@@ -7,7 +7,14 @@ import java.util.UUID
 interface RoleRepositoryPort {
     fun findAll(): Flow<Role>
     suspend fun findById(id: UUID): Role?
-    suspend fun findByName(name: String): Role?
+    suspend fun findByTenantIdAndName(tenantId: UUID, name: String): Role?
+
+    /**
+     * Give a newly created tenant the platform's role set (minus SUPER_ADMIN, which is
+     * platform-level) with the same permissions. Without this a new organisation has no roles at
+     * all and nobody in it can be assigned one.
+     */
+    suspend fun seedRolesForTenant(tenantId: UUID): Int
     fun findRoleNamesByUserId(userId: UUID): Flow<String>
     /** Batch role-name lookup for many users at once (userId -> roleName pairs). Avoids N+1. */
     fun findRoleNamesByUserIds(userIds: Collection<UUID>): Flow<Pair<UUID, String>>

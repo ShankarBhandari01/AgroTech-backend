@@ -356,7 +356,10 @@ class UsersServiceImpl(
             }
         }
         newlyAdded.forEach { roleName ->
-            roleRepository.findByName(roleName)?.id?.let { roleId -> roleRepository.assignUserRole(userId, roleId) }
+            // user.tenantId, not the caller's: the role must come from the tenant the user being
+            // edited belongs to. Resolving by name alone linked them to another tenant's role.
+            roleRepository.findByTenantIdAndName(user.tenantId, roleName)?.id
+                ?.let { roleId -> roleRepository.assignUserRole(userId, roleId) }
         }
 
         // The merged profile blob updates each profile the user already has, OR creates one for a role

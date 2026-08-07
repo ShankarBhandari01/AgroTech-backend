@@ -4,7 +4,8 @@ import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.CurrentTenant
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
-import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
+import com.farmerxential.agri.modules.tenant.dto.request.TenantSignupRequest
+import com.farmerxential.agri.modules.tenant.dto.request.TenantSignupResponse
 import com.farmerxential.agri.modules.auth.dto.response.CurrentUserResponse
 import com.farmerxential.agri.modules.auth.dto.response.LoginResponse
 import com.farmerxential.agri.modules.auth.dto.response.RefreshTokenResponse
@@ -40,13 +41,15 @@ interface AuthApi {
     @PostMapping("/refresh")
     suspend fun refresh(exchange: ServerWebExchange): ApiResponse<RefreshTokenResponse>
 
-    @Operation(summary = "Register user and role profile")
-    @PostMapping("/register")
+    // Public organisation sign-up. Replaces the old /auth/register, which took its tenant from the
+    // X-Tenant header and therefore dropped anonymous visitors into whichever tenant that named.
+    // A user has no meaning outside an organisation, so the organisation is what registers.
+    @Operation(summary = "Register an organisation (creates it PENDING approval)")
+    @PostMapping("/tenant-signup")
     @ResponseStatus(HttpStatus.CREATED)
-    suspend fun register(
-        @CurrentTenant tenantId: String,
-        @Valid @RequestBody request: RegisterUserRequest<*>
-    ): ApiResponse<User>
+    suspend fun tenantSignup(
+        @Valid @RequestBody request: TenantSignupRequest
+    ): ApiResponse<TenantSignupResponse>
 
     @Operation(summary = "Logout user and revoke active session")
     @PostMapping("/logout")

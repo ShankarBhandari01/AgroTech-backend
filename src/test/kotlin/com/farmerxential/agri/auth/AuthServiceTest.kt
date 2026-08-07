@@ -30,6 +30,7 @@ class AuthServiceTest {
     private lateinit var jwtTokenProvider: JwtTokenProvider
     private lateinit var deviceSessionService: DeviceSessionService
     private lateinit var tenantResolver: TenantResolver
+    private lateinit var tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
     private lateinit var auditLogService: com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
     private lateinit var authService: AuthService
     private val passwordEncoder = BCryptPasswordEncoder()
@@ -43,8 +44,18 @@ class AuthServiceTest {
         tenantResolver = mockk()
         auditLogService = mockk()
         coEvery { auditLogService.recordLog(any(), any()) } returns mockk()
+        tenantRepository = mockk()
+        // Default: an ACTIVE tenant, so existing tests exercise the credential path rather than
+        // tripping the new tenant gate.
+        coEvery { tenantRepository.findById(any()) } returns
+            com.farmerxential.agri.modules.tenant.domain.model.Tenant(
+                id = UUID.randomUUID(), name = "t", slug = "t", code = "TTTTTT",
+                status = com.farmerxential.agri.core.enums.TenantStatus.ACTIVE,
+                type = com.farmerxential.agri.core.enums.TenantType.COMPANY
+            )
         authService = AuthServiceImpl(
-            userRepository, roleRepository, jwtTokenProvider, deviceSessionService, tenantResolver, auditLogService
+            userRepository, roleRepository, jwtTokenProvider, deviceSessionService, tenantResolver,
+            tenantRepository, auditLogService
         )
 
         coEvery { roleRepository.findRoleNamesByUserId(any()) } returns emptyFlow()

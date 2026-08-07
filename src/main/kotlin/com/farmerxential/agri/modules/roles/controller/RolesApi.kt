@@ -31,7 +31,10 @@ interface RolesApi {
     @Operation(summary = "Create a new role")
     @PostMapping("/roles")
     @ResponseStatus(HttpStatus.CREATED)
-    suspend fun createRole(@Valid @RequestBody request: CreateRoleRequest): ApiResponse<Role>
+    suspend fun createRole(
+        @CurrentTenant tenantId: String,
+        @Valid @RequestBody request: CreateRoleRequest
+    ): ApiResponse<Role>
 
     @Operation(summary = "Get role by ID")
     @GetMapping("/roles/{id}")

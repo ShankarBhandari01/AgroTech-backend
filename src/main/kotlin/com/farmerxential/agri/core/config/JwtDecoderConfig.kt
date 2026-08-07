@@ -138,7 +138,7 @@ class CookieOrHeaderBearerTokenResolver : ServerAuthenticationConverter {
     }
 
     companion object {
-        private val PUBLIC_AUTH_PATHS = setOf("/auth/login", "/auth/register", "/auth/refresh", "/auth/logout")
+        private val PUBLIC_AUTH_PATHS = setOf("/auth/login", "/auth/tenant-signup", "/auth/refresh", "/auth/logout")
         private const val WS_TOKEN_MARKER = "access_token"
     }
 }

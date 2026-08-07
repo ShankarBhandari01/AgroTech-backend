@@ -7,6 +7,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.socket.WebSocketHandler
 import org.springframework.web.reactive.socket.WebSocketSession
+import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import reactor.core.publisher.Sinks
 import reactor.core.scheduler.Schedulers
@@ -80,8 +81,22 @@ class AppNotificationWebSocketHandler(
                 // dot lights up. markOnline/markOffline are BLOCKING Redisson calls, so they run on the
                 // boundedElastic scheduler, never the Netty event loop. Cleaned up in doFinally below.
                 val markOnline = if (!ctx.userId.isNullOrBlank()) {
-                    Mono.fromRunnable<Void> { deviceSessionService.markOnline(ctx.userId, session.id) }
+                    Mono.fromRunnable<Void> { deviceSessionService.markOnline(ctx.tenantId, ctx.userId, session.id) }
                         .subscribeOn(Schedulers.boundedElastic())
+                } else {
+                    Mono.empty()
+                }
+
+                // Presence heartbeat. The Redis key carries a short TTL, so it has to be re-applied
+                // while the socket is open — that is what makes an abandoned connection (closed lid,
+                // dropped wifi) age out in ~90s instead of lingering for a day. Never completes on
+                // its own; it is torn down with the connection because it is merged into the
+                // session pipeline below.
+                val heartbeat: Mono<Void> = if (!ctx.userId.isNullOrBlank()) {
+                    Flux.interval(PRESENCE_HEARTBEAT, PRESENCE_HEARTBEAT)
+                        .publishOn(Schedulers.boundedElastic())
+                        .doOnNext { deviceSessionService.markOnline(ctx.tenantId, ctx.userId, session.id) }
+                        .then()
                 } else {
                     Mono.empty()
                 }
@@ -93,11 +108,13 @@ class AppNotificationWebSocketHandler(
                 val inbound = session.receive().then()
                 val outbound = session.send(output)
 
-                markOnline.then(outbound.and(inbound))
+                // The heartbeat rides alongside send/receive: whichever of them terminates first ends
+                // the connection, and `and` cancels the others — so the ticker cannot outlive the socket.
+                markOnline.then(outbound.and(inbound).and(heartbeat))
                     .doFinally {
                         // Off the event loop too — doFinally runs on the terminating thread.
                         if (!ctx.userId.isNullOrBlank()) {
-                            Schedulers.boundedElastic().schedule { deviceSessionService.markOffline(ctx.userId, session.id) }
+                            Schedulers.boundedElastic().schedule { deviceSessionService.markOffline(ctx.tenantId, ctx.userId, session.id) }
                         }
                         logger.info("[WS] session=${session.id} disconnected (tenantId=${ctx.tenantId})")
                     }
@@ -110,6 +127,10 @@ class AppNotificationWebSocketHandler(
 
     companion object {
         private const val WS_TOKEN_SUBPROTOCOL = "access_token"
+
+        /** Presence key refresh interval. Must stay comfortably under DeviceSessionServiceImpl.PRESENCE_TTL
+         *  (90s) so a live connection never lapses; two consecutive misses mark the user offline. */
+        private val PRESENCE_HEARTBEAT: java.time.Duration = java.time.Duration.ofSeconds(30)
     }
 
     /** Per-session delivery context, captured once at connect: tenant, role names, and the user id. */

@@ -22,6 +22,13 @@ WORKDIR /app
 
 # Create non-root system user
 RUN addgroup -S agri && adduser -S agri -G agri
+
+# STORAGE_BASE_PATH (/data/uploads in prod) is a named volume mount point. Docker only copies
+# ownership into a volume from a directory that already exists in the image — without this the
+# mount point is created as root:root and the non-root app cannot mkdir its staging/ subdirectory,
+# so every upload fails with AccessDeniedException: /data/uploads/staging.
+RUN mkdir -p /data/uploads && chown -R agri:agri /data/uploads
+
 USER agri:agri
 
 # Glob, not the versioned filename — bumping `version` in build.gradle.kts shouldn't break the build.

@@ -129,6 +129,8 @@ class RegisterUserUseCaseTest {
         // Pending (non-auto-approved) farmer: the flow re-reads the user to disable the account and to
         // build the review-notification name.
         coEvery { userRepository.findById(userId) } returns newUser
+        // The disable writes status alone now, not the whole row.
+        coEvery { userRepository.saveChanged(any(), any()) } answers { secondArg() }
         coEvery { roleRepository.findByTenantIdAndName(any(), RoleEnum.FARMER.name) } returns Role(id = roleId, tenantId = tenantId, name = "FARMER")
         coEvery { roleRepository.assignUserRole(any(), any()) } returns Unit
         coEvery { tenantSettingsRepository.findByTenantId(tenantId) } returns TenantSettings(tenantId = tenantId, autoApproveFarmers = false)

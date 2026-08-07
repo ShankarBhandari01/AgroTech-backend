@@ -18,6 +18,17 @@ interface UserRepositoryPort {
     /** All directory stat-card counts in one query, keyed by metric ('total','active','disabled','pendingReview','role:<NAME>'). */
     suspend fun getUserStatsCounts(tenantId: UUID): Map<String, Long>
     suspend fun save(user: User): User
+
+    /**
+     * Writes ONLY the columns that differ between [original] and [updated], scoped to the user's
+     * own tenant. Returns the row as it now stands, or [original] untouched (and zero SQL) when
+     * nothing changed.
+     *
+     * [save] rewrites every column from a copy read earlier, so a concurrent edit to a field this
+     * caller never touched is silently overwritten with the stale value. Naming only the changed
+     * columns removes that whole class of lost update.
+     */
+    suspend fun saveChanged(original: User, updated: User): User
     suspend fun delete(user: User)
     suspend fun deleteAllByTenantId(tenantId: UUID)
 

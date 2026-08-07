@@ -317,10 +317,12 @@ class UsersServiceImpl(
             address = request.address ?: user.address,
             state = request.state ?: user.state,
             lga = request.lga ?: user.lga,
-            profilePicture = request.profilePicture ?: user.profilePicture,
-            updatedAt = java.time.LocalDateTime.now()
+            profilePicture = request.profilePicture ?: user.profilePicture
         )
-        val saved = userRepository.save(updated)
+        // Only the fields that actually differ are written (and updatedAt is stamped there, which is
+        // why the copy above no longer sets it). A null in the request means "unchanged", so an edit
+        // to one field no longer rewrites — and cannot clobber — the ten the user never touched.
+        val saved = userRepository.saveChanged(user, updated)
 
         // Role reconciliation: assign any newly-selected roles. Roles left out are intentionally NOT
         // revoked here — removing a role keeps its profile + data; access revocation is a separate action.
@@ -478,14 +480,16 @@ class UsersServiceImpl(
 
     override suspend fun updateUserStatus(tenantIdStr: String, userId: UUID, request: UpdateUserStatusRequest): User {
         val user = getUserById(tenantIdStr, userId)
-        return userRepository.save(user.copy(status = request.status))
+        return userRepository.saveChanged(user, user.copy(status = request.status))
     }
     @Transactional
     override suspend fun resetUserPassword(tenantIdStr: String, userId: UUID, request: ResetUserPasswordRequest) {
         // getUserById is tenant-scoped and 404s on a miss, so an admin cannot reset a password in
         // some other tenant by guessing an id.
         val user = getUserById(tenantIdStr, userId)
-        userRepository.save(user.copy(passwordHash = PasswordUtils.hashPassword(request.newPassword)))
+        // Writes password_hash alone — a reset can no longer resurrect stale values for the profile
+        // fields that happened to be in the row when it was read.
+        userRepository.saveChanged(user, user.copy(passwordHash = PasswordUtils.hashPassword(request.newPassword)))
 
         // The old credential's sessions must not survive the reset — otherwise anyone already
         // logged in with the compromised password keeps their access, which is usually the exact

@@ -139,7 +139,7 @@ class FarmerServiceImpl(
             else -> null
         }
         if (newUserStatus != null) {
-            userRepository.findById(profile.userId)?.let { userRepository.save(it.copy(status = newUserStatus)) }
+            userRepository.findById(profile.userId)?.let { userRepository.saveChanged(it, it.copy(status = newUserStatus)) }
         }
 
         return saved

@@ -192,7 +192,7 @@ class RegisterUserUseCase(
         // Only for a NEW registration: never downgrade an existing (possibly active, multi-role) account
         // just because a farmer profile was added to it during an edit.
         if (!autoApprove && newRegistration) {
-            userRepository.findById(userId)?.let { userRepository.save(it.copy(status = "disabled")) }
+            userRepository.findById(userId)?.let { userRepository.saveChanged(it, it.copy(status = "disabled")) }
         }
 
         // A farmer that wasn't auto-approved needs admin review — publish a domain event; the

@@ -16,7 +16,16 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    # No ports: — Postgres is reachable only over the compose network, never from the internet.
+    ports:
+      # Bound to the VM's loopback, NOT 0.0.0.0 — the leading 127.0.0.1 is the whole security
+      # story here. Without it Docker publishes on every interface and, because Docker writes its
+      # own iptables rules ahead of the VPC rules, the port would be exposed to the internet even
+      # though no GCP firewall rule allows 5432. Loopback-bound, the only way in is a tunnel over
+      # SSH, which already requires an authenticated OS Login principal:
+      #   gcloud compute ssh lalishank --zone europe-west2-a -- -N -L 5433:localhost:5432
+      # That gives pgAdmin a stable localhost:5433 instead of chasing the container's IP, which
+      # changes every time the container is recreated.
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 5s

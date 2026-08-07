@@ -9,6 +9,7 @@ import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
 import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
 import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerStatusRequest
 import com.farmerxential.agri.modules.users.farmers.dto.response.RankedFarmerResponse
+import com.farmerxential.agri.modules.users.dto.request.ResetUserPasswordRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import com.farmerxential.agri.modules.users.dto.response.AdminUserResponse
@@ -89,6 +90,16 @@ interface UsersApi {
         @Valid @RequestBody request: UpdateUserStatusRequest,
         user: CurrentUser
     ): ApiResponse<User>
+
+
+    @Operation(summary = "Reset a user's password (admin), revoking their active sessions")
+    @PatchMapping("/users/{id}/password")
+    @PreAuthorize(Authz.USERS_MANAGE)
+    suspend fun resetUserPassword(
+        @PathVariable id: UUID,
+        @Valid @RequestBody request: ResetUserPasswordRequest,
+        user: CurrentUser
+    ): ApiResponse<Nothing>
 
     @Operation(summary = "Delete user account")
     @DeleteMapping("/users/{id}")

@@ -5,8 +5,6 @@ import com.farmerxential.agri.core.enums.FarmerVerificationStatus
 import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.core.utils.paginationOffset
-import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
-import com.farmerxential.agri.modules.users.farmers.dto.response.RankedFarmerResponse
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
@@ -23,6 +21,8 @@ import com.farmerxential.agri.modules.users.dto.response.FarmerSummary
 import com.farmerxential.agri.modules.users.dto.response.WorkerSummary
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
+import com.farmerxential.agri.core.utils.PasswordUtils
+import com.farmerxential.agri.modules.users.dto.request.ResetUserPasswordRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
 import com.farmerxential.agri.modules.users.dto.response.AdminUserResponse
 import com.farmerxential.agri.modules.users.dto.response.ExtensionWorkerDetail
@@ -39,18 +39,42 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.toList
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
 interface UsersService {
     suspend fun getUsersForTenant(tenantIdStr: String): Flow<User>
-    suspend fun getAllUsersPaginated(tenantIdStr: String, status: String?, role: String?, page: Int = 1, limit: Int = 10, search: String?, sortBy: String? = null, minRisk: Double? = null, createdBy: UUID? = null, verificationStatus: String? = null): PagedResponse<AdminUserResponse>
+    suspend fun getAllUsersPaginated(
+        tenantIdStr: String,
+        status: String?,
+        role: String?,
+        page: Int = 1,
+        limit: Int = 10,
+        search: String?,
+        sortBy: String? = null,
+        minRisk: Double? = null,
+        createdBy: UUID? = null,
+        verificationStatus: String? = null
+    ): PagedResponse<AdminUserResponse>
+
     suspend fun getUserStats(tenantIdStr: String): UserStatsResponse
     suspend fun getUserById(tenantIdStr: String, userId: UUID): User
+
     /** Full edit-ready view: identity + residential + every role profile the user has (farms included). */
     suspend fun getUserDetail(tenantIdStr: String, userId: UUID): UserDetailResponse
     suspend fun createUser(tenantIdHeader: String, request: RegisterUserRequest<*>): User
-    suspend fun updateUser(tenantIdStr: String, userId: UUID, request: UpdateUserRequest, actor: com.farmerxential.agri.core.security.CurrentUser? = null): User
+    suspend fun updateUser(
+        tenantIdStr: String,
+        userId: UUID,
+        request: UpdateUserRequest,
+        actor: com.farmerxential.agri.core.security.CurrentUser? = null
+    ): User
+
     suspend fun updateUserStatus(tenantIdStr: String, userId: UUID, request: UpdateUserStatusRequest): User
+
+    /** Admin password reset. Rehashes and revokes every session the target user holds. */
+    suspend fun resetUserPassword(tenantIdStr: String, userId: UUID, request: ResetUserPasswordRequest)
+
     suspend fun deleteUser(tenantIdStr: String, userId: UUID)
 
 }
@@ -76,6 +100,7 @@ class UsersServiceImpl(
     private val regionRepository: RegionRepositoryPort,
     private val specialtyRepository: SpecialtyRepositoryPort,
     private val permissionChecker: com.farmerxential.agri.core.security.PermissionChecker,
+    private val deviceSessionService: com.farmerxential.agri.modules.auth.service.DeviceSessionService,
     private val mediaService: com.farmerxential.agri.infra.storage.MediaService,
     private val objectMapper: ObjectMapper
 ) : UsersService {
@@ -105,8 +130,20 @@ class UsersServiceImpl(
         // createdBy scopes to one creator; verificationStatus filters the farmer review queue (e.g. PENDING).
         val sortKey = sortBy?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         val vStatus = verificationStatus?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
-        val data = userRepository.findAllByTenantFiltered(tenantUuid, status, roleFilter, search, sortKey, minRisk, createdBy, vStatus, limit, offset).toList()
-        val total = userRepository.countAllByTenantFiltered(tenantUuid, status, roleFilter, search, minRisk, createdBy, vStatus)
+        val data = userRepository.findAllByTenantFiltered(
+            tenantUuid,
+            status,
+            roleFilter,
+            search,
+            sortKey,
+            minRisk,
+            createdBy,
+            vStatus,
+            limit,
+            offset
+        ).toList()
+        val total =
+            userRepository.countAllByTenantFiltered(tenantUuid, status, roleFilter, search, minRisk, createdBy, vStatus)
 
         // Enrich each row with its role names in ONE batched query (userId -> [roleName]) rather
         // than a per-user lookup — so the directory's Roles column isn't empty.
@@ -179,7 +216,7 @@ class UsersServiceImpl(
         // instead of a dozen concurrent COUNT round-trips. `disabled` already excludes farmers awaiting
         // review (see the query); those surface under pendingReview.
         val c = userRepository.getUserStatsCounts(tenantUuid)
-        val byRole = RoleEnum.values().map { it.name }
+        val byRole = RoleEnum.entries.map { it.name }
             .associateWith { roleName -> c["role:$roleName"] ?: 0L }
             .filterValues { it > 0 }
         return UserStatsResponse(
@@ -218,12 +255,18 @@ class UsersServiceImpl(
         }
 
         val extension = extensionWorkerRepository.findByUserId(userId)?.let { w ->
-            val specialtyIds = w.id?.let { extensionWorkerRepository.findSpecialtyIdsForWorker(it).toList() } ?: emptyList()
+            val specialtyIds =
+                w.id?.let { extensionWorkerRepository.findSpecialtyIdsForWorker(it).toList() } ?: emptyList()
             ExtensionWorkerDetail(regionId = w.regionId, activeCases = w.activeCases, specialtyIds = specialtyIds)
         }
 
         val office = officeUserProfileRepository.findByUserId(userId)?.let { o ->
-            OfficeProfileDetail(employeeCode = o.employeeCode, jobTitle = o.jobTitle, department = o.department, designation = o.designation)
+            OfficeProfileDetail(
+                employeeCode = o.employeeCode,
+                jobTitle = o.jobTitle,
+                department = o.department,
+                designation = o.designation
+            )
         }
 
         return UserDetailResponse(
@@ -238,7 +281,13 @@ class UsersServiceImpl(
         return registerUserUseCase.execute(request, tenantIdHeader)
     }
 
-    override suspend fun updateUser(tenantIdStr: String, userId: UUID, request: UpdateUserRequest, actor: com.farmerxential.agri.core.security.CurrentUser?): User {
+    @Transactional
+    override suspend fun updateUser(
+        tenantIdStr: String,
+        userId: UUID,
+        request: UpdateUserRequest,
+        actor: com.farmerxential.agri.core.security.CurrentUser?
+    ): User {
         val user = getUserById(tenantIdStr, userId)
 
         val actorRoles = actor?.roles ?: emptySet()
@@ -264,7 +313,7 @@ class UsersServiceImpl(
             updatedAt = java.time.LocalDateTime.now()
         )
         val saved = userRepository.save(updated)
-        
+
         // Role reconciliation: assign any newly-selected roles. Roles left out are intentionally NOT
         // revoked here — removing a role keeps its profile + data; access revocation is a separate action.
         val actorId = actor?.userId
@@ -276,7 +325,7 @@ class UsersServiceImpl(
         // OFFICE_USER; users:manage/admin → any). Anything beyond that is 403. Removing/keeping roles is fine.
         if (newlyAdded.isNotEmpty()) {
             val isAdminActor = isAdmin ||
-                (actor != null && permissionChecker.hasAny(actor, "users:manage"))
+                    (actor != null && permissionChecker.hasAny(actor, "users:manage"))
             if (!isAdminActor) {
                 val allowed = mutableSetOf<String>()
                 if (actor != null) {
@@ -291,7 +340,9 @@ class UsersServiceImpl(
                 val disallowed = newlyAdded - allowed
                 if (disallowed.isNotEmpty()) {
                     throw org.springframework.security.access.AccessDeniedException(
-                        "You may add: ${allowed.joinToString(", ").ifEmpty { "no roles" }}. Not permitted: ${disallowed.joinToString(", ")}."
+                        "You may add: ${
+                            allowed.joinToString(", ").ifEmpty { "no roles" }
+                        }. Not permitted: ${disallowed.joinToString(", ")}."
                     )
                 }
             }
@@ -325,10 +376,12 @@ class UsersServiceImpl(
                     profileReq.verificationStatus ?: existingFarmer.verificationStatus
                 }
 
-                farmerRepository.update(existingFarmer.copy(
-                    nin = profileReq.nin ?: existingFarmer.nin,
+                farmerRepository.update(
+                    existingFarmer.copy(
+                        nin = profileReq.nin ?: existingFarmer.nin,
                     gender = profileReq.gender ?: existingFarmer.gender,
-                    dateOfBirth = profileReq.dateOfBirth?.let { java.time.LocalDate.parse(it).atStartOfDay() } ?: existingFarmer.dateOfBirth,
+                    dateOfBirth = profileReq.dateOfBirth?.let { java.time.LocalDate.parse(it).atStartOfDay() }
+                        ?: existingFarmer.dateOfBirth,
                     householdSize = profileReq.householdSize ?: existingFarmer.householdSize,
                     dependents = profileReq.dependents ?: existingFarmer.dependents,
                     educationLevel = profileReq.educationLevel ?: existingFarmer.educationLevel,
@@ -339,38 +392,73 @@ class UsersServiceImpl(
                     verificationStatus = resolvedStatus,
                     updatedAt = java.time.LocalDateTime.now()
                 ))
-                profileReq.farms?.let { farms -> farmService.saveFarmsForFarmer(userId, existingFarmer.tenantId, farms) }
+                profileReq.farms?.let { farms ->
+                    farmService.saveFarmsForFarmer(
+                        userId,
+                        existingFarmer.tenantId,
+                        farms
+                    )
+                }
             } else if (RoleEnum.FARMER.name in requestedRoles) {
                 // Edit-time create-on-role-add: create the farmer profile but DON'T run new-registration
                 // onboarding (no account disable, no pending-review alert) on an existing user.
-                registerUserUseCase.createProfileForRole(user.tenantId, userId, RoleEnum.FARMER.name, blob, actorId, newRegistration = false)
+                registerUserUseCase.createProfileForRole(
+                    user.tenantId,
+                    userId,
+                    RoleEnum.FARMER.name,
+                    blob,
+                    actorId,
+                    newRegistration = false
+                )
             }
 
             // --- Extension-worker profile (region, active cases, specialties) ---
             if (existingWorker != null) {
-                val regionId = (blob["regionId"] as? String)?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: existingWorker.regionId
+                val regionId = (blob["regionId"] as? String)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    ?: existingWorker.regionId
                 val activeCases = (blob["activeCases"] as? Number)?.toInt() ?: existingWorker.activeCases
-                extensionWorkerRepository.update(existingWorker.copy(regionId = regionId, activeCases = activeCases, updatedAt = java.time.LocalDateTime.now()))
+                extensionWorkerRepository.update(
+                    existingWorker.copy(
+                        regionId = regionId,
+                        activeCases = activeCases,
+                        updatedAt = java.time.LocalDateTime.now()
+                    )
+                )
                 // Bulk-replace specialties with exactly the submitted set (only when the field is present).
                 (blob["specialtyIds"] as? List<*>)?.let { raw ->
-                    val ids = raw.mapNotNull { item -> (item as? String)?.let { s -> runCatching { UUID.fromString(s) }.getOrNull() } }
+                    val ids =
+                        raw.mapNotNull { item -> (item as? String)?.let { s -> runCatching { UUID.fromString(s) }.getOrNull() } }
                     existingWorker.id?.let { workerId -> extensionWorkerRepository.replaceSpecialties(workerId, ids) }
                 }
             } else if (RoleEnum.EXTENSION_WORKER.name in requestedRoles) {
-                registerUserUseCase.createProfileForRole(user.tenantId, userId, RoleEnum.EXTENSION_WORKER.name, blob, actorId)
+                registerUserUseCase.createProfileForRole(
+                    user.tenantId,
+                    userId,
+                    RoleEnum.EXTENSION_WORKER.name,
+                    blob,
+                    actorId
+                )
             }
 
             // --- Office-user profile (job fields) ---
             if (existingOffice != null) {
-                officeUserProfileRepository.save(existingOffice.copy(
-                    employeeCode = (blob["employeeCode"] as? String) ?: existingOffice.employeeCode,
-                    jobTitle = (blob["jobTitle"] as? String) ?: existingOffice.jobTitle,
-                    department = (blob["department"] as? String) ?: existingOffice.department,
-                    designation = (blob["designation"] as? String) ?: existingOffice.designation,
-                    updatedAt = java.time.LocalDateTime.now()
-                ))
+                officeUserProfileRepository.save(
+                    existingOffice.copy(
+                        employeeCode = (blob["employeeCode"] as? String) ?: existingOffice.employeeCode,
+                        jobTitle = (blob["jobTitle"] as? String) ?: existingOffice.jobTitle,
+                        department = (blob["department"] as? String) ?: existingOffice.department,
+                        designation = (blob["designation"] as? String) ?: existingOffice.designation,
+                        updatedAt = java.time.LocalDateTime.now()
+                    )
+                )
             } else if (RoleEnum.OFFICE_USER.name in requestedRoles) {
-                registerUserUseCase.createProfileForRole(user.tenantId, userId, RoleEnum.OFFICE_USER.name, blob, actorId)
+                registerUserUseCase.createProfileForRole(
+                    user.tenantId,
+                    userId,
+                    RoleEnum.OFFICE_USER.name,
+                    blob,
+                    actorId
+                )
             }
         }
 
@@ -380,6 +468,19 @@ class UsersServiceImpl(
     override suspend fun updateUserStatus(tenantIdStr: String, userId: UUID, request: UpdateUserStatusRequest): User {
         val user = getUserById(tenantIdStr, userId)
         return userRepository.save(user.copy(status = request.status))
+    }
+    @Transactional
+    override suspend fun resetUserPassword(tenantIdStr: String, userId: UUID, request: ResetUserPasswordRequest) {
+        // getUserById is tenant-scoped and 404s on a miss, so an admin cannot reset a password in
+        // some other tenant by guessing an id.
+        val user = getUserById(tenantIdStr, userId)
+        userRepository.save(user.copy(passwordHash = PasswordUtils.hashPassword(request.newPassword)))
+
+        // The old credential's sessions must not survive the reset — otherwise anyone already
+        // logged in with the compromised password keeps their access, which is usually the exact
+        // thing the reset is meant to stop. Access tokens still live until they expire; the
+        // refresh tokens this kills are what stops them being renewed.
+        deviceSessionService.revokeAllSessionsForUser(userId.toString())
     }
 
     override suspend fun deleteUser(tenantIdStr: String, userId: UUID) {

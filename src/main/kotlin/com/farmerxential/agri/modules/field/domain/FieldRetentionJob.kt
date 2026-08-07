@@ -22,10 +22,27 @@ import java.time.format.DateTimeFormatter
  */
 @Component
 class FieldRetentionJob(
-    private val client: DatabaseClient
+    private val client: DatabaseClient,
+    private val shiftRepository: com.farmerxential.agri.modules.field.data.WorkerShiftR2dbcRepository
 ) {
     private val logger = LoggerFactory.getLogger(FieldRetentionJob::class.java)
     private val suffix = DateTimeFormatter.ofPattern("yyyy_MM")
+
+    /**
+     * Hourly, not daily. A shift abandoned at 9am must not stay open until the small hours — the
+     * partial unique index would block that worker starting their next shift, and they would read
+     * as on duty all night on the Field Map.
+     */
+    @Scheduled(cron = "0 5 * * * *")
+    fun closeAbandonedShifts() {
+        kotlinx.coroutines.runBlocking {
+            runCatching {
+                val cutoff = java.time.OffsetDateTime.now().minusHours(MAX_SHIFT_HOURS)
+                val closed = shiftRepository.closeAbandonedShifts(cutoff)
+                if (closed > 0) logger.info("Auto-closed $closed shift(s) open longer than $MAX_SHIFT_HOURS hours")
+            }.onFailure { logger.error("Abandoned-shift sweep failed: ${it.message}", it) }
+        }
+    }
 
     /** 03:30 daily — after the 02:15 database backup, so a dropped partition is already captured. */
     @Scheduled(cron = "0 30 3 * * *")
@@ -92,5 +109,9 @@ class FieldRetentionJob(
     companion object {
         /** Agreed retention for raw location history. Changing this is a privacy decision. */
         const val RETENTION_DAYS = 90L
+
+        /** A real shift does not run longer than this; past it the device has stopped reporting
+         *  and the worker has moved on without ending it. */
+        const val MAX_SHIFT_HOURS = 16L
     }
 }

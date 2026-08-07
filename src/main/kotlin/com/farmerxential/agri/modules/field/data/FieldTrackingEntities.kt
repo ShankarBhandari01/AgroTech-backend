@@ -42,6 +42,10 @@ data class WorkerShiftEntity(
     @Column("distance_m")
     val distanceM: Int = 0,
 
+    /** True when the retention job closed this shift on timeout, not the worker. */
+    @Column("auto_closed")
+    val autoClosed: Boolean = false,
+
     @Column("created_at")
     val createdAt: OffsetDateTime = OffsetDateTime.now()
 ) : Persistable<UUID> {

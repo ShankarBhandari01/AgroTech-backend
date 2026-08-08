@@ -130,7 +130,10 @@ class UsersController(
         } else {
             request
         }
-        val created = registerUserUseCase.execute(requestToUse, user.tenantId)
+        // Through the service, not registerUserUseCase directly: the service is what issues the
+        // activation invite after the (transactional) create commits. Calling the use case here
+        // bypassed that entirely and no invite was ever sent.
+        val created = usersService.createUser(user.tenantId, requestToUse)
         return ApiResponse(success = true, message = "User created successfully.", data = created)
     }
 

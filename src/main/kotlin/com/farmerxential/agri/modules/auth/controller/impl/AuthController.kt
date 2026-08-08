@@ -39,6 +39,7 @@ class AuthController(
     private val authUseCase: LoginUseCase,
     private val refreshTokenUseCase: RefreshTokenUseCase,
     private val tenantSignupService: com.farmerxential.agri.modules.tenant.domain.usecase.TenantSignupService,
+    private val inviteTokenService: com.farmerxential.agri.modules.auth.domain.usecase.InviteTokenService,
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
     private val jwtTokenProvider: JwtTokenProvider,
     private val auditLogService: AuditLogService,
@@ -113,6 +114,28 @@ class AuthController(
     ): ApiResponse<TenantSignupResponse> {
         val result = tenantSignupService.signup(request)
         return ApiResponse(success = true, message = result.message, data = result)
+    }
+
+    override suspend fun activate(
+        @Valid @RequestBody request: com.farmerxential.agri.modules.auth.dto.request.ActivateAccountRequest
+    ): ApiResponse<com.farmerxential.agri.modules.auth.dto.request.ActivateAccountResponse> {
+        val userId = inviteTokenService.redeem(request.token, request.password)
+            // One message for unknown, expired and already-used. Telling them apart would turn a
+            // public endpoint into an oracle for which tokens exist and which have been spent.
+            ?: throw IllegalArgumentException("This link is no longer valid. Ask an administrator to send a new one.")
+
+        // Any session opened before the password was set must not survive it — the same reasoning
+        // as the admin reset path, which revokes on the way out.
+        deviceSessionService.revokeAllSessionsForUser(userId.toString())
+
+        return ApiResponse(
+            success = true,
+            message = "Your account is ready. You can now sign in.",
+            data = com.farmerxential.agri.modules.auth.dto.request.ActivateAccountResponse(
+                activated = true,
+                message = "Your account is ready. You can now sign in."
+            )
+        )
     }
 
     override suspend fun logout(exchange: ServerWebExchange): ApiResponse<Nothing> {

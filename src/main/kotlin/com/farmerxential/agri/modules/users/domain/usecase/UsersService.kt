@@ -38,6 +38,9 @@ import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.toList
+import com.farmerxential.agri.core.notifications.UserInvited
+import com.farmerxential.agri.core.security.CurrentUserContext
+import com.farmerxential.agri.modules.auth.data.entity.InviteTokenPurpose
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -110,8 +113,14 @@ class UsersServiceImpl(
     private val permissionChecker: com.farmerxential.agri.core.security.PermissionChecker,
     private val deviceSessionService: com.farmerxential.agri.modules.auth.service.DeviceSessionService,
     private val mediaService: com.farmerxential.agri.infra.storage.MediaService,
+    private val inviteTokenService: com.farmerxential.agri.modules.auth.domain.usecase.InviteTokenService,
+    private val tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort,
+    private val notificationDispatcher: com.farmerxential.agri.core.notifications.NotificationDispatcher,
     private val objectMapper: ObjectMapper
 ) : UsersService {
+
+    private val logger = org.slf4j.LoggerFactory.getLogger(UsersServiceImpl::class.java)
+
     override suspend fun getUsersForTenant(tenantIdStr: String): Flow<User> {
         val tenantUuid = tenantResolver.resolve(tenantIdStr) ?: return emptyFlow()
         return userRepository.findAllByTenantId(tenantUuid)
@@ -286,7 +295,47 @@ class UsersServiceImpl(
     }
 
     override suspend fun createUser(tenantIdHeader: String, request: RegisterUserRequest<*>): User {
-        return registerUserUseCase.execute(request, tenantIdHeader)
+        val user = registerUserUseCase.execute(request, tenantIdHeader)
+
+        // Deliberately AFTER execute() returns, never inside it. execute() is @Transactional, and
+        // publishing from within would invite a user that a later rollback deletes. The usual fix,
+        // @TransactionalEventListener(AFTER_COMMIT), does NOT work on R2DBC: it binds to the
+        // thread-local TransactionSynchronizationManager while reactive transactions keep their
+        // state in the Reactor context, so the phase never fires. Please do not "tidy" this.
+        //
+        // Failure to invite must not fail the creation: the account exists either way, and the
+        // outbox records what went wrong so an admin can see it and resend.
+        runCatching { inviteNewUser(user, request.roles) }
+            .onFailure { logger.error("Could not issue invite for user ${user.id}: ${it.message}", it) }
+
+        return user
+    }
+
+    /**
+     * Staff only. A FARMER created in the field goes through pending review, and
+     * [RegisterUserUseCase] disables the account until it is approved — an activation link they
+     * cannot yet use would read as a broken account. Farmers also frequently have no email, so the
+     * invite would land as a NO_CHANNEL failure for the common case rather than the exception.
+     */
+    private suspend fun inviteNewUser(user: User, roles: List<String>) {
+        if (roles.all { it.equals(RoleEnum.FARMER.name, ignoreCase = true) }) return
+        val userId = user.id ?: return
+        val token = inviteTokenService.issue(
+            tenantId = user.tenantId,
+            userId = userId,
+            purpose = InviteTokenPurpose.ACTIVATION,
+            createdBy = CurrentUserContext.getOrNull()?.userId
+        )
+        notificationDispatcher.dispatch(
+            UserInvited(
+                tenantId = user.tenantId,
+                userId = userId,
+                firstName = user.firstName,
+                activationToken = token.rawToken,
+                expiresAt = token.expiresAt.toInstant(),
+                organizationName = tenantRepository.findById(user.tenantId)?.name ?: "your organisation"
+            )
+        )
     }
 
     @Transactional

@@ -66,6 +66,9 @@ class UsersServicePasswordResetTest {
             permissionChecker = mockk(relaxed = true),
             deviceSessionService = deviceSessionService,
             mediaService = mockk(relaxed = true),
+            inviteTokenService = mockk(relaxed = true),
+            tenantRepository = mockk(relaxed = true),
+            notificationDispatcher = mockk(relaxed = true),
             objectMapper = mockk(relaxed = true)
         )
     }

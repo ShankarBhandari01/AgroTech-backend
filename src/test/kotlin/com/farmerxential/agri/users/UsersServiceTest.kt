@@ -62,7 +62,7 @@ class UsersServiceTest {
         permissionChecker = mockk()
         mediaService = mockk()
         objectMapper = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper()
-        usersService = UsersServiceImpl(userRepository, farmerRepository, roleRepository, tenantSettingsRepository, tenantResolver, registerUserUseCase, farmService, extensionWorkerRepository, officeUserProfileRepository, regionRepository, specialtyRepository, permissionChecker, mockk(relaxed = true), mediaService, objectMapper)
+        usersService = UsersServiceImpl(userRepository, farmerRepository, roleRepository, tenantSettingsRepository, tenantResolver, registerUserUseCase, farmService, extensionWorkerRepository, officeUserProfileRepository, regionRepository, specialtyRepository, permissionChecker, mockk(relaxed = true), mediaService, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), objectMapper)
 
         coEvery { tenantResolver.resolve(tenantIdHeader) } returns tenantId
     }

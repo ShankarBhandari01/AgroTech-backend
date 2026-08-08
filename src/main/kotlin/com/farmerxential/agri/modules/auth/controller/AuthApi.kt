@@ -51,6 +51,12 @@ interface AuthApi {
         @Valid @RequestBody request: TenantSignupRequest
     ): ApiResponse<TenantSignupResponse>
 
+    @Operation(summary = "Redeem an activation or password-reset link and set a password")
+    @PostMapping("/activate")
+    suspend fun activate(
+        @Valid @RequestBody request: com.farmerxential.agri.modules.auth.dto.request.ActivateAccountRequest
+    ): ApiResponse<com.farmerxential.agri.modules.auth.dto.request.ActivateAccountResponse>
+
     @Operation(summary = "Logout user and revoke active session")
     @PostMapping("/logout")
     suspend fun logout(exchange: ServerWebExchange): ApiResponse<Nothing>

@@ -157,6 +157,11 @@ class UsersController(
         return ApiResponse(success = true, message = "User updated successfully.", data = updatedUser)
     }
 
+    override suspend fun resendInvite(@PathVariable id: UUID, user: CurrentUser): ApiResponse<Nothing> {
+        usersService.resendInvite(user.tenantId, id)
+        return ApiResponse(success = true, message = "A new activation link has been sent. Any earlier link no longer works.")
+    }
+
     override suspend fun updateUserStatus(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateUserStatusRequest,

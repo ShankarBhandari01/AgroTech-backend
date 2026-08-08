@@ -75,6 +75,9 @@ interface UsersService {
 
     suspend fun updateUserStatus(tenantIdStr: String, userId: UUID, request: UpdateUserStatusRequest): User
 
+    /** Re-issues an activation invite. Any earlier link stops working. */
+    suspend fun resendInvite(tenantIdStr: String, userId: UUID)
+
     /** Admin password reset. Rehashes and revokes every session the target user holds. */
     suspend fun resetUserPassword(tenantIdStr: String, userId: UUID, request: ResetUserPasswordRequest)
 
@@ -311,6 +314,15 @@ class UsersServiceImpl(
         return user
     }
 
+    override suspend fun resendInvite(tenantIdStr: String, userId: UUID) {
+        // getUserById is tenant-scoped and 404s on a miss, so an admin cannot mint an activation
+        // link for a user in somebody else's tenant by guessing an id.
+        val user = getUserById(tenantIdStr, userId)
+        // Roles are irrelevant here, unlike on create: an admin asking to resend has decided this
+        // person needs a link, and refusing on role would leave them with no way to send one.
+        inviteUser(user)
+    }
+
     /**
      * Staff only. A FARMER created in the field goes through pending review, and
      * [RegisterUserUseCase] disables the account until it is approved — an activation link they
@@ -319,6 +331,10 @@ class UsersServiceImpl(
      */
     private suspend fun inviteNewUser(user: User, roles: List<String>) {
         if (roles.all { it.equals(RoleEnum.FARMER.name, ignoreCase = true) }) return
+        inviteUser(user)
+    }
+
+    private suspend fun inviteUser(user: User) {
         val userId = user.id ?: return
         val token = inviteTokenService.issue(
             tenantId = user.tenantId,

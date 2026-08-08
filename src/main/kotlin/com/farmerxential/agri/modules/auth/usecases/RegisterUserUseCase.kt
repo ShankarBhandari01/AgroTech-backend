@@ -55,6 +55,17 @@ class RegisterUserUseCase(
     private val logger = LoggerFactory.getLogger(RegisterUserUseCase::class.java)
     private val passwordEncoder = BCryptPasswordEncoder()
 
+    /**
+     * 256 bits from a CSPRNG, hashed and immediately forgotten — it is never returned, logged or
+     * shown. Not `Math.random()`, which is what the browser used to generate these with: V8's
+     * xorshift128+ is not a CSPRNG and its state is recoverable from a handful of outputs.
+     */
+    private fun unguessablePlaceholder(): String {
+        val bytes = ByteArray(32)
+        java.security.SecureRandom().nextBytes(bytes)
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+
     @Transactional
     suspend fun execute(request: RegisterUserRequest<*>, tenantIdHeader: String): User {
         val tenantUuid = tenantResolver.resolve(tenantIdHeader)
@@ -86,7 +97,10 @@ class RegisterUserUseCase(
                 lga = request.lga,
                 profilePicture = request.profilePicture,
                 referenceNo = referenceNo,
-                passwordHash = passwordEncoder.encode(request.password),
+                // No password supplied means an invite is coming: set an unguessable placeholder so
+                // the account is never left open, and so nobody — including whoever created it —
+                // holds a working credential for it. The activation link replaces this.
+                passwordHash = passwordEncoder.encode(request.password ?: unguessablePlaceholder()),
                 createdBy = createdByUuid
             )
         )

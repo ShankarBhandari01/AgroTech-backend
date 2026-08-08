@@ -101,8 +101,16 @@ object Authz {
     // code change) OR today's `farmers:manage`. Single reactive Mono (no hasAnyRole/or-Mono mixing).
     const val ML_RUN = "@permissionChecker.hasAny(authentication, 'ml:run', 'farmers:manage')"
 
+    // Platform estate: managing OTHER organisations (approving sign-ups, suspending, deleting).
+    // Deliberately NOT a plain role check. Every tenant seeds its own OWNER, so `hasAnyRole('OWNER')`
+    // let the owner of any customer organisation administer the entire estate — and since anyone can
+    // now self-register an organisation, that was open to the public. The test is which tenant the
+    // caller belongs to, which they cannot forge; see PlatformOwnerCheckerImpl.
+    const val PLATFORM_OWNERS = "SUPER_ADMIN,OWNER"
+    const val PLATFORM_OWNER = "@platformOwner.check(authentication, '$PLATFORM_OWNERS')"
+
     /** Every distinct role group, for startup validation. */
-    val ALL_ROLE_GROUPS = listOf(ADMINS, STAFF, MANAGERS)
+    val ALL_ROLE_GROUPS = listOf(ADMINS, STAFF, MANAGERS, PLATFORM_OWNERS)
 }
 
 /**

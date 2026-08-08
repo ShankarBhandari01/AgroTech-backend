@@ -92,6 +92,11 @@ interface UsersApi {
     ): ApiResponse<User>
 
 
+    @Operation(summary = "Re-issue a user's activation invite, invalidating any earlier link")
+    @PostMapping("/users/{id}/resend-invite")
+    @PreAuthorize(Authz.USERS_MANAGE)
+    suspend fun resendInvite(@PathVariable id: UUID, user: CurrentUser): ApiResponse<Nothing>
+
     @Operation(summary = "Reset a user's password (admin), revoking their active sessions")
     @PatchMapping("/users/{id}/password")
     @PreAuthorize(Authz.USERS_MANAGE)

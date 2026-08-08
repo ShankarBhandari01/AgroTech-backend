@@ -38,6 +38,9 @@ import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.toList
+import com.farmerxential.agri.core.notifications.UserInvited
+import com.farmerxential.agri.core.security.CurrentUserContext
+import com.farmerxential.agri.modules.auth.data.entity.InviteTokenPurpose
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -71,6 +74,9 @@ interface UsersService {
     ): User
 
     suspend fun updateUserStatus(tenantIdStr: String, userId: UUID, request: UpdateUserStatusRequest): User
+
+    /** Re-issues an activation invite. Any earlier link stops working. */
+    suspend fun resendInvite(tenantIdStr: String, userId: UUID)
 
     /** Admin password reset. Rehashes and revokes every session the target user holds. */
     suspend fun resetUserPassword(tenantIdStr: String, userId: UUID, request: ResetUserPasswordRequest)
@@ -110,8 +116,14 @@ class UsersServiceImpl(
     private val permissionChecker: com.farmerxential.agri.core.security.PermissionChecker,
     private val deviceSessionService: com.farmerxential.agri.modules.auth.service.DeviceSessionService,
     private val mediaService: com.farmerxential.agri.infra.storage.MediaService,
+    private val inviteTokenService: com.farmerxential.agri.modules.auth.domain.usecase.InviteTokenService,
+    private val tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort,
+    private val notificationDispatcher: com.farmerxential.agri.core.notifications.NotificationDispatcher,
     private val objectMapper: ObjectMapper
 ) : UsersService {
+
+    private val logger = org.slf4j.LoggerFactory.getLogger(UsersServiceImpl::class.java)
+
     override suspend fun getUsersForTenant(tenantIdStr: String): Flow<User> {
         val tenantUuid = tenantResolver.resolve(tenantIdStr) ?: return emptyFlow()
         return userRepository.findAllByTenantId(tenantUuid)
@@ -164,7 +176,8 @@ class UsersServiceImpl(
         }
         // Type-aware summaries so ONE directory can show farmer risk/LGA/plots and worker
         // region/caseload/specialties inline — reusing the same repos the ranked-farmers and
-        // workers-report views use. Only fetched for the roles a row actually has, and the per-row
+        // workers-report
+        // views use. Only fetched for the roles a row actually has, and the per-row
         // lookups run CONCURRENTLY across the page (each R2DBC call takes its own pooled connection),
         // so page latency is bounded by the slowest row, not the sum of every row's queries.
         val farmerSummaries = HashMap<UUID, FarmerSummary>()
@@ -286,7 +299,60 @@ class UsersServiceImpl(
     }
 
     override suspend fun createUser(tenantIdHeader: String, request: RegisterUserRequest<*>): User {
-        return registerUserUseCase.execute(request, tenantIdHeader)
+        val user = registerUserUseCase.execute(request, tenantIdHeader)
+
+        // Deliberately AFTER execute() returns, never inside it. execute() is @Transactional, and
+        // publishing from within would invite a user that a later rollback deletes. The usual fix,
+        // @TransactionalEventListener(AFTER_COMMIT), does NOT work on R2DBC: it binds to the
+        // thread-local TransactionSynchronizationManager while reactive transactions keep their
+        // state in the Reactor context, so the phase never fires. Please do not "tidy" this.
+        //
+        // Failure to invite must not fail the creation: the account exists either way, and the
+        // outbox records what went wrong so an admin can see it and resend.
+        runCatching { inviteNewUser(user, request.roles) }
+            .onFailure { logger.error("Could not issue invite for user ${user.id}: ${it.message}", it) }
+
+        return user
+    }
+
+    override suspend fun resendInvite(tenantIdStr: String, userId: UUID) {
+        // getUserById is tenant-scoped and 404s on a miss, so an admin cannot mint an activation
+        // link for a user in somebody else's tenant by guessing an id.
+        val user = getUserById(tenantIdStr, userId)
+        // Roles are irrelevant here, unlike on create: an admin asking to resend has decided this
+        // person needs a link, and refusing on role would leave them with no way to send one.
+        inviteUser(user)
+    }
+
+    /**
+     * Staff only. A FARMER created in the field goes through pending review, and
+     * [RegisterUserUseCase] disables the account until it is approved — an activation link they
+     * cannot yet use would read as a broken account. Farmers also frequently have no email, so the
+     * invite would land as a NO_CHANNEL failure for the common case rather than the exception.
+     */
+    private suspend fun inviteNewUser(user: User, roles: List<String>) {
+        if (roles.all { it.equals(RoleEnum.FARMER.name, ignoreCase = true) }) return
+        inviteUser(user)
+    }
+
+    private suspend fun inviteUser(user: User) {
+        val userId = user.id ?: return
+        val token = inviteTokenService.issue(
+            tenantId = user.tenantId,
+            userId = userId,
+            purpose = InviteTokenPurpose.ACTIVATION,
+            createdBy = CurrentUserContext.getOrNull()?.userId
+        )
+        notificationDispatcher.dispatch(
+            UserInvited(
+                tenantId = user.tenantId,
+                userId = userId,
+                firstName = user.firstName,
+                activationToken = token.rawToken,
+                expiresAt = token.expiresAt.toInstant(),
+                organizationName = tenantRepository.findById(user.tenantId)?.name ?: "your organisation"
+            )
+        )
     }
 
     @Transactional
@@ -317,10 +383,12 @@ class UsersServiceImpl(
             address = request.address ?: user.address,
             state = request.state ?: user.state,
             lga = request.lga ?: user.lga,
-            profilePicture = request.profilePicture ?: user.profilePicture,
-            updatedAt = java.time.LocalDateTime.now()
+            profilePicture = request.profilePicture ?: user.profilePicture
         )
-        val saved = userRepository.save(updated)
+        // Only the fields that actually differ are written (and updatedAt is stamped there, which is
+        // why the copy above no longer sets it). A null in the request means "unchanged", so an edit
+        // to one field no longer rewrites — and cannot clobber — the ten the user never touched.
+        val saved = userRepository.saveChanged(user, updated)
 
         // Role reconciliation: assign any newly-selected roles. Roles left out are intentionally NOT
         // revoked here — removing a role keeps its profile + data; access revocation is a separate action.
@@ -356,7 +424,10 @@ class UsersServiceImpl(
             }
         }
         newlyAdded.forEach { roleName ->
-            roleRepository.findByName(roleName)?.id?.let { roleId -> roleRepository.assignUserRole(userId, roleId) }
+            // user.tenantId, not the caller's: the role must come from the tenant the user being
+            // edited belongs to. Resolving by name alone linked them to another tenant's role.
+            roleRepository.findByTenantIdAndName(user.tenantId, roleName)?.id
+                ?.let { roleId -> roleRepository.assignUserRole(userId, roleId) }
         }
 
         // The merged profile blob updates each profile the user already has, OR creates one for a role
@@ -475,14 +546,16 @@ class UsersServiceImpl(
 
     override suspend fun updateUserStatus(tenantIdStr: String, userId: UUID, request: UpdateUserStatusRequest): User {
         val user = getUserById(tenantIdStr, userId)
-        return userRepository.save(user.copy(status = request.status))
+        return userRepository.saveChanged(user, user.copy(status = request.status))
     }
     @Transactional
     override suspend fun resetUserPassword(tenantIdStr: String, userId: UUID, request: ResetUserPasswordRequest) {
         // getUserById is tenant-scoped and 404s on a miss, so an admin cannot reset a password in
         // some other tenant by guessing an id.
         val user = getUserById(tenantIdStr, userId)
-        userRepository.save(user.copy(passwordHash = PasswordUtils.hashPassword(request.newPassword)))
+        // Writes password_hash alone — a reset can no longer resurrect stale values for the profile
+        // fields that happened to be in the row when it was read.
+        userRepository.saveChanged(user, user.copy(passwordHash = PasswordUtils.hashPassword(request.newPassword)))
 
         // The old credential's sessions must not survive the reset — otherwise anyone already
         // logged in with the compromised password keeps their access, which is usually the exact

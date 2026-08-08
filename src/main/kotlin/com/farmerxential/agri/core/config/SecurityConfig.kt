@@ -57,7 +57,7 @@ class SecurityConfig(
             .authorizeExchange { exchanges ->
                 exchanges.pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 exchanges.pathMatchers(
-                    "/auth/login", "/auth/register", "/auth/refresh", "/auth/logout", "/health", "/ml/health"
+                    "/auth/login", "/auth/tenant-signup", "/auth/activate", "/auth/refresh", "/auth/logout", "/health", "/ml/health"
                 ).permitAll()
                 exchanges.matchers(EndpointRequest.to("health", "info")).permitAll()
                 exchanges.matchers(EndpointRequest.toAnyEndpoint()).hasAnyRole(RoleEnum.ADMIN.name, RoleEnum.SUPER_ADMIN.name)

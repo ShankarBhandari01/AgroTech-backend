@@ -8,7 +8,8 @@ import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
 import com.farmerxential.agri.modules.auth.controller.AuthApi
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
-import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
+import com.farmerxential.agri.modules.tenant.dto.request.TenantSignupRequest
+import com.farmerxential.agri.modules.tenant.dto.request.TenantSignupResponse
 import com.farmerxential.agri.modules.auth.dto.response.CurrentUserResponse
 import com.farmerxential.agri.modules.auth.dto.response.LoginResponse
 import com.farmerxential.agri.modules.auth.dto.response.RefreshTokenResponse
@@ -18,7 +19,6 @@ import com.farmerxential.agri.modules.auth.service.LoginMeta
 import com.farmerxential.agri.modules.auth.usecases.GetCurrentUserUseCase
 import com.farmerxential.agri.modules.auth.usecases.LoginUseCase
 import com.farmerxential.agri.modules.auth.usecases.RefreshTokenUseCase
-import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
 import com.farmerxential.agri.shared.constants.HttpConstants
 import jakarta.validation.Valid
 import org.springframework.beans.factory.annotation.Value
@@ -38,7 +38,8 @@ class AuthController(
     private val deviceSessionService: DeviceSessionService,
     private val authUseCase: LoginUseCase,
     private val refreshTokenUseCase: RefreshTokenUseCase,
-    private val registerUserUseCase: RegisterUserUseCase,
+    private val tenantSignupService: com.farmerxential.agri.modules.tenant.domain.usecase.TenantSignupService,
+    private val inviteTokenService: com.farmerxential.agri.modules.auth.domain.usecase.InviteTokenService,
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
     private val jwtTokenProvider: JwtTokenProvider,
     private val auditLogService: AuditLogService,
@@ -108,15 +109,32 @@ class AuthController(
         )
     }
 
-    override suspend fun register(
-        @CurrentTenant tenantId: String,
-        @Valid @RequestBody request: RegisterUserRequest<*>
-    ): ApiResponse<User> {
-        val user = registerUserUseCase.execute(request, tenantId)
+    override suspend fun tenantSignup(
+        @Valid @RequestBody request: TenantSignupRequest
+    ): ApiResponse<TenantSignupResponse> {
+        val result = tenantSignupService.signup(request)
+        return ApiResponse(success = true, message = result.message, data = result)
+    }
+
+    override suspend fun activate(
+        @Valid @RequestBody request: com.farmerxential.agri.modules.auth.dto.request.ActivateAccountRequest
+    ): ApiResponse<com.farmerxential.agri.modules.auth.dto.request.ActivateAccountResponse> {
+        val userId = inviteTokenService.redeem(request.token, request.password)
+            // One message for unknown, expired and already-used. Telling them apart would turn a
+            // public endpoint into an oracle for which tokens exist and which have been spent.
+            ?: throw IllegalArgumentException("This link is no longer valid. Ask an administrator to send a new one.")
+
+        // Any session opened before the password was set must not survive it — the same reasoning
+        // as the admin reset path, which revokes on the way out.
+        deviceSessionService.revokeAllSessionsForUser(userId.toString())
+
         return ApiResponse(
             success = true,
-            message = "User registered successfully",
-            data = user
+            message = "Your account is ready. You can now sign in.",
+            data = com.farmerxential.agri.modules.auth.dto.request.ActivateAccountResponse(
+                activated = true,
+                message = "Your account is ready. You can now sign in."
+            )
         )
     }
 

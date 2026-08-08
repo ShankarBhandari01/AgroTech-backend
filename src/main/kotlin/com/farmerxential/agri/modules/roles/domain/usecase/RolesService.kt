@@ -23,7 +23,7 @@ import java.util.UUID
 interface RolesService {
     fun getAllRoles(): Flow<Role>
     suspend fun getAllRolesWithPermissions(): List<AdminRoleResponse>
-    suspend fun createRole(name: String, description: String? = null): Role
+    suspend fun createRole(tenantIdStr: String, name: String, description: String? = null): Role
     suspend fun getRoleById(id: UUID): Role
     fun getAllPermissions(): Flow<Permission>
     suspend fun createPermission(name: String, description: String? = null): Permission
@@ -56,14 +56,19 @@ class RolesServiceImpl(
         return roles.map { role -> AdminRoleResponse.from(role, permsByRole[role.id] ?: emptyList()) }
     }
 
-    override suspend fun createRole(name: String, description: String?): Role {
-        val existing = roleRepository.findByName(name)
+    override suspend fun createRole(tenantIdStr: String, name: String, description: String?): Role {
+        // Role names are unique PER TENANT (V28), so the duplicate check has to be too — otherwise
+        // one tenant already having "FIELD_LEAD" blocks every other tenant from creating it.
+        val tenantUuid = tenantResolver.resolve(tenantIdStr)
+            ?: throw IllegalArgumentException("Unknown tenant")
+        val existing = roleRepository.findByTenantIdAndName(tenantUuid, name)
         if (existing != null) {
             throw IllegalArgumentException("Role $name already exists")
         }
-        val platformTenantId = tenantRepository.findFirstByType(TenantType.PLATFORM.name)?.id
-            ?: throw IllegalStateException("No platform-owner tenant is configured")
-        return roleRepository.save(Role(tenantId = platformTenantId, name = name, description = description))
+        // Saved to the CALLER's tenant, not the platform's. Every custom role used to land on the
+        // platform tenant, which is why one tenant ended up owning all of them — and, under the old
+        // global unique-on-name index, why no other tenant could create a role at all.
+        return roleRepository.save(Role(tenantId = tenantUuid, name = name, description = description))
     }
 
     override suspend fun getRoleById(id: UUID): Role {

@@ -94,7 +94,9 @@ class RateLimitingWebFilter(
     }
 
     companion object {
-        private val AUTH_PATHS = setOf("/auth/login", "/auth/register", "/auth/refresh")
+        // tenant-signup is public AND creates rows, so it gets the tight IP-keyed budget rather
+        // than the general one — an unthrottled org-creation endpoint is a spam vector.
+        private val AUTH_PATHS = setOf("/auth/login", "/auth/tenant-signup", "/auth/activate", "/auth/refresh")
         private const val TILE_PATH_MARKER = "/gis/sentinel/tiles/"
     }
 }

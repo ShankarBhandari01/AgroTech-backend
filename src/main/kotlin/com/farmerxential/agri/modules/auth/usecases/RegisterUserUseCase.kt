@@ -55,6 +55,17 @@ class RegisterUserUseCase(
     private val logger = LoggerFactory.getLogger(RegisterUserUseCase::class.java)
     private val passwordEncoder = BCryptPasswordEncoder()
 
+    /**
+     * 256 bits from a CSPRNG, hashed and immediately forgotten — it is never returned, logged or
+     * shown. Not `Math.random()`, which is what the browser used to generate these with: V8's
+     * xorshift128+ is not a CSPRNG and its state is recoverable from a handful of outputs.
+     */
+    private fun unguessablePlaceholder(): String {
+        val bytes = ByteArray(32)
+        java.security.SecureRandom().nextBytes(bytes)
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+
     @Transactional
     suspend fun execute(request: RegisterUserRequest<*>, tenantIdHeader: String): User {
         val tenantUuid = tenantResolver.resolve(tenantIdHeader)
@@ -86,7 +97,10 @@ class RegisterUserUseCase(
                 lga = request.lga,
                 profilePicture = request.profilePicture,
                 referenceNo = referenceNo,
-                passwordHash = passwordEncoder.encode(request.password),
+                // No password supplied means an invite is coming: set an unguessable placeholder so
+                // the account is never left open, and so nobody — including whoever created it —
+                // holds a working credential for it. The activation link replaces this.
+                passwordHash = passwordEncoder.encode(request.password ?: unguessablePlaceholder()),
                 createdBy = createdByUuid
             )
         )
@@ -94,7 +108,7 @@ class RegisterUserUseCase(
         // Adopt the staged user-level profile-picture upload (no-op for a blank value / legacy URL).
         mediaService.promote(request.profilePicture)
 
-        roles.forEach { roleName -> assignRole(userId, roleName) }
+        roles.forEach { roleName -> assignRole(tenantUuid, userId, roleName) }
 
         request.userProfile?.let { profile ->
             roles.forEach { roleName -> createProfileForRole(tenantUuid, userId, roleName, profile, createdByUuid) }
@@ -103,8 +117,10 @@ class RegisterUserUseCase(
         return newUser
     }
 
-    private suspend fun assignRole(userId: UUID, roleName: String) {
-        val role = roleRepository.findByName(roleName.uppercase())
+    private suspend fun assignRole(tenantUuid: UUID, userId: UUID, roleName: String) {
+        // Scoped to the user's OWN tenant. Unscoped, a role name resolved to whichever tenant
+        // happened to own it, silently linking a new organisation's user to another tenant's role.
+        val role = roleRepository.findByTenantIdAndName(tenantUuid, roleName.uppercase())
         if (role == null) {
             logger.warn("Skipping unknown role '$roleName' during registration of user $userId")
             return
@@ -190,7 +206,7 @@ class RegisterUserUseCase(
         // Only for a NEW registration: never downgrade an existing (possibly active, multi-role) account
         // just because a farmer profile was added to it during an edit.
         if (!autoApprove && newRegistration) {
-            userRepository.findById(userId)?.let { userRepository.save(it.copy(status = "disabled")) }
+            userRepository.findById(userId)?.let { userRepository.saveChanged(it, it.copy(status = "disabled")) }
         }
 
         // A farmer that wasn't auto-approved needs admin review — publish a domain event; the

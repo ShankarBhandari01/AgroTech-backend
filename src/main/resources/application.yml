@@ -84,7 +84,31 @@ jwt:
   issuer: ${JWT_ISSUER:farmerxential-agri-api}
   audience: ${JWT_AUDIENCE:farmerxential-agri-clients}
 
+# Notification delivery. See docs/NOTIFICATIONS_PLAN.md.
+#
+# Both providers default to `log`, and `enabled` defaults to false, so a real message CANNOT leave a
+# dev machine or a test run: the Resend/Termii beans are @ConditionalOnProperty and simply do not
+# exist unless someone deliberately names them AND supplies an API key. Keys live only in the
+# deployed environment file, never in this repo.
+notifications:
+  enabled: ${NOTIFICATIONS_ENABLED:false}
+  sweep-interval-ms: ${NOTIFICATIONS_SWEEP_INTERVAL_MS:15000}
+  # An activation is expected to wait in an inbox; a reset answers something happening right now.
+  invite-token-hours: ${NOTIFICATIONS_INVITE_TOKEN_HOURS:72}
+  reset-token-minutes: ${NOTIFICATIONS_RESET_TOKEN_MINUTES:45}
+  email:
+    provider: ${NOTIFICATIONS_EMAIL_PROVIDER:log}   # log | resend
+    api-key: ${RESEND_API_KEY:}
+    from: ${NOTIFICATIONS_EMAIL_FROM:no-reply@example.com}
+  sms:
+    provider: ${NOTIFICATIONS_SMS_PROVIDER:log}     # log | termii
+    api-key: ${TERMII_API_KEY:}
+    sender-id: ${TERMII_SENDER_ID:}
+
 app:
+  # Where activation links point. Environment-specific and load-bearing: a wrong value here produces
+  # invite links that resolve to nothing, which looks to the recipient exactly like a broken account.
+  frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
   # Fail-fast connection timeouts applied to every outbound WebClient (see WebClientConfig). Connect
   # and TLS handshake should always be quick; the defaults (10s handshake) let a flaky upstream hang
   # requests. Response deadlines stay per-call with the resilience4j time-limiters.

@@ -76,6 +76,12 @@ interface DeviceSessionService {
     suspend fun getUserIdForSession(sessionId: String): String?
 
     /**
+     * The tenant's inactivity window in millis, for callers that must not outlive it — chiefly the
+     * access token, which is stateless and would otherwise keep working after the session lapsed.
+     */
+    suspend fun sessionTimeoutMillis(tenantId: String): Long
+
+    /**
      * (userId, tenantId) for a session. Logout has to be audited from the session rather than the
      * JWT: it is routinely called *after* the access token has expired, which is exactly when
      * AuditLogWebFilter cannot identify the caller and writes an unattributed row.
@@ -114,10 +120,41 @@ class DeviceSessionServiceImpl(
     private val cacheProperties: CacheProperties,
     private val userRepository: com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort,
     private val roleRepository: com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort,
+    private val tenantSettingsRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort,
+    private val tenantResolver: com.farmerxential.agri.core.utils.TenantResolver,
     objectMapper: ObjectMapper
 ) : DeviceSessionService {
 
+    /** Fallback only — used when a tenant has no settings row yet, or the lookup fails. */
     private val sessionTtl: Duration get() = cacheProperties.userSession
+
+    /**
+     * How long a session survives without activity, from the tenant's own
+     * `sessionTimeoutMins` setting ("automatically log out inactive users after this many minutes").
+     *
+     * This is what makes that setting mean something: it was stored and editable but nothing read
+     * it, so every session used the global 24h regardless of what an admin chose.
+     *
+     * It is an INACTIVITY window rather than a hard cap, but the sliding happens on REFRESH-token
+     * rotation ([touchLastActive]), not on every request — verified: an authenticated call to
+     * /auth/me leaves the TTL counting down. That is why the access token is bounded by this same
+     * window at issue time: an active client refreshes within it and slides the window, while an
+     * idle one simply expires.
+     *
+     * Never throws: a settings lookup failing must not stop someone signing in, so the configured
+     * default stands in.
+     */
+    override suspend fun sessionTimeoutMillis(tenantId: String): Long = sessionTtlFor(tenantId).toMillis()
+
+    private suspend fun sessionTtlFor(tenantId: String): Duration = runCatching {
+        val tenantUuid = tenantResolver.resolve(tenantId) ?: return@runCatching sessionTtl
+        val mins = tenantSettingsRepository.findByTenantId(tenantUuid)?.sessionTimeoutMins
+            ?: return@runCatching sessionTtl
+        // Guard the extremes: a 0 would expire the session before the response reached the client,
+        // and the UI already bounds input to 5..1440. A hostile or legacy value must not be able to
+        // lock a whole tenant out.
+        Duration.ofMinutes(mins.coerceIn(MIN_SESSION_MINUTES, MAX_SESSION_MINUTES).toLong())
+    }.getOrElse { sessionTtl }
     private val refreshTokenTtl: Duration get() = cacheProperties.refreshToken
     private val gracePeriodTtl: Duration get() = cacheProperties.gracePeriod
 
@@ -145,12 +182,15 @@ class DeviceSessionServiceImpl(
             ipAddress = ipAddress,
             lastActiveAt = OffsetDateTime.now().toString()
         )
-        redissonClient.getBucket<DeviceSessionBlob>(sessionKey(sessionId), blobCodec).set(blob, sessionTtl)
+        val ttl = sessionTtlFor(tenantId)
+        redissonClient.getBucket<DeviceSessionBlob>(sessionKey(sessionId), blobCodec).set(blob, ttl)
         redissonClient.getBucket<String>(refreshKey(sessionId)).set(UUID.randomUUID().toString(), refreshTokenTtl)
 
         val userSet = redissonClient.getSet<String>(userSessionsSetKey(userId))
         userSet.add(sessionId)
-        userSet.expire(sessionTtl)
+        // The set must outlive the individual sessions it indexes, or a still-valid session becomes
+        // unreachable from the user's session list.
+        userSet.expire(maxOf(ttl, refreshTokenTtl))
 
         // Durable Postgres backup, best-effort — matches Nest's own try/catch-and-log-only
         // treatment in login.usecase.ts, since this is a fallback path for when Redis is cold,
@@ -163,7 +203,9 @@ class DeviceSessionServiceImpl(
                     tenantId = UUID.fromString(tenantId),
                     ipAddress = ipAddress,
                     userAgent = userAgent,
-                    expiresAt = OffsetDateTime.now().plus(SESSION_TTL)
+                    // Same window as the Redis key, so the durable row does not outlive (or
+                    // undercut) the session it mirrors.
+                    expiresAt = OffsetDateTime.now().plus(ttl)
                 ).apply { isNewRecord = true }
             )
         } catch (e: Exception) {
@@ -378,7 +420,10 @@ class DeviceSessionServiceImpl(
     private suspend fun touchLastActive(sessionId: String): Unit = onRedisThread {
         val bucket = redissonClient.getBucket<DeviceSessionBlob>(sessionKey(sessionId), blobCodec)
         val blob = bucket.get() ?: return@onRedisThread
-        bucket.set(blob.copy(lastActiveAt = OffsetDateTime.now().toString()), SESSION_TTL)
+        // Re-applying the tenant's own window on every touch is what makes this an INACTIVITY
+        // timeout rather than a fixed cap. It also replaces a hardcoded 24h that silently
+        // disagreed with the TTL createSession used.
+        bucket.set(blob.copy(lastActiveAt = OffsetDateTime.now().toString()), sessionTtlFor(blob.tenantId))
         try {
             userSessionRepository.touchLastActive(UUID.fromString(sessionId))
         } catch (e: Exception) {
@@ -419,7 +464,11 @@ class DeviceSessionServiceImpl(
         /** Must exceed the WebSocket heartbeat interval with room for missed pings — see
          *  AppNotificationWebSocketHandler.PRESENCE_HEARTBEAT. 90s tolerates two dropped pings. */
         val PRESENCE_TTL: Duration = Duration.ofSeconds(90)
-        private val SESSION_TTL: Duration = Duration.ofHours(24)
+        // Bounds on the tenant-configurable inactivity window. 0 would expire a session before
+        // the login response reached the client; the upper bound is a day, matching the UI's own
+        // max, so no setting can turn "inactivity timeout" into "never".
+        private const val MIN_SESSION_MINUTES = 5
+        private const val MAX_SESSION_MINUTES = 1440
         private val REFRESH_TOKEN_TTL: Duration = Duration.ofDays(7)
         private val GRACE_PERIOD_TTL: Duration = Duration.ofSeconds(30)
     }

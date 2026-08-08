@@ -129,7 +129,9 @@ class RegisterUserUseCaseTest {
         // Pending (non-auto-approved) farmer: the flow re-reads the user to disable the account and to
         // build the review-notification name.
         coEvery { userRepository.findById(userId) } returns newUser
-        coEvery { roleRepository.findByName(RoleEnum.FARMER.name) } returns Role(id = roleId, tenantId = tenantId, name = "FARMER")
+        // The disable writes status alone now, not the whole row.
+        coEvery { userRepository.saveChanged(any(), any()) } answers { secondArg() }
+        coEvery { roleRepository.findByTenantIdAndName(any(), RoleEnum.FARMER.name) } returns Role(id = roleId, tenantId = tenantId, name = "FARMER")
         coEvery { roleRepository.assignUserRole(any(), any()) } returns Unit
         coEvery { tenantSettingsRepository.findByTenantId(tenantId) } returns TenantSettings(tenantId = tenantId, autoApproveFarmers = false)
         coEvery { farmerRepository.create(any()) } answers {
@@ -163,7 +165,7 @@ class RegisterUserUseCaseTest {
             email = "jane2@example.com", phone = "444", passwordHash = "hashed"
         )
         coEvery { userRepository.save(any()) } returns newUser
-        coEvery { roleRepository.findByName(RoleEnum.FARMER.name) } returns Role(id = UUID.randomUUID(), tenantId = tenantId, name = "FARMER")
+        coEvery { roleRepository.findByTenantIdAndName(any(), RoleEnum.FARMER.name) } returns Role(id = UUID.randomUUID(), tenantId = tenantId, name = "FARMER")
         coEvery { roleRepository.assignUserRole(any(), any()) } returns Unit
         coEvery { tenantSettingsRepository.findByTenantId(tenantId) } returns TenantSettings(tenantId = tenantId, autoApproveFarmers = true)
         val savedSlot = mutableListOf<Farmer>()
@@ -194,7 +196,7 @@ class RegisterUserUseCaseTest {
             email = "agent@example.com", phone = "555", passwordHash = "hashed"
         )
         coEvery { userRepository.save(any()) } returns newUser
-        coEvery { roleRepository.findByName(RoleEnum.EXTENSION_WORKER.name) } returns Role(id = UUID.randomUUID(), tenantId = tenantId, name = "EXTENSION_WORKER")
+        coEvery { roleRepository.findByTenantIdAndName(any(), RoleEnum.EXTENSION_WORKER.name) } returns Role(id = UUID.randomUUID(), tenantId = tenantId, name = "EXTENSION_WORKER")
         coEvery { roleRepository.assignUserRole(any(), any()) } returns Unit
         val savedWorkerSlot = mutableListOf<ExtensionWorker>()
         coEvery { extensionWorkerRepository.create(capture(savedWorkerSlot)) } answers {
@@ -226,7 +228,7 @@ class RegisterUserUseCaseTest {
             email = "guest@example.com", phone = "666", passwordHash = "hashed"
         )
         coEvery { userRepository.save(any()) } returns newUser
-        coEvery { roleRepository.findByName("GUEST") } returns null
+        coEvery { roleRepository.findByTenantIdAndName(any(), "GUEST") } returns null
 
         // Act
         val result = useCase.execute(
@@ -247,7 +249,7 @@ class RegisterUserUseCaseTest {
         val userId = UUID.randomUUID()
         val slot = io.mockk.slot<com.farmerxential.agri.modules.auth.domain.model.User>()
         coEvery { userRepository.save(capture(slot)) } answers { slot.captured.copy(id = userId) }
-        coEvery { roleRepository.findByName(any()) } returns null   // skip role/profile side-effects
+        coEvery { roleRepository.findByTenantIdAndName(any(), any()) } returns null   // skip role/profile side-effects
 
         useCase.execute(
             RegisterUserRequest<Unit>(

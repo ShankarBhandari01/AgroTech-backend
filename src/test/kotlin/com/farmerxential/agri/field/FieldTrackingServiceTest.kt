@@ -46,7 +46,9 @@ class FieldTrackingServiceTest {
         locationRepository = mockk()
         tenantResolver = mockk()
         service = FieldTrackingServiceImpl(
-            shiftRepository, locationRepository, tenantResolver, mockk(relaxed = true)
+            shiftRepository, locationRepository, tenantResolver,
+            mockk(relaxed = true), // ShiftQueryRepository — only used by the admin listing
+            mockk(relaxed = true), // RedissonClient
         )
         coEvery { tenantResolver.resolve(any()) } returns tenantId
     }

@@ -30,6 +30,7 @@ class AuthServiceTest {
     private lateinit var jwtTokenProvider: JwtTokenProvider
     private lateinit var deviceSessionService: DeviceSessionService
     private lateinit var tenantResolver: TenantResolver
+    private lateinit var tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
     private lateinit var auditLogService: com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
     private lateinit var authService: AuthService
     private val passwordEncoder = BCryptPasswordEncoder()
@@ -43,13 +44,26 @@ class AuthServiceTest {
         tenantResolver = mockk()
         auditLogService = mockk()
         coEvery { auditLogService.recordLog(any(), any()) } returns mockk()
+        tenantRepository = mockk()
+        // Default: an ACTIVE tenant, so existing tests exercise the credential path rather than
+        // tripping the new tenant gate.
+        coEvery { tenantRepository.findById(any()) } returns
+            com.farmerxential.agri.modules.tenant.domain.model.Tenant(
+                id = UUID.randomUUID(), name = "t", slug = "t", code = "TTTTTT",
+                status = com.farmerxential.agri.core.enums.TenantStatus.ACTIVE,
+                type = com.farmerxential.agri.core.enums.TenantType.COMPANY
+            )
         authService = AuthServiceImpl(
-            userRepository, roleRepository, jwtTokenProvider, deviceSessionService, tenantResolver, auditLogService
+            userRepository, roleRepository, jwtTokenProvider, deviceSessionService, tenantResolver,
+            tenantRepository, auditLogService
         )
 
         coEvery { roleRepository.findRoleNamesByUserId(any()) } returns emptyFlow()
         coEvery { deviceSessionService.createSession(any(), any(), any(), any(), any()) } returns Unit
         coEvery { deviceSessionService.issueRefreshToken(any()) } returns "mock-refresh-token"
+        // The access token is now bounded by the tenant's inactivity window, so issuing one asks
+        // for it. 24h keeps these tests on the previous behaviour.
+        coEvery { deviceSessionService.sessionTimeoutMillis(any()) } returns 86_400_000L
     }
 
     @Test
@@ -70,7 +84,7 @@ class AuthServiceTest {
 
         coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
         coEvery { userRepository.authenticateUser(tenantId, email) } returns authUser
-        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any()) } returns "mock-jwt-token-string"
+        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any(), any()) } returns "mock-jwt-token-string"
 
         // Act
         val response = authService.login(LoginRequest(email, rawPassword), tenantId.toString())
@@ -101,7 +115,7 @@ class AuthServiceTest {
         )
         coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
         coEvery { userRepository.authenticateUser(tenantId, email) } returns authUser
-        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any()) } returns "mock-jwt-token-string"
+        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any(), any()) } returns "mock-jwt-token-string"
         val logged = slot<com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest>()
         coEvery { auditLogService.recordLog(any(), capture(logged)) } returns mockk()
 
@@ -206,7 +220,7 @@ class AuthServiceTest {
         coEvery { deviceSessionService.validateAndRotateRefreshToken(sessionId, "old-token") } returns "rotated-token"
         coEvery { deviceSessionService.getUserIdForSession(sessionId) } returns userId.toString()
         coEvery { userRepository.findById(userId) } returns mockUser
-        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any()) } returns "new-jwt-token"
+        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any(), any()) } returns "new-jwt-token"
 
         // Act
         val result = authService.refreshToken(sessionId, "old-token")

@@ -66,6 +66,9 @@ class UsersServicePasswordResetTest {
             permissionChecker = mockk(relaxed = true),
             deviceSessionService = deviceSessionService,
             mediaService = mockk(relaxed = true),
+            inviteTokenService = mockk(relaxed = true),
+            tenantRepository = mockk(relaxed = true),
+            notificationDispatcher = mockk(relaxed = true),
             objectMapper = mockk(relaxed = true)
         )
     }
@@ -75,7 +78,7 @@ class UsersServicePasswordResetTest {
         coEvery { tenantResolver.resolve(any()) } returns tenantId
         coEvery { userRepository.findById(userId) } returns existingUser
         val saved = slot<User>()
-        coEvery { userRepository.save(capture(saved)) } answers { saved.captured }
+        coEvery { userRepository.saveChanged(any(), capture(saved)) } answers { saved.captured }
         coEvery { deviceSessionService.revokeAllSessionsForUser(any()) } returns Unit
 
         usersService.resetUserPassword(tenantId.toString(), userId, ResetUserPasswordRequest("new-password"))
@@ -137,7 +140,7 @@ class UsersServicePasswordResetTest {
             usersService.resetUserPassword(UUID.randomUUID().toString(), userId, ResetUserPasswordRequest("new-password"))
         }
 
-        coVerify(exactly = 0) { userRepository.save(any()) }
+        coVerify(exactly = 0) { userRepository.saveChanged(any(), any()) }
         coVerify(exactly = 0) { deviceSessionService.revokeAllSessionsForUser(any()) }
     }
 }

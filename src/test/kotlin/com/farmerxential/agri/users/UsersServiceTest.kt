@@ -62,7 +62,7 @@ class UsersServiceTest {
         permissionChecker = mockk()
         mediaService = mockk()
         objectMapper = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper()
-        usersService = UsersServiceImpl(userRepository, farmerRepository, roleRepository, tenantSettingsRepository, tenantResolver, registerUserUseCase, farmService, extensionWorkerRepository, officeUserProfileRepository, regionRepository, specialtyRepository, permissionChecker, mockk(relaxed = true), mediaService, objectMapper)
+        usersService = UsersServiceImpl(userRepository, farmerRepository, roleRepository, tenantSettingsRepository, tenantResolver, registerUserUseCase, farmService, extensionWorkerRepository, officeUserProfileRepository, regionRepository, specialtyRepository, permissionChecker, mockk(relaxed = true), mediaService, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), objectMapper)
 
         coEvery { tenantResolver.resolve(tenantIdHeader) } returns tenantId
     }
@@ -83,7 +83,7 @@ class UsersServiceTest {
         val updatedUser = existingUser.copy(firstName = "Mustapha")
 
         coEvery { userRepository.findById(userId) } returns existingUser
-        coEvery { userRepository.save(any()) } returns updatedUser
+        coEvery { userRepository.saveChanged(any(), any()) } returns updatedUser
         // updateUser reconciles roles: no roles requested here, so it just reads the current set.
         every { roleRepository.findRoleNamesByUserId(userId) } returns flowOf()
 
@@ -94,7 +94,7 @@ class UsersServiceTest {
         assertNotNull(result)
         assertEquals("Mustapha", result.firstName)
 
-        coVerify(exactly = 1) { userRepository.save(any()) }
+        coVerify(exactly = 1) { userRepository.saveChanged(any(), any()) }
     }
 
     @Test
@@ -134,7 +134,7 @@ class UsersServiceTest {
             status = "active"
         )
         coEvery { userRepository.findById(userId) } returns existingUser
-        coEvery { userRepository.save(any()) } answers { firstArg() }
+        coEvery { userRepository.saveChanged(any(), any()) } answers { secondArg() }
 
         // Act
         val result = usersService.updateUserStatus(tenantIdHeader, userId, UpdateUserStatusRequest(status = "disabled"))

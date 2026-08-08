@@ -167,13 +167,18 @@ class AuthServiceImpl(
         return roles.ifEmpty { listOf(RoleEnum.FARMER) }
     }
 
-    private fun issueAccessToken(userId: String, tenantId: String, email: String, roles: List<RoleEnum>, sessionId: String): String {
+    private suspend fun issueAccessToken(userId: String, tenantId: String, email: String, roles: List<RoleEnum>, sessionId: String): String {
         return jwtTokenProvider.generateToken(
             userId = userId,
             tenantId = tenantId,
             email = email,
             roles = roles,
-            sessionId = sessionId
+            sessionId = sessionId,
+            // Bounded by the tenant's inactivity window. The token is stateless, so without this it
+            // would keep working on its own for the full configured lifetime — the session record
+            // could expire and the user would carry on regardless, which is precisely the thing
+            // "log out inactive users after N minutes" is supposed to prevent.
+            ttlMillis = deviceSessionService.sessionTimeoutMillis(tenantId)
         )
     }
 }

@@ -36,9 +36,19 @@ class JwtTokenProviderImpl(
         }
     }
 
-    override fun generateToken(userId: String, tenantId: String, email: String, roles: List<RoleEnum>, sessionId: String): String {
+    override fun generateToken(
+        userId: String,
+        tenantId: String,
+        email: String,
+        roles: List<RoleEnum>,
+        sessionId: String,
+        ttlMillis: Long?
+    ): String {
         val now = Date()
-        val expiryDate = Date(now.time + jwtExpirationMs)
+        // Never longer than the configured maximum: a tenant may shorten their own sessions, but
+        // must not be able to mint a token that outlives the platform's own ceiling.
+        val effectiveTtl = ttlMillis?.coerceIn(1, jwtExpirationMs) ?: jwtExpirationMs
+        val expiryDate = Date(now.time + effectiveTtl)
 
         return Jwts.builder()
             .subject(userId)

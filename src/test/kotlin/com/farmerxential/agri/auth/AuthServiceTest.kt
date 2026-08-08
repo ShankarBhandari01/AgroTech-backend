@@ -61,6 +61,9 @@ class AuthServiceTest {
         coEvery { roleRepository.findRoleNamesByUserId(any()) } returns emptyFlow()
         coEvery { deviceSessionService.createSession(any(), any(), any(), any(), any()) } returns Unit
         coEvery { deviceSessionService.issueRefreshToken(any()) } returns "mock-refresh-token"
+        // The access token is now bounded by the tenant's inactivity window, so issuing one asks
+        // for it. 24h keeps these tests on the previous behaviour.
+        coEvery { deviceSessionService.sessionTimeoutMillis(any()) } returns 86_400_000L
     }
 
     @Test
@@ -81,7 +84,7 @@ class AuthServiceTest {
 
         coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
         coEvery { userRepository.authenticateUser(tenantId, email) } returns authUser
-        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any()) } returns "mock-jwt-token-string"
+        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any(), any()) } returns "mock-jwt-token-string"
 
         // Act
         val response = authService.login(LoginRequest(email, rawPassword), tenantId.toString())
@@ -112,7 +115,7 @@ class AuthServiceTest {
         )
         coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
         coEvery { userRepository.authenticateUser(tenantId, email) } returns authUser
-        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any()) } returns "mock-jwt-token-string"
+        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any(), any()) } returns "mock-jwt-token-string"
         val logged = slot<com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest>()
         coEvery { auditLogService.recordLog(any(), capture(logged)) } returns mockk()
 
@@ -217,7 +220,7 @@ class AuthServiceTest {
         coEvery { deviceSessionService.validateAndRotateRefreshToken(sessionId, "old-token") } returns "rotated-token"
         coEvery { deviceSessionService.getUserIdForSession(sessionId) } returns userId.toString()
         coEvery { userRepository.findById(userId) } returns mockUser
-        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any()) } returns "new-jwt-token"
+        coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any(), any()) } returns "new-jwt-token"
 
         // Act
         val result = authService.refreshToken(sessionId, "old-token")

@@ -23,11 +23,17 @@ import java.util.UUID
 @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN')")
 interface AdminTenantApi {
 
+    // Permission-driven, not the class-level hasAnyRole('ADMIN','SUPER_ADMIN'), which excluded
+    // OWNER — and a newly created organisation's ONLY user is its owner, so nobody in a fresh
+    // tenant could open their own settings at all. Authz.SETTINGS_* gates on the settings
+    // permission the seeded OWNER role already holds.
     @Operation(summary = "Get tenant settings")
+    @PreAuthorize(Authz.SETTINGS_READ)
     @GetMapping("/settings")
     suspend fun getSettings(@CurrentTenant tenantId: String): ApiResponse<TenantSettings>
 
     @Operation(summary = "Update tenant settings")
+    @PreAuthorize(Authz.SETTINGS_MANAGE)
     @PatchMapping("/settings")
     suspend fun updateSettings(
         @CurrentTenant tenantId: String,

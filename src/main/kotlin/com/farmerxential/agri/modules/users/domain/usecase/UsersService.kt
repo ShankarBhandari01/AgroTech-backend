@@ -176,7 +176,8 @@ class UsersServiceImpl(
         }
         // Type-aware summaries so ONE directory can show farmer risk/LGA/plots and worker
         // region/caseload/specialties inline — reusing the same repos the ranked-farmers and
-        // workers-report views use. Only fetched for the roles a row actually has, and the per-row
+        // workers-report
+        // views use. Only fetched for the roles a row actually has, and the per-row
         // lookups run CONCURRENTLY across the page (each R2DBC call takes its own pooled connection),
         // so page latency is bounded by the slowest row, not the sum of every row's queries.
         val farmerSummaries = HashMap<UUID, FarmerSummary>()

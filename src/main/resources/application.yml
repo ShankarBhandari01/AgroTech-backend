@@ -97,9 +97,23 @@ notifications:
   invite-token-hours: ${NOTIFICATIONS_INVITE_TOKEN_HOURS:72}
   reset-token-minutes: ${NOTIFICATIONS_RESET_TOKEN_MINUTES:45}
   email:
-    provider: ${NOTIFICATIONS_EMAIL_PROVIDER:log}   # log | resend
+    # log     — writes a line, sends nothing (dev/test default)
+    # resend  — Resend HTTP API; needs the sending domain verified in the Resend account
+    # smtp    — any mailbox provider (e.g. Hostinger Business Email). No separate domain
+    #           verification when the host already publishes SPF/DKIM for the domain, but there is
+    #           no per-message id or delivery dashboard.
+    provider: ${NOTIFICATIONS_EMAIL_PROVIDER:log}
     api-key: ${RESEND_API_KEY:}
+    # Always a mailbox on a domain you are authorised to send from. The organisation's own address
+    # is used as Reply-To, never here — see V30__tenant_contact_details.sql.
     from: ${NOTIFICATIONS_EMAIL_FROM:no-reply@example.com}
+    smtp:
+      host: ${SMTP_HOST:}
+      port: ${SMTP_PORT:587}
+      username: ${SMTP_USERNAME:}
+      password: ${SMTP_PASSWORD:}
+      # 587 + STARTTLS is the submission standard. Set false only for implicit TLS on 465.
+      starttls: ${SMTP_STARTTLS:true}
   sms:
     provider: ${NOTIFICATIONS_SMS_PROVIDER:log}     # log | termii
     api-key: ${TERMII_API_KEY:}

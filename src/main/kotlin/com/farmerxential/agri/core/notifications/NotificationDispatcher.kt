@@ -46,6 +46,7 @@ import java.util.UUID
 @Component
 class NotificationDispatcher(
     private val userRepository: UserRepositoryPort,
+    private val tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort,
     private val templates: NotificationTemplates,
     private val repository: NotificationOutboxR2dbcRepository,
     private val outboxService: NotificationOutboxService,
@@ -104,7 +105,13 @@ class NotificationDispatcher(
         status: String,
         error: String?
     ): UUID? {
-        val message = templates.render(event, channel)
+        // Sender identity is the ORGANISATION's, resolved once here so channels stay stateless and
+        // so a later edit to the tenant cannot change a message that has already been rendered.
+        val tenant = runCatching { tenantRepository.findById(event.tenantId) }.getOrNull()
+        val message = templates.render(event, channel).copy(
+            fromName = tenant?.name,
+            replyTo = tenant?.email
+        )
         val id = UUID.randomUUID()
         val inserted = repository.insertIfAbsent(
             id = id,
@@ -118,6 +125,8 @@ class NotificationDispatcher(
                 NotificationChannelType.WEBSOCKET -> null
             },
             subject = message.subject,
+            fromName = message.fromName,
+            replyTo = message.replyTo,
             body = message.body,
             payload = message.data.takeIf { it.isNotEmpty() }?.let { objectMapper.writeValueAsString(it) },
             status = status,

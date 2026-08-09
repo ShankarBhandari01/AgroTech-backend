@@ -22,6 +22,17 @@ data class TenantSignupRequest(
     /** PLATFORM is deliberately not offered — see TenantSignupService. */
     val type: TenantType = TenantType.COMPANY,
 
+    /**
+     * The organisation's own contact address — distinct from [email], which is the person signing
+     * up. It becomes the Reply-To on mail sent to their staff, so a reply reaches the organisation
+     * rather than a no-reply mailbox.
+     */
+    @field:Email(message = "Please enter a valid organisation email address")
+    val organisationEmail: String? = null,
+
+    /** Where the organisation operates. Free text — not geocoded, not used for scoping. */
+    val location: String? = null,
+
     @field:NotBlank(message = "First name is required")
     val firstName: String,
 

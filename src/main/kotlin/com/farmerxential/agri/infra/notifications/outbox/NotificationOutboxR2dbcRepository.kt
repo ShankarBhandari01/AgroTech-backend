@@ -24,10 +24,10 @@ interface NotificationOutboxR2dbcRepository : CoroutineCrudRepository<Notificati
     @Query(
         """
         INSERT INTO notification_outbox
-            (id, tenant_id, user_id, event_type, channel, destination, subject, body, payload,
+            (id, tenant_id, user_id, event_type, channel, destination, subject, from_name, reply_to, body, payload,
              status, attempts, next_attempt_at, last_error, dedupe_key)
         VALUES
-            (:id, :tenantId, :userId, :eventType, :channel, :destination, :subject, :body,
+            (:id, :tenantId, :userId, :eventType, :channel, :destination, :subject, :fromName, :replyTo, :body,
              CAST(:payload AS JSONB), :status, 0, now(), :lastError, :dedupeKey)
         ON CONFLICT (dedupe_key, channel) DO NOTHING
         """
@@ -40,6 +40,8 @@ interface NotificationOutboxR2dbcRepository : CoroutineCrudRepository<Notificati
         channel: String,
         destination: String?,
         subject: String?,
+        fromName: String?,
+        replyTo: String?,
         body: String,
         payload: String?,
         status: String,

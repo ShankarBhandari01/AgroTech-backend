@@ -64,20 +64,31 @@ interface TenantR2dbcRepository : CoroutineCrudRepository<TenantEntity, UUID> {
     // pre-existing simple /tenants create endpoint). The explicit CAST sidesteps it the same way.
     @Query(
         """
-        INSERT INTO tenants (name, slug, code, status, type)
-        VALUES (:name, :slug, :code, CAST(:status AS tenant_status), CAST(:type AS tenant_type))
+        INSERT INTO tenants (name, slug, code, status, type, email, location)
+        VALUES (:name, :slug, :code, CAST(:status AS tenant_status), CAST(:type AS tenant_type), :email, :location)
         RETURNING *
     """
     )
-    suspend fun insertTenant(name: String, slug: String, code: String, status: String, type: String): TenantEntity
+    suspend fun insertTenant(
+        name: String, slug: String, code: String, status: String, type: String,
+        email: String?, location: String?
+    ): TenantEntity
 
     @Query(
         """
         UPDATE tenants
-        SET name = :name, slug = :slug, status = CAST(:status AS tenant_status), type = CAST(:type AS tenant_type), updated_at = NOW()
+        SET name = :name, slug = :slug, status = CAST(:status AS tenant_status), type = CAST(:type AS tenant_type),
+            -- COALESCE, so an update that omits these does not wipe them. The trade-off is that a
+            -- field cannot be CLEARED through this path; nothing needs to today, and a dedicated
+            -- clear is better than every partial update silently blanking contact details.
+            email = COALESCE(:email, email), location = COALESCE(:location, location),
+            updated_at = NOW()
         WHERE id = :id
         RETURNING *
     """
     )
-    suspend fun updateTenantRow(id: UUID, name: String, slug: String, status: String, type: String): TenantEntity?
+    suspend fun updateTenantRow(
+        id: UUID, name: String, slug: String, status: String, type: String,
+        email: String?, location: String?
+    ): TenantEntity?
 }

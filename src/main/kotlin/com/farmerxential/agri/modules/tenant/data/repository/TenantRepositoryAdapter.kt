@@ -29,16 +29,21 @@ class TenantRepositoryAdapter(
     override suspend fun countAllFiltered(status: String?, type: String?, search: String?): Long =
         repository.countAllFiltered(status, type, search)
 
-    override suspend fun insertTenant(name: String, slug: String, code: String, status: String, type: String): Tenant =
-        repository.insertTenant(name, slug, code, status, type).toDomain()
+    override suspend fun insertTenant(
+        name: String, slug: String, code: String, status: String, type: String,
+        email: String?, location: String?
+    ): Tenant = repository.insertTenant(name, slug, code, status, type, email, location).toDomain()
 
-    override suspend fun updateTenantRow(id: UUID, name: String, slug: String, status: String, type: String): Tenant? =
-        repository.updateTenantRow(id, name, slug, status, type)?.toDomain()
+    override suspend fun updateTenantRow(
+        id: UUID, name: String, slug: String, status: String, type: String,
+        email: String?, location: String?
+    ): Tenant? = repository.updateTenantRow(id, name, slug, status, type, email, location)?.toDomain()
 
     override suspend fun deleteById(id: UUID) = repository.deleteById(id)
 
     private fun TenantEntity.toDomain() = Tenant(
         id = id, name = name, slug = slug, code = code, status = status, type = type,
+        email = email, location = location,
         createdAt = createdAt, updatedAt = updatedAt
     )
 }

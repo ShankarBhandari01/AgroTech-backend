@@ -1,10 +1,3 @@
-# NOTE: this compose file's postgres service starts an EMPTY, schema-less container named
-# `agrotech` (matching the real database's name/credentials for consistency). It does NOT
-# contain the real data — the actual UAT data (tenants, users, farmers, predictions, etc.) lives
-# in a separately, natively-running local Postgres instance that the Nest app originally
-# populated. Local dev currently talks to that native instance directly (see application.yml's
-# defaults), not to this container. Use this service only when you need a fresh, disposable
-# agrotech-shaped database (e.g. CI) and are prepared to run migrations/restore a dump into it.
 version: '3.8'
 
 services:

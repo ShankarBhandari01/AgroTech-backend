@@ -1,0 +1,243 @@
+package com.farmerxential.agri.architecture
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertAll
+import java.io.File
+
+/**
+ * The architecture ledger.
+ *
+ * Every rule below is asserted as an EXACT match against a baseline of today's violations, not as
+ * "no more than N". That cuts both ways on purpose: adding a violation fails, and fixing one
+ * without deleting its baseline entry also fails. A list that can only be edited downward is the
+ * only kind that actually shrinks — a `<=` threshold silently tolerates a swap, and a plain
+ * "forbidden" assert would leave the suite red for the months this migration takes.
+ *
+ * Written against raw import lines rather than pulling in an architecture-test library: every rule
+ * here is a question about the text of an import statement, and the whole walker is shorter than
+ * the dependency's configuration would be.
+ *
+ * When a phase of the migration lands, delete the entries it fixed. When the last entry of a
+ * baseline is gone, delete the baseline and the rule becomes an ordinary invariant.
+ */
+class ArchitectureRulesTest {
+
+    // ---------------------------------------------------------------- rule 1
+
+    /**
+     * Foundation code must not know about features. `core`/`infra`/`shared` sit underneath every
+     * module; an import pointing up means the bottom of the stack cannot be compiled, tested or
+     * extracted without the top.
+     *
+     * Fix direction: the shared type moves down into the foundation, or the foundation gets an
+     * interface the feature implements. Target state: empty.
+     */
+    private val foundationToFeatureBaseline = setOf(
+        "core/events/PredictionEvents.kt -> modules.machinelearning",
+        "core/events/PredictionEvents.kt -> modules.users",
+        "core/filter/AuditLogWebFilter.kt -> modules.audit",
+        "core/notifications/NotificationDispatcher.kt -> modules.auth",
+        "core/security/impl/PermissionCheckerImpl.kt -> modules.auth",
+        "core/security/impl/PlatformOwnerCheckerImpl.kt -> modules.tenant",
+        "core/utils/impl/TenantResolverImpl.kt -> modules.tenant",
+        "infra/weather/ExternalWeatherApiClient.kt -> modules.weather",
+        "infra/weather/impl/ExternalWeatherApiClientImpl.kt -> modules.weather",
+        "infra/websocket/AppNotificationWebSocketHandler.kt -> modules.auth",
+    )
+
+    @Test
+    fun `foundation packages do not depend on feature modules`() {
+        val actual = sourceFiles()
+            .filter { it.component in FOUNDATION }
+            .flatMap { f -> f.featureImports().map { "${f.relPath} -> $it" } }
+            .toSortedSet()
+
+        assertBaseline("core/infra/shared -> modules", actual, foundationToFeatureBaseline)
+    }
+
+    // ---------------------------------------------------------------- rule 2
+
+    /**
+     * The feature dependency graph. Today it has cycles (users<->auth, auth<->tenant, auth<->roles,
+     * roles<->tenant), which is what makes these "modules" undeployable and untestable in isolation.
+     *
+     * Fix direction: the callee's needed surface moves to a `contracts` package that both sides
+     * depend on, turning `a -> b` and `b -> a` into `a -> contracts <- b`. Target state: every
+     * remaining edge points at `contracts`.
+     */
+    private val featureEdgeBaseline = setOf(
+        "auth -> audit",
+        "auth -> machinelearning",
+        "auth -> roles",
+        "auth -> tenant",
+        "auth -> users",
+        "dashboard -> alerts",
+        "dashboard -> auth",
+        "dashboard -> crops",
+        "dashboard -> interventions",
+        "dashboard -> machinelearning",
+        "dashboard -> regions",
+        "dashboard -> specialties",
+        "dashboard -> users",
+        "field -> audit",
+        "machinelearning -> users",
+        "roles -> auth",
+        "roles -> tenant",
+        "tenant -> audit",
+        "tenant -> auth",
+        "tenant -> roles",
+        "users -> auth",
+        "users -> regions",
+        "users -> roles",
+        "users -> specialties",
+        "users -> tenant",
+    )
+
+    @Test
+    fun `feature modules only depend on the modules they already depend on`() {
+        val actual = sourceFiles()
+            .filter { it.component.startsWith("modules.") }
+            .flatMap { f ->
+                val from = f.component.removePrefix("modules.")
+                f.featureImports()
+                    .map { it.removePrefix("modules.") }
+                    .filter { it != from }
+                    .map { "$from -> $it" }
+            }
+            .toSortedSet()
+
+        assertBaseline("feature -> feature edges", actual, featureEdgeBaseline)
+    }
+
+    // ---------------------------------------------------------------- rule 3
+
+    /**
+     * A module's `domain` must not import its own `data`. Domain code that names an entity or a
+     * Spring Data repository is persistence code wearing a domain package name — it cannot be unit
+     * tested without a database, and the port/adapter pair the module already carries is bypassed.
+     *
+     * Fix direction: the use case takes the existing `domain/port` interface. Target state: empty.
+     */
+    private val domainImportsDataBaseline = setOf(
+        "modules/auth/domain/usecase/InviteTokenService.kt",
+        "modules/auth/service/DeviceSessionService.kt",
+        "modules/auth/usecases/ReferenceNumberService.kt",
+        "modules/field/domain/FieldTrackingService.kt",
+        "modules/users/domain/usecase/UsersService.kt",
+    )
+
+    @Test
+    fun `domain layer does not import the data layer`() {
+        val actual = sourceFiles()
+            .filter { it.layer == "domain" }
+            .filter { f -> f.agriImports().any { layerOf(it) == "data" } }
+            .map { it.relPath }
+            .toSortedSet()
+
+        assertBaseline("domain -> data", actual, domainImportsDataBaseline)
+    }
+
+    // ---------------------------------------------------------------- rule 4
+
+    /**
+     * No module may reach into another module's persistence. Binding to a foreign entity means the
+     * owner can no longer change its own table without breaking a module it has never heard of.
+     *
+     * Fix direction: the needed value moves to the owner's published surface. Target state: empty.
+     */
+    private val foreignDataBaseline = setOf(
+        "modules/users/domain/usecase/UsersService.kt -> modules.auth",
+    )
+
+    @Test
+    fun `modules do not import another module's data layer`() {
+        val actual = sourceFiles()
+            .filter { it.component.startsWith("modules.") }
+            .flatMap { f ->
+                f.agriImports()
+                    .filter { layerOf(it) == "data" && componentOf(it) != f.component }
+                    .map { "${f.relPath} -> ${componentOf(it)}" }
+            }
+            .toSortedSet()
+
+        assertBaseline("foreign data-layer imports", actual, foreignDataBaseline)
+    }
+
+    // ---------------------------------------------------------------- walker
+
+    private data class SourceFile(val relPath: String, val component: String, val layer: String?, val imports: List<String>) {
+        fun agriImports() = imports
+        fun featureImports() = imports.map(::componentOf).filter { it.startsWith("modules.") }.distinct()
+    }
+
+    private fun sourceFiles(): List<SourceFile> =
+        SOURCE_ROOT.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .map { file ->
+                val rel = file.relativeTo(SOURCE_ROOT).invariantSeparatorsPath
+                SourceFile(
+                    relPath = rel,
+                    component = componentOf(rel.replace('/', '.')),
+                    layer = layerOf(rel.replace('/', '.')),
+                    imports = file.readLines()
+                        .map { it.trim() }
+                        .filter { it.startsWith(IMPORT_PREFIX) }
+                        .map { it.removePrefix(IMPORT_PREFIX) },
+                )
+            }
+            .toList()
+
+    private fun assertBaseline(rule: String, actual: Set<String>, baseline: Set<String>) {
+        val added = actual - baseline
+        val fixed = baseline - actual
+        assertAll(
+            {
+                assertEquals(
+                    emptySet<String>(), added,
+                    "New $rule violations. Route through `contracts` instead, or add these to the " +
+                        "baseline WITH a reason if the migration deliberately defers them:\n" +
+                        added.joinToString("\n") { "    \"$it\"," },
+                )
+            },
+            {
+                assertEquals(
+                    emptySet<String>(), fixed,
+                    "These $rule violations are fixed — delete them from the baseline so it keeps " +
+                        "shrinking:\n" + fixed.joinToString("\n") { "    \"$it\"," },
+                )
+            },
+        )
+    }
+
+    private companion object {
+        val SOURCE_ROOT = File("src/main/kotlin/com/farmerxential/agri")
+        const val IMPORT_PREFIX = "import com.farmerxential.agri."
+        val FOUNDATION = setOf("core", "infra", "shared")
+
+        // `service`, `usecase`, `usecases` and a module-level `repository` are the drifted spellings
+        // still in the tree (auth, dashboard, machinelearning). Mapping them onto the canonical two
+        // means the rules judge where code actually sits, not what its folder happens to be called.
+        val LAYER_ALIASES = mapOf(
+            "service" to "domain",
+            "usecase" to "domain",
+            "usecases" to "domain",
+            "repository" to "data",
+        )
+        val LAYERS = setOf("controller", "domain", "data", "dto") + LAYER_ALIASES.keys
+
+        /** `modules/users/farms/...` -> `modules.users`; `core/security/...` -> `core`. */
+        fun componentOf(dotted: String): String {
+            val parts = dotted.split('.')
+            return if (parts.firstOrNull() == "modules" && parts.size > 1) "modules.${parts[1]}" else parts.first()
+        }
+
+        /**
+         * First recognised layer segment. Scanned rather than taken at a fixed depth because `users`
+         * nests a second level of the same shape (`users/farms/data/entity/...`), and because the
+         * codebase currently carries five competing names for the same layer.
+         */
+        fun layerOf(dotted: String): String? =
+            dotted.split('.').firstOrNull { it in LAYERS }?.let { LAYER_ALIASES[it] ?: it }
+    }
+}

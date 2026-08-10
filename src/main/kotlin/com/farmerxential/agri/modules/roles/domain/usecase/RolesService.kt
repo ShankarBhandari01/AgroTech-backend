@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
 interface RolesService {
@@ -26,6 +27,8 @@ interface RolesService {
     suspend fun getRoleById(id: UUID): Role
     fun getAllPermissions(): Flow<Permission>
     suspend fun createPermission(name: String, description: String? = null): Permission
+    fun getPermissionsForRole(roleId: UUID): Flow<Permission>
+    suspend fun assignPermissionsToRole(roleId: UUID, permissionIds: List<UUID>)
     suspend fun revokePermissionFromRole(roleId: UUID, permissionId: UUID)
     fun getModules(): Flow<PlatformModule>
     suspend fun createModule(name: String, description: String? = null): PlatformModule
@@ -101,6 +104,29 @@ class RolesServiceImpl(
             throw IllegalArgumentException("Permission $name already exists")
         }
         return permissionRepository.save(Permission(name = name, description = description))
+    }
+
+    override fun getPermissionsForRole(roleId: UUID): Flow<Permission> =
+        permissionRepository.findPermissionsByRoleId(roleId)
+
+    /**
+     * Transactional because a partial grant is worse than none: the caller sends the permission set
+     * a role should have, and half of it applied leaves an authorization state nobody asked for.
+     * Every id is validated before any is written, so a bad id in the list fails the whole call.
+     */
+    @Transactional
+    override suspend fun assignPermissionsToRole(roleId: UUID, permissionIds: List<UUID>) {
+        roleRepository.findById(roleId)
+            ?: throw IllegalArgumentException("Role not found with ID $roleId")
+
+        permissionIds.forEach { permissionId ->
+            permissionRepository.findById(permissionId)
+                ?: throw IllegalArgumentException("Permission not found with ID $permissionId")
+        }
+
+        permissionIds.forEach { permissionId ->
+            permissionRepository.assignPermissionToRole(roleId, permissionId)
+        }
     }
 
     override suspend fun revokePermissionFromRole(roleId: UUID, permissionId: UUID) {

@@ -65,12 +65,15 @@ class ArchitectureRulesTest {
      * Cycles remaining:
      *   auth <-> users            (25 imports, the big one)
      *   auth <-> tenant
-     *   auth <-> roles
      *   users -> auth -> machinelearning -> users   (length 3, easy to miss by eye)
      *
-     * Fixed: roles <-> tenant. The roles side turned out to be an injected-but-never-called
-     * constructor parameter, so the cycle cost one line to break; `tenant -> roles` stays as an
-     * honest one-way edge, because provisioning a new tenant genuinely has to seed its roles.
+     * Fixed so far, and neither needed a new abstraction — both were misplaced code:
+     *   roles <-> tenant   the roles side was an injected-but-never-called constructor parameter
+     *   roles <-> auth     two role/permission use cases were living in `auth`, so the roles
+     *                      controller had to import auth to manage its own permissions
+     *
+     * `tenant -> roles` and `auth -> roles` stay as honest one-way edges: provisioning a tenant has
+     * to seed its roles, and logging a user in has to read theirs.
      *
      * Fix direction for the rest: where BOTH sides are real, the callee's needed surface moves to a
      * `contracts` package that both depend on, turning `a -> b` and `b -> a` into `a -> contracts
@@ -92,7 +95,6 @@ class ArchitectureRulesTest {
         "dashboard -> users",
         "field -> audit",
         "machinelearning -> users",
-        "roles -> auth",
         "tenant -> audit",
         "tenant -> auth",
         "tenant -> roles",

@@ -2,8 +2,6 @@ package com.farmerxential.agri.modules.roles.controller.impl
 
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.CurrentTenant
-import com.farmerxential.agri.modules.auth.usecases.AssignPermissionsToRoleUseCase
-import com.farmerxential.agri.modules.auth.usecases.GetPermissionsForRoleUseCase
 import com.farmerxential.agri.modules.roles.controller.RolesApi
 import com.farmerxential.agri.modules.roles.domain.model.Permission
 import com.farmerxential.agri.modules.roles.domain.model.PlatformModule
@@ -21,9 +19,7 @@ import java.util.UUID
 
 @RestController
 class RolesController(
-    private val rolesService: RolesService,
-    private val assignPermissionsToRoleUseCase: AssignPermissionsToRoleUseCase,
-    private val getPermissionsForRoleUseCase: GetPermissionsForRoleUseCase
+    private val rolesService: RolesService
 ) : RolesApi {
 
     override suspend fun getAllRoles(): ApiResponse<List<AdminRoleResponse>> {
@@ -44,14 +40,14 @@ class RolesController(
     }
 
     override suspend fun getPermissionsForRole(@PathVariable id: UUID): ApiResponse<List<Permission>> {
-        return ApiResponse(success = true, message = "Role permissions retrieved", data = getPermissionsForRoleUseCase.execute(id).toList())
+        return ApiResponse(success = true, message = "Role permissions retrieved", data = rolesService.getPermissionsForRole(id).toList())
     }
 
     override suspend fun assignPermissions(
         @PathVariable id: UUID,
         @Valid @RequestBody request: AssignPermissionsRequest
     ): ApiResponse<Nothing> {
-        assignPermissionsToRoleUseCase.execute(id, request.permissionIds)
+        rolesService.assignPermissionsToRole(id, request.permissionIds)
         return ApiResponse(success = true, message = "Permissions assigned to role")
     }
 

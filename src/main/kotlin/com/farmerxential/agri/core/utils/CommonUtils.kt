@@ -1,8 +1,6 @@
 package com.farmerxential.agri.core.utils
 
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 object PasswordUtils {
@@ -24,20 +22,4 @@ object SlugUtils {
             .replace(Regex("[\\s-]+"), "-")
             .trim('-')
     }
-}
-
-object DateUtils {
-    private val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-
-    fun format(dateTime: LocalDateTime): String {
-        return dateTime.format(formatter)
-    }
-}
-
-data class PageRequest(
-    val page: Int = 1,
-    val size: Int = 10
-) {
-    val offset: Int
-        get() = (page.coerceAtLeast(1) - 1) * size.coerceAtLeast(1)
 }

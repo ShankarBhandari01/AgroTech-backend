@@ -59,12 +59,22 @@ class ArchitectureRulesTest {
     // ---------------------------------------------------------------- rule 2
 
     /**
-     * The feature dependency graph. Today it has cycles (users<->auth, auth<->tenant, auth<->roles,
-     * roles<->tenant), which is what makes these "modules" undeployable and untestable in isolation.
+     * The feature dependency graph. An edge is not automatically a defect — a cycle is. A one-way
+     * edge just says one feature is built on another, which is what layering looks like.
      *
-     * Fix direction: the callee's needed surface moves to a `contracts` package that both sides
-     * depend on, turning `a -> b` and `b -> a` into `a -> contracts <- b`. Target state: every
-     * remaining edge points at `contracts`.
+     * Cycles remaining:
+     *   auth <-> users            (25 imports, the big one)
+     *   auth <-> tenant
+     *   auth <-> roles
+     *   users -> auth -> machinelearning -> users   (length 3, easy to miss by eye)
+     *
+     * Fixed: roles <-> tenant. The roles side turned out to be an injected-but-never-called
+     * constructor parameter, so the cycle cost one line to break; `tenant -> roles` stays as an
+     * honest one-way edge, because provisioning a new tenant genuinely has to seed its roles.
+     *
+     * Fix direction for the rest: where BOTH sides are real, the callee's needed surface moves to a
+     * `contracts` package that both depend on, turning `a -> b` and `b -> a` into `a -> contracts
+     * <- b`. Deliberately not built yet — no cycle so far has needed it.
      */
     private val featureEdgeBaseline = setOf(
         "auth -> audit",
@@ -83,7 +93,6 @@ class ArchitectureRulesTest {
         "field -> audit",
         "machinelearning -> users",
         "roles -> auth",
-        "roles -> tenant",
         "tenant -> audit",
         "tenant -> auth",
         "tenant -> roles",

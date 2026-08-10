@@ -11,7 +11,6 @@ import com.farmerxential.agri.modules.roles.domain.port.PermissionRepositoryPort
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
 import com.farmerxential.agri.modules.roles.domain.usecase.RolesService
 import com.farmerxential.agri.modules.roles.domain.usecase.RolesServiceImpl
-import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
 import com.farmerxential.agri.shared.constants.PermissionConstants
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -33,7 +32,6 @@ class RolesServiceTest {
 
 
     private lateinit var roleRepository: RoleRepositoryPort
-    private lateinit var tenantRepository: TenantRepositoryPort
     private lateinit var permissionRepository: PermissionRepositoryPort
     private lateinit var moduleRepository: ModuleRepositoryPort
     private lateinit var tenantResolver: TenantResolver
@@ -42,12 +40,11 @@ class RolesServiceTest {
     @BeforeEach
     fun setUp() {
         roleRepository = mockk()
-        tenantRepository = mockk()
         permissionRepository = mockk()
         moduleRepository = mockk()
         tenantResolver = mockk()
         rolesService = RolesServiceImpl(
-            roleRepository, tenantRepository, permissionRepository, moduleRepository, tenantResolver
+            roleRepository, permissionRepository, moduleRepository, tenantResolver
         )
     }
 

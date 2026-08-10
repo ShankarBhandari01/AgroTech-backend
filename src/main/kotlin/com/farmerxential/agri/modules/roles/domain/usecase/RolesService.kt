@@ -10,7 +10,6 @@ import com.farmerxential.agri.modules.roles.domain.port.PermissionRepositoryPort
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
 import com.farmerxential.agri.modules.roles.dto.response.AdminRoleResponse
 import com.farmerxential.agri.modules.roles.dto.response.RolePermissionBrief
-import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
 import com.farmerxential.agri.shared.constants.PermissionConstants
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
@@ -35,7 +34,6 @@ interface RolesService {
 @Service
 class RolesServiceImpl(
     private val roleRepository: RoleRepositoryPort,
-    private val tenantRepository: TenantRepositoryPort,
     private val permissionRepository: PermissionRepositoryPort,
     private val moduleRepository: ModuleRepositoryPort,
     private val tenantResolver: TenantResolver

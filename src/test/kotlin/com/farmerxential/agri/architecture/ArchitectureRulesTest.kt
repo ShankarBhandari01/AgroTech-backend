@@ -38,6 +38,7 @@ class ArchitectureRulesTest {
         "core/events/PredictionEvents.kt -> modules.users",
         "core/filter/AuditLogWebFilter.kt -> modules.audit",
         "core/notifications/NotificationDispatcher.kt -> modules.auth",
+        "core/notifications/NotificationDispatcher.kt -> modules.tenant",
         "core/security/impl/PermissionCheckerImpl.kt -> modules.auth",
         "core/security/impl/PlatformOwnerCheckerImpl.kt -> modules.tenant",
         "core/utils/impl/TenantResolverImpl.kt -> modules.tenant",
@@ -65,6 +66,8 @@ class ArchitectureRulesTest {
      * Cycles remaining:
      *   auth <-> users            (25 imports, the big one)
      *   auth <-> tenant
+     *   auth <-> audit            (invisible until the rule started reading fully-qualified
+     *                              references — the audit side spells the type out inline)
      *   users -> auth -> machinelearning -> users   (length 3, easy to miss by eye)
      *
      * Fixed so far, and neither needed a new abstraction — both were misplaced code:
@@ -80,6 +83,7 @@ class ArchitectureRulesTest {
      * <- b`. Deliberately not built yet — no cycle so far has needed it.
      */
     private val featureEdgeBaseline = setOf(
+        "audit -> auth",
         "auth -> audit",
         "auth -> machinelearning",
         "auth -> roles",
@@ -134,6 +138,7 @@ class ArchitectureRulesTest {
         "modules/auth/domain/usecase/InviteTokenService.kt",
         "modules/auth/service/DeviceSessionService.kt",
         "modules/auth/usecases/ReferenceNumberService.kt",
+        "modules/field/domain/FieldRetentionJob.kt",
         "modules/field/domain/FieldTrackingService.kt",
         "modules/users/domain/usecase/UsersService.kt",
     )
@@ -177,24 +182,38 @@ class ArchitectureRulesTest {
 
     // ---------------------------------------------------------------- walker
 
-    private data class SourceFile(val relPath: String, val component: String, val layer: String?, val imports: List<String>) {
-        fun agriImports() = imports
-        fun featureImports() = imports.map(::componentOf).filter { it.startsWith("modules.") }.distinct()
+    private data class SourceFile(val relPath: String, val component: String, val layer: String?, val references: List<String>) {
+        fun agriImports() = references
+        fun featureImports() = references.map(::componentOf).filter { it.startsWith("modules.") }.distinct()
     }
 
+    /**
+     * Collects BOTH import statements and fully-qualified references in code.
+     *
+     * An import-only rule is trivially defeated by spelling the type out inline, and that is not a
+     * hypothetical: AuthService, DeviceSessionService, NotificationDispatcher and AuthController all
+     * cross module boundaries via a fully-qualified constructor parameter type, none of which an
+     * import scan can see. A ledger that misses those would let this migration "finish" with the
+     * edges still there.
+     *
+     * Comments are stripped first — KDoc `[com.farmerxential.agri...]` links are documentation
+     * pointing at a type, not a compile-time dependency on it, and there are far more of those than
+     * there are real references.
+     */
     private fun sourceFiles(): List<SourceFile> =
         SOURCE_ROOT.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .map { file ->
                 val rel = file.relativeTo(SOURCE_ROOT).invariantSeparatorsPath
+                val code = file.readText()
+                    .replace(BLOCK_COMMENT, " ")
+                    .replace(LINE_COMMENT, " ")
+                    .replace(PACKAGE_DECL, " ")
                 SourceFile(
                     relPath = rel,
                     component = componentOf(rel.replace('/', '.')),
                     layer = layerOf(rel.replace('/', '.')),
-                    imports = file.readLines()
-                        .map { it.trim() }
-                        .filter { it.startsWith(IMPORT_PREFIX) }
-                        .map { it.removePrefix(IMPORT_PREFIX) },
+                    references = FQ_REFERENCE.findAll(code).map { it.groupValues[1] }.distinct().toList(),
                 )
             }
             .toList()
@@ -223,8 +242,17 @@ class ArchitectureRulesTest {
 
     private companion object {
         val SOURCE_ROOT = File("src/main/kotlin/com/farmerxential/agri")
-        const val IMPORT_PREFIX = "import com.farmerxential.agri."
-        val FOUNDATION = setOf("core", "infra", "shared")
+
+        val BLOCK_COMMENT = Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
+        val LINE_COMMENT = Regex("""//[^\n]*""")
+        val PACKAGE_DECL = Regex("""^package\s+[\w.]+""", RegexOption.MULTILINE)
+
+        /** `import com.…foo.Bar` and a bare inline `com.…foo.Bar` both land here as `foo.Bar`. */
+        val FQ_REFERENCE = Regex("""com\.farmerxential\.agri\.([A-Za-z0-9_.]+)""")
+
+        // `contracts` is the shared surface features are allowed to meet on, so it lives under the
+        // same "must not depend on a feature" rule as the rest of the foundation.
+        val FOUNDATION = setOf("core", "infra", "shared", "contracts")
 
         // `service`, `usecase`, `usecases` and a module-level `repository` are the drifted spellings
         // still in the tree (auth, dashboard, machinelearning). Mapping them onto the canonical two

@@ -45,6 +45,9 @@ dependencies {
 
     // AOP (RbacSecurityAspect, TraceAspect)
     implementation("org.springframework.boot:spring-boot-starter-aop")
+    // JavaMail, for the SMTP notification channel (Hostinger Business Email). Blocking by nature —
+    // SmtpEmailChannel keeps it off the event loop with Dispatchers.IO.
+    implementation("org.springframework.boot:spring-boot-starter-mail")
 
     // Security & JWT — jjwt mints tokens (JwtTokenProvider); Spring's own OAuth2 Resource Server
     // support (NimbusReactiveJwtDecoder) validates and decodes them on the way in, rather than a

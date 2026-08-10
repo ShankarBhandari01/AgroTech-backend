@@ -33,6 +33,12 @@ data class TenantEntity(
     @Column("type")
     val type: TenantType = TenantType.COMPANY,
 
+    @Column("email")
+    val email: String? = null,
+
+    @Column("location")
+    val location: String? = null,
+
     @Column("created_at")
     val createdAt: LocalDateTime = LocalDateTime.now(),
 

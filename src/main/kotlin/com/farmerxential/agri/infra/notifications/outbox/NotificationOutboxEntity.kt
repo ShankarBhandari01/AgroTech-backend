@@ -28,6 +28,8 @@ data class NotificationOutboxEntity(
 
     @Column("destination") val destination: String? = null,
     @Column("subject") val subject: String? = null,
+    @Column("from_name") val fromName: String? = null,
+    @Column("reply_to") val replyTo: String? = null,
     @Column("body") val body: String,
     @Column("payload") val payload: Json? = null,
 

@@ -42,7 +42,12 @@ class TenantSignupServiceImpl(
         // would let anyone self-register as the platform.
         val type = if (request.type == TenantType.PLATFORM) TenantType.COMPANY else request.type
 
-        val tenant = tenantManagementService.signupTenant(request.organisationName.trim(), type)
+        val tenant = tenantManagementService.signupTenant(
+            name = request.organisationName.trim(),
+            type = type,
+            email = request.organisationEmail,
+            location = request.location
+        )
         val tenantId = tenant.id ?: throw IllegalStateException("Tenant was created without an id")
 
         val email = request.email.trim().lowercase()

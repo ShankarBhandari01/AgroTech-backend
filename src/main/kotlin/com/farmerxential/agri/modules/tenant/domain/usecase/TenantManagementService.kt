@@ -25,7 +25,7 @@ interface TenantManagementService {
     suspend fun createTenant(request: CreateTenantManageRequest): Tenant
 
     /** Public organisation sign-up — creates the tenant PENDING approval. */
-    suspend fun signupTenant(name: String, type: TenantType): Tenant
+    suspend fun signupTenant(name: String, type: TenantType, email: String? = null, location: String? = null): Tenant
     suspend fun updateTenant(id: UUID, request: UpdateTenantManageRequest): Tenant
     suspend fun updateTenantStatus(id: UUID, status: TenantStatus): Tenant
     suspend fun deleteTenant(id: UUID)
@@ -73,7 +73,10 @@ class TenantManagementServiceImpl(
             throw IllegalArgumentException("Tenant with slug $slug already exists")
         }
         val code = resolveTenantCode(request.code, slug)
-        val tenant = tenantRepository.insertTenant(request.name, slug, code, TenantStatus.ACTIVE.name, request.type.name)
+        val tenant = tenantRepository.insertTenant(
+            request.name, slug, code, TenantStatus.ACTIVE.name, request.type.name,
+            request.email?.trim()?.lowercase(), request.location?.trim()
+        )
         seedRoles(tenant)
         return tenant
     }
@@ -82,7 +85,7 @@ class TenantManagementServiceImpl(
      * Self-service organisation sign-up. Same creation path as the admin route, but the tenant
      * starts PENDING: its users cannot log in until the platform owner approves it.
      */
-    override suspend fun signupTenant(name: String, type: TenantType): Tenant {
+    override suspend fun signupTenant(name: String, type: TenantType, email: String?, location: String?): Tenant {
         val slug = slugify(name)
         // Deliberately vague to the caller upstream: telling an anonymous visitor which
         // organisation names are already registered is free reconnaissance.
@@ -90,7 +93,10 @@ class TenantManagementServiceImpl(
             throw IllegalArgumentException("An organisation with this name is already registered")
         }
         val code = resolveTenantCode(null, slug)
-        val tenant = tenantRepository.insertTenant(name, slug, code, TenantStatus.PENDING.name, type.name)
+        val tenant = tenantRepository.insertTenant(
+            name, slug, code, TenantStatus.PENDING.name, type.name,
+            email?.trim()?.lowercase(), location?.trim()
+        )
         seedRoles(tenant)
         return tenant
     }
@@ -137,7 +143,9 @@ class TenantManagementServiceImpl(
             name = request.name ?: existing.name,
             slug = request.slug?.let { slugify(it) } ?: existing.slug,
             status = existing.status.name,
-            type = (request.type ?: existing.type).name
+            type = (request.type ?: existing.type).name,
+            email = request.email?.trim()?.lowercase(),
+            location = request.location?.trim()
         ) ?: throw TenantNotFoundException("Tenant not found: $id")
     }
 
@@ -148,7 +156,10 @@ class TenantManagementServiceImpl(
             name = existing.name,
             slug = existing.slug,
             status = status.name,
-            type = existing.type.name
+            type = existing.type.name,
+            // null => COALESCE keeps what is stored; a status change must not touch contact details.
+            email = null,
+            location = null
         ) ?: throw TenantNotFoundException("Tenant not found: $id")
     }
 

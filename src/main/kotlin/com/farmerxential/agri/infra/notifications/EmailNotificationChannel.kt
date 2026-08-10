@@ -49,12 +49,18 @@ class EmailNotificationChannel(
                 .header("Authorization", "Bearer $apiKey")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(
-                    mapOf(
-                        "from" to from,
-                        "to" to listOf(to),
-                        "subject" to (message.subject ?: "Notification"),
-                        "text" to message.body
-                    )
+                    buildMap {
+                        // Display name carries the organisation; the address stays on the verified
+                        // sending domain, because a provider will only send from a domain whose
+                        // DKIM/SPF it publishes.
+                        put("from", message.fromName?.takeIf { it.isNotBlank() }
+                            ?.let { "\"" + it.replace("\"", "") + "\" <" + from + ">" } ?: from)
+                        put("to", listOf(to))
+                        put("subject", message.subject ?: "Notification")
+                        put("text", message.body)
+                        // A reply reaches the organisation rather than an unread no-reply mailbox.
+                        message.replyTo?.takeIf { it.isNotBlank() }?.let { put("reply_to", it) }
+                    }
                 )
                 .retrieve()
                 .bodyToMono(Map::class.java)

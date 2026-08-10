@@ -34,6 +34,8 @@ class UsersController(
     private val permissionChecker: PermissionChecker
 ) : UsersApi {
 
+    private val logger = org.slf4j.LoggerFactory.getLogger(UsersController::class.java)
+
     override suspend fun getAllUsers(
         @RequestParam(required = false) status: String?,
         @RequestParam(required = false) role: String?,
@@ -196,6 +198,13 @@ class UsersController(
         @Valid @RequestBody request: UpdateFarmerStatusRequest
     ): ApiResponse<Farmer> {
         val updated = farmerService.updateVerificationStatus(id, request)
+
+        // PHASE 2: send the activation invite here, when the farmer is approved — that is the moment
+        // they are first allowed in, and the flow is identical to staff (usersService.resendInvite
+        // with the farmer's own tenant). Deliberately NOT wired yet: there is no farmer portal to
+        // sign in to, so an activation email today would hand someone a link to nothing. Until then
+        // a farmer's password is set at registration, optionally, by whoever registers them.
+
         return ApiResponse(success = true, message = "Farmer status reviewed successfully.", data = updated)
     }
 }

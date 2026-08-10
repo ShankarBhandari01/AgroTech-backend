@@ -92,7 +92,8 @@ class NotificationOutboxService(
         phone = destination.takeIf { channel == NotificationChannelType.SMS.name }
     )
 
-    private fun NotificationOutboxEntity.toMessage() = RenderedMessage(subject = subject, body = body)
+    private fun NotificationOutboxEntity.toMessage() =
+        RenderedMessage(subject = subject, body = body, fromName = fromName, replyTo = replyTo)
 
     companion object {
         /** Five attempts spans about fifteen minutes. Past that a human needs to know, not a retry. */

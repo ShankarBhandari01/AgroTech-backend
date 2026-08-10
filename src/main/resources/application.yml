@@ -50,6 +50,31 @@ spring:
     baseline-on-migrate: true
     baseline-version: "1"
     baseline-description: "agrotech schema as created by Nest/Drizzle (pre-Kotlin cutover)"
+  # Outbound mail (Hostinger Business Email). Only used when notifications.email.provider=smtp —
+  # the channel bean does not exist otherwise, so an unset host here changes nothing.
+  #
+  # 465 is IMPLICIT TLS (ssl.enable), not STARTTLS; 587 would be the reverse. GCP blocks outbound
+  # 25 but not 465/587 — both confirmed reachable from the VM.
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:465}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    protocol: smtp
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            enable: ${SMTP_SSL_ENABLE:true}
+          starttls:
+            enable: ${SMTP_STARTTLS:false}
+          # Without these JavaMail waits indefinitely, pinning an outbox row in SENDING until the
+          # reclaim sweep notices instead of failing into the retry schedule.
+          connectiontimeout: 10000
+          timeout: 15000
+          writetimeout: 15000
+
   data:
     redis:
       port: ${REDIS_PORT:6379}
@@ -97,19 +122,12 @@ notifications:
   invite-token-hours: ${NOTIFICATIONS_INVITE_TOKEN_HOURS:72}
   reset-token-minutes: ${NOTIFICATIONS_RESET_TOKEN_MINUTES:45}
   email:
-    # log     — writes a line, sends nothing (dev/test default)
-    # resend  — Resend HTTP API; needs the sending domain verified in the Resend account
-    # smtp    — any mailbox provider (e.g. Hostinger Business Email). No separate domain
-    #           verification when the host already publishes SPF/DKIM for the domain, but there is
-    #           no per-message id or delivery dashboard.
     provider: ${NOTIFICATIONS_EMAIL_PROVIDER:log}
     api-key: ${RESEND_API_KEY:}
-    # Always a mailbox on a domain you are authorised to send from. The organisation's own address
-    # is used as Reply-To, never here — see V30__tenant_contact_details.sql.
     from: ${NOTIFICATIONS_EMAIL_FROM:no-reply@example.com}
     smtp:
       host: ${SMTP_HOST:}
-      port: ${SMTP_PORT:587}
+      port: ${SMTP_PORT:465}
       username: ${SMTP_USERNAME:}
       password: ${SMTP_PASSWORD:}
       # 587 + STARTTLS is the submission standard. Set false only for implicit TLS on 465.

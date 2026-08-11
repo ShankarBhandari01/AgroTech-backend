@@ -2,6 +2,7 @@ package com.farmerxential.agri.core.events
 
 import com.farmerxential.agri.core.enums.PredictionStatus
 import com.farmerxential.agri.infra.ml.dto.PythonMlResponse
+import com.farmerxential.agri.infra.ml.impl.FastApiMlClientImpl
 import com.farmerxential.agri.infra.websocket.NotificationPayload
 import com.farmerxential.agri.infra.websocket.RealtimeNotificationPublisher
 import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
@@ -39,7 +40,9 @@ data class HighRiskFarmerDetectedEvent(
     val farmerId: String,
     val tenantId: String,
     val riskScore: Double,
-    val diseaseType: String? = null
+    /** "drought", "disease", "heat" or "vegetation" — what to send the agent out prepared for. */
+    val dominantHazard: String? = null,
+    val recommendedAction: String? = null
 )
 
 /** Raised when a newly-registered farmer needs admin verification (created PENDING, not auto-approved). */
@@ -95,22 +98,30 @@ class PredictionEventListener(
         val predictionId = event.jobId.toUuidOrNull() ?: return
         val prediction = predictionRepository.findById(predictionId) ?: return
 
-        val riskScorePercent = event.result.risk_score_percent ?: 0.0
+        val degraded = event.result.status == FastApiMlClientImpl.FALLBACK
+        val riskScorePercent = event.result.risk_score_percent
 
-        // 1. Persist to farmer_predictions table
+        // 1. Persist to farmer_predictions table.
+        // `confidence` now carries the combined hazard probability, a calibrated quantity, rather
+        // than risk_score/100 — which is a loss *rate* and was only ever in that column because
+        // nothing better existed. `modelVersion` comes from the artifact that produced the result
+        // instead of the hardcoded "v1.0", so a stored row is traceable to a specific model.
         predictionRepository.save(
             prediction.copy(
                 status = PredictionStatus.COMPLETED.dbValue,
                 result = Json.of(objectMapper.writeValueAsString(event.result)),
-                confidence = riskScorePercent / 100.0,
+                confidence = event.result.confidence,
+                modelVersion = event.result.model_version ?: prediction.modelVersion,
                 executionTimeMs = event.executionTimeMs,
                 updatedAt = LocalDateTime.now()
             )
         )
 
-        // Persist updated vulnerability_score into farmer_profiles table
+        // Persist updated vulnerability_score into farmer_profiles table.
+        // Skipped on a degraded result: the fallback carries no score, and writing a placeholder
+        // into farmer_profiles makes an outage indistinguishable from a real low-risk assessment.
         val targetFarmerId = prediction.farmerId ?: prediction.entityId?.toUuidOrNull()
-        if (targetFarmerId != null) {
+        if (targetFarmerId != null && riskScorePercent != null && !degraded) {
             try {
                 val farmer = farmerRepository.findByUserId(targetFarmerId) ?: farmerRepository.findById(targetFarmerId)
                 if (farmer != null) {
@@ -169,7 +180,11 @@ class PredictionEventListener(
                 status = "HIGH_RISK_FARMER_DETECTED",
                 jobId = event.farmerId,
                 tenantId = event.tenantId,
-                result = mapOf("riskScore" to event.riskScore, "diseaseType" to event.diseaseType)
+                result = mapOf(
+                "riskScore" to event.riskScore,
+                "dominantHazard" to event.dominantHazard,
+                "recommendedAction" to event.recommendedAction
+            )
             )
         )
     }

@@ -52,10 +52,14 @@ interface PredictionApi {
         @RequestBody(required = false) request: FarmerPredictRequest?
     ): ApiResponse<PredictionJobResponse>
 
-    @Operation(summary = "Enqueue system-wide crop health inference job")
+    @Operation(summary = "Enqueue a crop health inference job for a location")
     @GetMapping("/crop-health")
     @ResponseStatus(HttpStatus.CREATED)
-    suspend fun getCropHealth(@CurrentTenant tenantId: String): ApiResponse<PredictionJobResponse>
+    suspend fun getCropHealth(
+        @CurrentTenant tenantId: String,
+        @RequestParam latitude: Double,
+        @RequestParam longitude: Double
+    ): ApiResponse<PredictionJobResponse>
 
     @Operation(summary = "Get prediction job status and result")
     @GetMapping(path = ["/predict_status/{jobId}", "/predictions/status/{jobId}"])

@@ -2,8 +2,11 @@ package com.farmerxential.agri.infra.ml.impl
 
 import com.farmerxential.agri.infra.ml.FastApiMlClient
 import com.farmerxential.agri.infra.ml.dto.PythonColdstartPayload
+import com.farmerxential.agri.infra.ml.dto.PythonCropHealthResponse
 import com.farmerxential.agri.infra.ml.dto.PythonFarmerPayload
 import com.farmerxential.agri.infra.ml.dto.PythonMlResponse
+import com.farmerxential.agri.infra.ml.dto.PythonOutcomeAck
+import com.farmerxential.agri.infra.ml.dto.PythonOutcomePayload
 import io.github.resilience4j.bulkhead.annotation.Bulkhead
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker
 import io.github.resilience4j.kotlin.timelimiter.executeSuspendFunction
@@ -79,11 +82,19 @@ class FastApiMlClientImpl(
 
     @CircuitBreaker(name = "fastapi-ml", fallbackMethod = "cropHealthFallback")
     @Bulkhead(name = "fastapi-ml", fallbackMethod = "cropHealthFallback")
-    override suspend fun getCropHealth(): PythonMlResponse {
-        logger.info("Calling FastAPI ML crop-health inference")
+    override suspend fun getCropHealth(latitude: Double, longitude: Double): PythonCropHealthResponse {
+        logger.info("Calling FastAPI ML crop-health inference for ($latitude, $longitude)")
         return try {
             timeLimiterRegistry.timeLimiter("fastapi-ml").executeSuspendFunction {
-                webClient.get().uri("/predict/crop-health").retrieve().awaitBody<PythonMlResponse>()
+                webClient.get()
+                    .uri { builder ->
+                        builder.path("/predict/crop-health")
+                            .queryParam("latitude", latitude)
+                            .queryParam("longitude", longitude)
+                            .build()
+                    }
+                    .retrieve()
+                    .awaitBody<PythonCropHealthResponse>()
             }
         } catch (e: Exception) {
             logger.error("FastAPI ML crop-health error: ${e.message}")
@@ -91,32 +102,53 @@ class FastApiMlClientImpl(
         }
     }
 
+    // No fallback: an outcome report is a write. Silently swallowing it would drop the label the
+    // whole feedback loop exists to collect, so the caller is told and can retry.
+    @CircuitBreaker(name = "fastapi-ml")
+    @Retry(name = "fastapi-ml")
+    @Bulkhead(name = "fastapi-ml")
+    override suspend fun recordOutcome(payload: PythonOutcomePayload): PythonOutcomeAck {
+        logger.info("Recording field outcome for ${payload.field_id} (prediction ${payload.prediction_id})")
+        return timeLimiterRegistry.timeLimiter("fastapi-ml").executeSuspendFunction {
+            webClient.post()
+                .uri("/outcomes")
+                .bodyValue(payload)
+                .retrieve()
+                .awaitBody<PythonOutcomeAck>()
+        }
+    }
+
     fun healthFallback(ex: Throwable): Map<String, String> {
         return mapOf("status" to "unavailable")
     }
 
-    fun cropHealthFallback(ex: Throwable): PythonMlResponse {
+    fun cropHealthFallback(latitude: Double, longitude: Double, ex: Throwable): PythonCropHealthResponse {
         logger.warn("CircuitBreaker active. Returning fallback crop-health result: ${ex.message}")
-        return PythonMlResponse(status = "FALLBACK", top_risk_factors = listOf("Crop Health Service Unavailable"))
+        return PythonCropHealthResponse(available = false, reason = "Crop Health Service Unavailable")
     }
 
+    // Fallbacks report "unavailable", never a plausible-looking number. A fabricated risk score is
+    // worse than an absent one: it is indistinguishable from a real assessment downstream, and the
+    // old fallback's 45.0 with an invented disease name was exactly that.
     fun predictFallback(payload: PythonFarmerPayload, ex: Throwable): PythonMlResponse {
         logger.warn("CircuitBreaker active. Returning fallback prediction for farmer ${payload.farmer_id}: ${ex.message}")
         return PythonMlResponse(
-            status = "FALLBACK",
-            risk_score_percent = 45.0,
-            disease_type = "Early Leaf Moisture Stress (Fallback)",
-            top_risk_factors = listOf("High Relative Humidity", "ML Service Unavailable")
+            status = FALLBACK,
+            field_id = payload.farmer_id,
+            top_risk_factors = listOf("ML service unavailable — no assessment produced")
         )
     }
 
     fun predictColdstartFallback(payload: PythonColdstartPayload, ex: Throwable): PythonMlResponse {
         logger.warn("CircuitBreaker active. Returning fallback coldstart result: ${ex.message}")
         return PythonMlResponse(
-            status = "FALLBACK",
-            ndvi = 0.75,
-            yield_forecast = "4.2 MT/Ha",
-            top_risk_factors = listOf("Satellite Telemetry Fallback")
+            status = FALLBACK,
+            field_id = "coldstart-${payload.latitude}-${payload.longitude}",
+            top_risk_factors = listOf("ML service unavailable — no assessment produced")
         )
+    }
+
+    companion object {
+        const val FALLBACK = "FALLBACK"
     }
 }

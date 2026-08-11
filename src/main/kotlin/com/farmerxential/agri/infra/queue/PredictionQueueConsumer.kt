@@ -8,8 +8,10 @@ import com.farmerxential.agri.core.events.PredictionFailedEvent
 import com.farmerxential.agri.core.events.PredictionStartedEvent
 import com.farmerxential.agri.infra.ml.FastApiMlClient
 import com.farmerxential.agri.infra.ml.dto.PythonColdstartPayload
+import com.farmerxential.agri.infra.ml.dto.PythonCropHealthResponse
 import com.farmerxential.agri.infra.ml.dto.PythonFarmerPayload
 import com.farmerxential.agri.infra.ml.dto.PythonMlResponse
+import com.farmerxential.agri.infra.ml.dto.PythonSpectralIndices
 import com.fasterxml.jackson.databind.ObjectMapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +23,12 @@ import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
+
+/** `MLTaskType.CROP_HEALTH` input. Coordinate-scoped since the endpoint became a real measurement. */
+private data class CropHealthInputPayload(
+    val latitude: Double? = null,
+    val longitude: Double? = null
+)
 
 private data class ColdstartInputPayload(
     val latitude: Double,
@@ -89,15 +97,20 @@ internal class PredictionQueueConsumer(
                 )
             )
 
-            // Trigger high risk alert event if risk score exceeds threshold (>= 70%)
-            val riskScore = result.risk_score_percent ?: 0.0
-            if (riskScore >= 70.0) {
+            // Trigger high risk alert only on a real assessment. A degraded (FALLBACK) result now
+            // carries no score at all, so an ML outage can no longer raise or suppress an alert.
+            val riskScore = result.risk_score_percent
+            if (riskScore != null && riskScore >= HIGH_RISK_THRESHOLD) {
                 eventPublisher.publishEvent(
                     HighRiskFarmerDetectedEvent(
                         farmerId = job.jobId,
                         tenantId = job.tenantId,
                         riskScore = riskScore,
-                        diseaseType = result.disease_type
+                        // Which hazard actually drives this — replaces the old `disease_type`, which
+                        // was read from the top level of a response that nested it, and so was
+                        // always null on a real result.
+                        dominantHazard = result.dominantHazard,
+                        recommendedAction = result.recommended_action
                     )
                 )
             }
@@ -116,7 +129,18 @@ internal class PredictionQueueConsumer(
 
     private suspend fun callMlService(job: QueueTaskJob): PythonMlResponse {
         return when (job.taskType) {
-            MLTaskType.CROP_HEALTH.name -> mlClient.getCropHealth()
+            MLTaskType.CROP_HEALTH.name -> {
+                val input = objectMapper.readValue(job.payload, CropHealthInputPayload::class.java)
+                val lat = input.latitude
+                val lon = input.longitude
+                // Legacy jobs were enqueued with an empty payload, because the endpoint used to
+                // return random values and needed no inputs. Fail loudly rather than guessing a
+                // location — a Crop Health Index for the wrong field is worse than none.
+                require(lat != null && lon != null) {
+                    "CROP_HEALTH job ${job.jobId} has no coordinates; re-enqueue with latitude/longitude"
+                }
+                mlClient.getCropHealth(lat, lon).toMlResponse(job.jobId)
+            }
             MLTaskType.FARMER_RISK.name, MLTaskType.FARMER_CROP_VULNERABILITY.name -> {
                 val input = objectMapper.readValue(job.payload, FarmerInputPayload::class.java)
                 val payload = if (input.modelName != null && input.modelAlias != null) {
@@ -139,4 +163,31 @@ internal class PredictionQueueConsumer(
             }
         }
     }
+
+    private companion object {
+        const val HIGH_RISK_THRESHOLD = 70.0
+    }
 }
+
+/**
+ * Project the crop-health response onto the common [PythonMlResponse] shape so persistence,
+ * WebSocket broadcast and the risk threshold stay uniform across task types. Crop health is a
+ * measured *state*, not a forecast, so it carries no risk score — and deliberately does not
+ * synthesise one, which is why the high-risk branch never fires for this task type.
+ */
+private fun PythonCropHealthResponse.toMlResponse(jobId: String) = PythonMlResponse(
+    status = if (available) "OK" else "UNAVAILABLE",
+    field_id = jobId,
+    crop_health = crop_health,
+    spatiotemporal_indices = observed?.let {
+        PythonSpectralIndices(
+            ndvi = it["ndvi"],
+            ndwi = it["ndwi"],
+            evi = it["evi"],
+            canopy_stress_status = crop_health?.status,
+            source = if (available) "sentinel-2" else "unavailable",
+            sensing_date = sensing_date
+        )
+    },
+    top_risk_factors = listOfNotNull(reason)
+)

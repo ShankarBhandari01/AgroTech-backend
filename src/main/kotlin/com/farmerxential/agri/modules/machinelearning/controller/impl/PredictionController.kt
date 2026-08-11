@@ -54,8 +54,12 @@ class PredictionController(
         )
     }
 
-    override suspend fun getCropHealth(@CurrentTenant tenantId: String): ApiResponse<PredictionJobResponse> {
-        val result = predictionService.enqueueCropHealthPrediction(tenantId)
+    override suspend fun getCropHealth(
+        @CurrentTenant tenantId: String,
+        @RequestParam latitude: Double,
+        @RequestParam longitude: Double
+    ): ApiResponse<PredictionJobResponse> {
+        val result = predictionService.enqueueCropHealthPrediction(tenantId, latitude, longitude)
         return ApiResponse(success = true, message = "Crop health inference job enqueued", data = result)
     }
 

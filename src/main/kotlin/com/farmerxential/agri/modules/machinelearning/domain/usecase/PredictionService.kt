@@ -25,7 +25,7 @@ interface PredictionService : FarmerPredictionQueue {
     suspend fun checkMlServiceHealth(): Map<String, Boolean>
     suspend fun enqueueColdstartPrediction(tenantId: String, request: ColdstartPredictRequest): ColdstartPredictResponse
     suspend fun enqueueFarmerRiskPrediction(tenantId: String, farmerId: UUID, request: FarmerPredictRequest): PredictionJobResponse
-    suspend fun enqueueCropHealthPrediction(tenantId: String): PredictionJobResponse
+    suspend fun enqueueCropHealthPrediction(tenantId: String, latitude: Double, longitude: Double): PredictionJobResponse
     suspend fun getPredictionStatus(jobId: String): PredictionStatusResponse
     suspend fun getPredictionHistory(tenantId: String): Flow<FarmerPrediction>
 }
@@ -118,14 +118,25 @@ class PredictionServiceImpl(
     }
 
 
-    override suspend fun enqueueCropHealthPrediction(tenantId: String): PredictionJobResponse {
+    // Coordinate-scoped since the ML endpoint became a real measurement: it computes a Crop Health
+    // Index from Sentinel-2 against the field's own 12-month history, so it has to know which field.
+    // Previously "system-wide" with an empty payload, which worked only because the endpoint
+    // returned random numbers.
+    override suspend fun enqueueCropHealthPrediction(
+        tenantId: String,
+        latitude: Double,
+        longitude: Double
+    ): PredictionJobResponse {
+        require(latitude in -90.0..90.0) { "Latitude must be between -90 and 90" }
+        require(longitude in -180.0..180.0) { "Longitude must be between -180 and 180" }
+
         val jobId = enqueueJob(
             tenantId = tenantId,
             taskType = MLTaskType.CROP_HEALTH.name,
-            entityType = "SYSTEM",
-            entityId = SYSTEM_CROP_HEALTH_ENTITY_ID,
+            entityType = "COORDINATE",
+            entityId = "crop-health-$latitude-$longitude",
             farmerId = null,
-            inputJson = "{}"
+            inputJson = "{\"latitude\":$latitude,\"longitude\":$longitude}"
         )
         return PredictionJobResponse(jobId = jobId)
     }
@@ -188,7 +199,4 @@ class PredictionServiceImpl(
         return jobId
     }
 
-    companion object {
-        private const val SYSTEM_CROP_HEALTH_ENTITY_ID = "system-crop-health"
-    }
 }

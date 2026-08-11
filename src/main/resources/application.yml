@@ -36,8 +36,11 @@ spring:
     max-in-memory-size: 12MB
   r2dbc:
     url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:agrotech}
-    username: ${DB_USER:postgres}
-    password: ${DB_PASSWORD:postgres}
+    # Deliberately NOT the owner/superuser Flyway uses below. Row-level security is bypassed
+    # unconditionally by a superuser, so connecting as one would leave every policy inert while
+    # every test still passed. See V31/V35.
+    username: ${DB_APP_USER:agri_app}
+    password: ${DB_APP_PASSWORD:}
     pool:
       initial-size: 10
       max-size: 50

@@ -65,8 +65,6 @@ class ArchitectureRulesTest {
      *
      * Cycles remaining:
      *   auth <-> users            (25 imports, the big one)
-     *   auth <-> audit            (invisible until the rule started reading fully-qualified
-     *                              references — the audit side spells the type out inline)
      *   users -> auth -> machinelearning -> users   (length 3, easy to miss by eye)
      *
      * Fixed so far:
@@ -74,6 +72,9 @@ class ArchitectureRulesTest {
      *   roles <-> auth     two role/permission use cases were living in `auth`, so the roles
      *                      controller had to import auth to manage its own permissions
      *   auth <-> tenant    the first one where both sides were real — see `contracts.tenant`
+     *   auth <-> audit     audit resolved actor names through auth's user aggregate; a
+     *                      cross-cutting sink must not depend on a feature — see
+     *                      `contracts.identity`
      *
      * `tenant -> roles` and `auth -> roles` stay as honest one-way edges: provisioning a tenant has
      * to seed its roles, and logging a user in has to read theirs.
@@ -84,7 +85,6 @@ class ArchitectureRulesTest {
      * its owner user, and nothing in auth names a tenant type any more.
      */
     private val featureEdgeBaseline = setOf(
-        "audit -> auth",
         "auth -> audit",
         "auth -> machinelearning",
         "auth -> roles",

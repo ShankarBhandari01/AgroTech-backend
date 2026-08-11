@@ -1,0 +1,27 @@
+package com.farmerxential.agri.modules.auth.domain.usecase
+
+import com.farmerxential.agri.contracts.identity.UserBrief
+import com.farmerxential.agri.contracts.identity.UserDirectory
+import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import kotlinx.coroutines.flow.toList
+import org.springframework.stereotype.Service
+import java.util.UUID
+
+/**
+ * The auth module's side of [UserDirectory] — the narrow read other features get instead of
+ * `UserRepositoryPort`, which exposes credentials, status and the rest of the aggregate.
+ *
+ * Rows with no id are dropped rather than defaulted: an id is what the caller looks them up by, so
+ * a person without one cannot be the answer to the question being asked. In practice `User.id` is
+ * only null before an insert, which this read never sees.
+ */
+@Service
+class UserDirectoryService(
+    private val users: UserRepositoryPort,
+) : UserDirectory {
+
+    override suspend fun findAllById(ids: Collection<UUID>): List<UserBrief> =
+        users.findAllById(ids).toList().mapNotNull { user ->
+            user.id?.let { UserBrief(id = it, firstName = user.firstName, lastName = user.lastName, email = user.email) }
+        }
+}

@@ -19,15 +19,15 @@ class AuditLogServiceTest {
 
     private lateinit var repository: AuditLogRepositoryPort
     private lateinit var tenantResolver: TenantResolver
-    private lateinit var userRepository: com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+    private lateinit var userDirectory: com.farmerxential.agri.contracts.identity.UserDirectory
     private lateinit var service: AuditLogService
 
     @BeforeEach
     fun setUp() {
         repository = mockk()
         tenantResolver = mockk()
-        userRepository = mockk()
-        service = AuditLogServiceImpl(repository, userRepository, tenantResolver)
+        userDirectory = mockk()
+        service = AuditLogServiceImpl(repository, userDirectory, tenantResolver)
     }
 
     // The admin panel renders log.user.firstName; the table stores only a user_id, so before this
@@ -41,10 +41,9 @@ class AuditLogServiceTest {
         coEvery { repository.findAllFiltered(any(), any(), any(), any(), any()) } returns
             kotlinx.coroutines.flow.flowOf(attributed, anonymous)
         coEvery { repository.countAllFiltered(any(), any(), any()) } returns 2
-        coEvery { userRepository.findAllById(any()) } returns kotlinx.coroutines.flow.flowOf(
-            com.farmerxential.agri.modules.auth.domain.model.User(
-                id = actorId, tenantId = UUID.randomUUID(), firstName = "Ada", lastName = "Obi",
-                email = "ada@example.com", phone = "0800", passwordHash = "x"
+        coEvery { userDirectory.findAllById(any()) } returns listOf(
+            com.farmerxential.agri.contracts.identity.UserBrief(
+                id = actorId, firstName = "Ada", lastName = "Obi", email = "ada@example.com"
             )
         )
 
@@ -54,7 +53,7 @@ class AuditLogServiceTest {
         assertEquals("ada@example.com", page.data[0].user?.email)
         assertNull(page.data[1].user, "a row with no user_id has no actor to resolve")
         // One batched lookup for the page, not one per row.
-        coVerify(exactly = 1) { userRepository.findAllById(any()) }
+        coVerify(exactly = 1) { userDirectory.findAllById(any()) }
     }
 
     @Test

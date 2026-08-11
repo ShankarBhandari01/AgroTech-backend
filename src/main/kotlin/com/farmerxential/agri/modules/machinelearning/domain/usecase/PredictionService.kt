@@ -4,6 +4,7 @@ import com.farmerxential.agri.core.enums.MLTaskType
 import com.farmerxential.agri.core.enums.PredictionStatus
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.infra.queue.PredictionTaskPublisher
+import com.farmerxential.agri.contracts.prediction.FarmerPredictionQueue
 import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
 import com.farmerxential.agri.modules.machinelearning.domain.model.FarmerPrediction
 import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort
@@ -20,10 +21,9 @@ import java.util.UUID
 
 import com.farmerxential.agri.infra.ml.FastApiMlClient
 
-interface PredictionService {
+interface PredictionService : FarmerPredictionQueue {
     suspend fun checkMlServiceHealth(): Map<String, Boolean>
     suspend fun enqueueColdstartPrediction(tenantId: String, request: ColdstartPredictRequest): ColdstartPredictResponse
-    suspend fun enqueueFarmerPrediction(tenantId: String, farmerId: UUID): String
     suspend fun enqueueFarmerRiskPrediction(tenantId: String, farmerId: UUID, request: FarmerPredictRequest): PredictionJobResponse
     suspend fun enqueueCropHealthPrediction(tenantId: String): PredictionJobResponse
     suspend fun getPredictionStatus(jobId: String): PredictionStatusResponse

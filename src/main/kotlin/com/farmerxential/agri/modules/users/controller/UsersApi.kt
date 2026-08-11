@@ -5,7 +5,7 @@ import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.security.Authz
 import com.farmerxential.agri.core.security.CurrentUser
 import com.farmerxential.agri.modules.auth.domain.model.User
-import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
+import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
 import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
 import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerStatusRequest
 import com.farmerxential.agri.modules.users.farmers.dto.response.RankedFarmerResponse

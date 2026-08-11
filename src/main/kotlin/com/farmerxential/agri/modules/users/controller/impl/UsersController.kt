@@ -5,9 +5,9 @@ import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.security.CurrentUser
 import com.farmerxential.agri.modules.auth.domain.model.User
-import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
+import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
 import com.farmerxential.agri.core.enums.RoleEnum
-import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
+import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
 import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
 import com.farmerxential.agri.modules.users.farmers.domain.usecase.FarmerService
 import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerStatusRequest

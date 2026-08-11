@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.auth.usecases
+package com.farmerxential.agri.modules.users.domain.usecase
 
 import kotlinx.coroutines.flow.toList
 import jakarta.validation.ConstraintViolationException
@@ -8,8 +8,9 @@ import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.users.officeusers.domain.model.OfficeUserProfile
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.auth.dto.request.OfficeUserProfileFields
-import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
+import com.farmerxential.agri.modules.auth.usecases.ReferenceNumberService
+import com.farmerxential.agri.modules.users.officeusers.dto.request.OfficeUserProfileFields
+import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
 import com.farmerxential.agri.contracts.tenant.TenantDirectory
 import com.farmerxential.agri.modules.users.extensionagents.domain.model.ExtensionWorker
 import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
@@ -18,7 +19,7 @@ import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
 import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
 import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerProfileRequest
 import com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
-import com.farmerxential.agri.modules.machinelearning.domain.usecase.PredictionService
+import com.farmerxential.agri.contracts.prediction.FarmerPredictionQueue
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
 import com.farmerxential.agri.modules.users.officeusers.domain.port.OfficeUserProfileRepositoryPort
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -45,7 +46,7 @@ class RegisterUserUseCase(
     private val farmService: FarmService,
     private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
     private val officeUserProfileRepository: OfficeUserProfileRepositoryPort,
-    private val predictionService: PredictionService,
+    private val predictionQueue: FarmerPredictionQueue,
     private val mediaService: com.farmerxential.agri.infra.storage.MediaService,
     private val eventPublisher: org.springframework.context.ApplicationEventPublisher,
     private val referenceNumberService: ReferenceNumberService,
@@ -196,7 +197,7 @@ class RegisterUserUseCase(
         }
 
         try {
-            predictionService.enqueueFarmerPrediction(tenantId.toString(), savedFarmer.userId)
+            predictionQueue.enqueueFarmerPrediction(tenantId.toString(), savedFarmer.userId)
         } catch (e: Exception) {
             logger.error("Failed to enqueue vulnerability prediction for farmer ${savedFarmer.userId}", e)
         }

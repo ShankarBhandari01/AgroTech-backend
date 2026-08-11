@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.auth.dto.request
+package com.farmerxential.agri.modules.users.dto.request
 
 import com.farmerxential.agri.core.enums.RoleEnum
 import jakarta.validation.constraints.Email

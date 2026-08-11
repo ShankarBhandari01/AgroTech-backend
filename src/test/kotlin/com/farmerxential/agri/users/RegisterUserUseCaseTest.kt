@@ -1,12 +1,12 @@
-package com.farmerxential.agri.auth
+package com.farmerxential.agri.users
 
 import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.tenant.domain.model.TenantSettings
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
-import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
+import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
+import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
 import com.farmerxential.agri.contracts.tenant.TenantDirectory
 import com.farmerxential.agri.contracts.tenant.TenantPolicy
 import com.farmerxential.agri.modules.users.extensionagents.domain.model.ExtensionWorker

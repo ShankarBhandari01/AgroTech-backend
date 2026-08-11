@@ -3,7 +3,7 @@ package com.farmerxential.agri.users
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
+import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
 import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
 import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
 import com.farmerxential.agri.modules.users.farmers.dto.response.RankedFarmerResponse

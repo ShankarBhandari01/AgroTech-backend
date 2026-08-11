@@ -63,9 +63,7 @@ class ArchitectureRulesTest {
      * The feature dependency graph. An edge is not automatically a defect — a cycle is. A one-way
      * edge just says one feature is built on another, which is what layering looks like.
      *
-     * Cycles remaining:
-     *   auth <-> users            (25 imports, the big one)
-     *   users -> auth -> machinelearning -> users   (length 3, easy to miss by eye)
+     * Cycles remaining: none.
      *
      * Fixed so far:
      *   roles <-> tenant   the roles side was an injected-but-never-called constructor parameter
@@ -75,6 +73,14 @@ class ArchitectureRulesTest {
      *   auth <-> audit     audit resolved actor names through auth's user aggregate; a
      *                      cross-cutting sink must not depend on a feature — see
      *                      `contracts.identity`
+     *   auth <-> users     RegisterUserUseCase creates a user AND its farmer/extension/office
+     *                      profile, so it is user management, and it was living in `auth`. Every
+     *                      caller was already in `users`. Moving it (with RegisterUserRequest and
+     *                      OfficeUserProfileFields) removed all nine auth -> users references at
+     *                      once, and with them the 3-hop
+     *                      users -> auth -> machinelearning -> users — the ML enqueue travelled in
+     *                      the same file and would have re-formed the cycle one hop shorter, so it
+     *                      goes through `contracts.prediction` now.
      *
      * `tenant -> roles` and `auth -> roles` stay as honest one-way edges: provisioning a tenant has
      * to seed its roles, and logging a user in has to read theirs.
@@ -86,9 +92,7 @@ class ArchitectureRulesTest {
      */
     private val featureEdgeBaseline = setOf(
         "auth -> audit",
-        "auth -> machinelearning",
         "auth -> roles",
-        "auth -> users",
         "dashboard -> alerts",
         "dashboard -> auth",
         "dashboard -> crops",

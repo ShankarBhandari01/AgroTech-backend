@@ -1,8 +1,8 @@
 package com.farmerxential.agri.modules.users.extensionagents.domain.usecase
 
 import com.farmerxential.agri.core.enums.RoleEnum
-import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
-import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
+import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
+import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
 import com.farmerxential.agri.modules.users.extensionagents.domain.model.ExtensionWorker
 import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
 import com.farmerxential.agri.modules.users.extensionagents.dto.request.CreateExtensionWorkerRequest

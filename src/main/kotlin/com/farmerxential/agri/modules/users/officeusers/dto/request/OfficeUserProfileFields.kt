@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.auth.dto.request
+package com.farmerxential.agri.modules.users.officeusers.dto.request
 
 data class OfficeUserProfileFields(
     val employeeCode: String? = null,

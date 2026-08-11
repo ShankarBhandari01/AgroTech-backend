@@ -5,8 +5,8 @@ import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.core.utils.paginationOffset
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
-import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
+import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
+import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
 import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
 import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
 import com.farmerxential.agri.modules.users.farmers.domain.usecase.FarmerService

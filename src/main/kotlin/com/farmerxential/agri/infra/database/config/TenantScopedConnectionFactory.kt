@@ -1,6 +1,7 @@
 package com.farmerxential.agri.infra.database.config
 
 import com.farmerxential.agri.core.security.CurrentUser
+import com.farmerxential.agri.core.security.TenantContext
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactory
 import org.reactivestreams.Publisher
@@ -15,11 +16,9 @@ import java.util.UUID
  * Stamps every database connection with the tenant the current request belongs to, as the Postgres
  * run-time parameter `app.tenant_id`.
  *
- * This is step one of moving tenant isolation out of hand-written `WHERE tenant_id = :t` clauses and
- * into the database. On its own it changes nothing: no table has a row-level-security policy yet, so
- * the parameter is set and read by no one. That is deliberate — the plumbing is the part that can be
- * landed, exercised and reverted independently, and the policies are the part that changes what
- * queries return.
+ * This is what the row-level-security policies read. A connection's `app.tenant_id` decides which
+ * rows exist for it, so everything below is about one question: can a borrower ever see a value it
+ * did not set?
  *
  * ### Why on every checkout, including when there is no tenant
  *
@@ -29,9 +28,11 @@ import java.util.UUID
  * wrapper, and silently does nothing if a close path is missed), the value is written on every
  * acquisition, unconditionally. No borrower can observe a value it did not set.
  *
- * Requests with no authenticated user — login, tenant sign-up, health — and background work with no
- * request context at all get the empty string. Empty is not a tenant: once policies exist it matches
- * no row, so the fail state is "sees nothing", not "sees everything".
+ * Requests with no authenticated user — login, tenant sign-up, health — get the empty string. Empty
+ * is not a tenant: it matches no row under any policy, so the fail state is "sees nothing", not
+ * "sees everything". Background work states its tenant explicitly via
+ * [com.farmerxential.agri.core.security.TenantContext.withTenant]; without that it too gets nothing,
+ * which is why a job that forgets reads an empty table rather than every tenant's.
  *
  * ponytail: costs one extra round-trip per connection acquisition. Measure before optimising; if it
  * matters, the fix is to skip the statement when the tenant is unchanged from the last borrower,
@@ -62,7 +63,12 @@ class TenantScopedConnectionFactory(
         }.then()
 
     /**
-     * The tenant from the request's JWT, or empty when there is no authenticated context.
+     * The tenant this work acts for: whatever [TenantContext.withTenant] declared, else the
+     * request's JWT, else nothing.
+     *
+     * Explicit first. Background work that has said which tenant it is acting for means it, and
+     * there is no request identity to disagree with; inside a request nothing sets the key, so the
+     * two never compete.
      *
      * The claim is read as a UUID and discarded if it is not one. It always is — both token-issuing
      * paths mint it from `user.tenantId` — but this runs underneath every query in the application,
@@ -70,18 +76,23 @@ class TenantScopedConnectionFactory(
      * id, say) would need a connection, and acquiring one is what this code is inside of.
      */
     private fun currentTenantId(): Mono<String> =
+        Mono.deferContextual { context ->
+            val declared = if (context.hasKey(TenantContext.KEY)) context.get<String>(TenantContext.KEY) else null
+            if (declared != null) Mono.justOrEmpty(asUuid(declared)) else tenantFromSecurityContext()
+        }
+
+    private fun tenantFromSecurityContext(): Mono<String> =
         ReactiveSecurityContextHolder.getContext()
-            .mapNotNull<String> { context ->
-                val raw = CurrentUser.from(context.authentication)?.tenantId ?: return@mapNotNull null
-                val parsed = runCatching { UUID.fromString(raw) }.getOrNull()
-                if (parsed == null) {
-                    logger.warn("JWT tenantId claim is not a UUID; leaving app.tenant_id unset for this connection")
-                    null
-                } else {
-                    parsed.toString()
-                }
-            }
+            .mapNotNull<String> { context -> asUuid(CurrentUser.from(context.authentication)?.tenantId) }
             .onErrorResume { Mono.empty() }
+
+    /** Null for anything that is not a UUID, so a malformed value stamps nothing rather than guessing. */
+    private fun asUuid(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val parsed = runCatching { UUID.fromString(raw) }.getOrNull()
+        if (parsed == null) logger.warn("Tenant value is not a UUID; leaving app.tenant_id unset for this connection")
+        return parsed?.toString()
+    }
 
     private companion object {
         val logger = LoggerFactory.getLogger(TenantScopedConnectionFactory::class.java)

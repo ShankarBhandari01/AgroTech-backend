@@ -1,6 +1,7 @@
 package com.farmerxential.agri.core.events
 
 import com.farmerxential.agri.core.enums.PredictionStatus
+import com.farmerxential.agri.core.security.TenantContext
 import com.farmerxential.agri.infra.ml.dto.PythonMlResponse
 import com.farmerxential.agri.infra.ml.impl.FastApiMlClientImpl
 import com.farmerxential.agri.infra.websocket.NotificationPayload
@@ -69,6 +70,10 @@ class PredictionEventListener(
 
     @EventListener
     suspend fun handlePredictionStarted(event: PredictionStartedEvent) {
+        TenantContext.withTenant(event.tenantId) { onPredictionStarted(event) }
+    }
+
+    private suspend fun onPredictionStarted(event: PredictionStartedEvent) {
         logger.info("[EVENT] Prediction started: Job=${event.jobId}, Tenant=${event.tenantId}, Task=${event.taskType}")
 
         val predictionId = event.jobId.toUuidOrNull() ?: return
@@ -93,6 +98,10 @@ class PredictionEventListener(
 
     @EventListener
     suspend fun handlePredictionCompleted(event: PredictionCompletedEvent) {
+        TenantContext.withTenant(event.tenantId) { onPredictionCompleted(event) }
+    }
+
+    private suspend fun onPredictionCompleted(event: PredictionCompletedEvent) {
         logger.info("[EVENT] Prediction completed: Job=${event.jobId}, Tenant=${event.tenantId}, Task=${event.taskType}")
 
         val predictionId = event.jobId.toUuidOrNull() ?: return
@@ -147,6 +156,10 @@ class PredictionEventListener(
 
     @EventListener
     suspend fun handlePredictionFailed(event: PredictionFailedEvent) {
+        TenantContext.withTenant(event.tenantId) { onPredictionFailed(event) }
+    }
+
+    private suspend fun onPredictionFailed(event: PredictionFailedEvent) {
         logger.error("[EVENT] Prediction failed: Job=${event.jobId}, Tenant=${event.tenantId}, Task=${event.taskType}, Error=${event.error}")
 
         val predictionId = event.jobId.toUuidOrNull() ?: return

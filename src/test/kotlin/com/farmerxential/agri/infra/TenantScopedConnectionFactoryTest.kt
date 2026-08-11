@@ -1,6 +1,9 @@
 package com.farmerxential.agri.infra
 
+import com.farmerxential.agri.core.security.TenantContext
 import com.farmerxential.agri.infra.database.config.TenantScopedConnectionFactory
+import kotlinx.coroutines.reactive.awaitFirstOrNull
+import kotlinx.coroutines.test.runTest
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -140,6 +143,32 @@ class TenantScopedConnectionFactoryTest {
 
         // Returning it unstamped is what would let the next borrower inherit a stale tenant.
         verify(exactly = 1) { connection.close() }
+    }
+
+    @Test
+    fun `background work stamps the tenant it declared`() = runTest {
+        val bound = boundValues()
+        val factory = factoryOver(connectionRecording(bound))
+        val declared = UUID.randomUUID()
+
+        // No security context at all — this is what a queue consumer or event listener looks like.
+        TenantContext.withTenant(declared.toString()) {
+            factory.create().awaitFirstOrNull()
+        }
+
+        assertEquals(listOf(declared.toString()), bound)
+    }
+
+    @Test
+    fun `a declared tenant that is not a uuid stamps nothing`() = runTest {
+        val bound = boundValues()
+        val factory = factoryOver(connectionRecording(bound))
+
+        TenantContext.withTenant("not-a-uuid") {
+            factory.create().awaitFirstOrNull()
+        }
+
+        assertEquals(listOf(""), bound)
     }
 
     @Test

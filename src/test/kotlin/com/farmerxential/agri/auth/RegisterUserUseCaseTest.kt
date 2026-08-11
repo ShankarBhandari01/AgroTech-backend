@@ -7,7 +7,8 @@ import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
 import com.farmerxential.agri.modules.auth.usecases.RegisterUserUseCase
-import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
+import com.farmerxential.agri.contracts.tenant.TenantDirectory
+import com.farmerxential.agri.contracts.tenant.TenantPolicy
 import com.farmerxential.agri.modules.users.extensionagents.domain.model.ExtensionWorker
 import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
 import com.farmerxential.agri.modules.users.extensionagents.dto.request.ExtensionWorkerProfileRequest
@@ -36,7 +37,7 @@ class RegisterUserUseCaseTest {
     private lateinit var userRepository: UserRepositoryPort
     private lateinit var roleRepository: RoleRepositoryPort
     private lateinit var tenantResolver: TenantResolver
-    private lateinit var tenantSettingsRepository: TenantSettingsRepositoryPort
+    private lateinit var tenantDirectory: TenantDirectory
     private lateinit var farmerRepository: FarmerRepositoryPort
     private lateinit var extensionWorkerRepository: ExtensionWorkerRepositoryPort
     private lateinit var officeUserProfileRepository: OfficeUserProfileRepositoryPort
@@ -55,7 +56,7 @@ class RegisterUserUseCaseTest {
         userRepository = mockk()
         roleRepository = mockk()
         tenantResolver = mockk()
-        tenantSettingsRepository = mockk()
+        tenantDirectory = mockk()
         farmerRepository = mockk()
         extensionWorkerRepository = mockk()
         officeUserProfileRepository = mockk()
@@ -69,7 +70,7 @@ class RegisterUserUseCaseTest {
         coEvery { referenceNumberService.generate(any(), any()) } returns "FX-FRM-000001"
 
         useCase = RegisterUserUseCase(
-            userRepository, roleRepository, tenantResolver, tenantSettingsRepository,
+            userRepository, roleRepository, tenantResolver, tenantDirectory,
             farmerRepository, farmService, extensionWorkerRepository,
             officeUserProfileRepository, predictionService, mediaService, eventPublisher,
             referenceNumberService,
@@ -133,7 +134,7 @@ class RegisterUserUseCaseTest {
         coEvery { userRepository.saveChanged(any(), any()) } answers { secondArg() }
         coEvery { roleRepository.findByTenantIdAndName(any(), RoleEnum.FARMER.name) } returns Role(id = roleId, tenantId = tenantId, name = "FARMER")
         coEvery { roleRepository.assignUserRole(any(), any()) } returns Unit
-        coEvery { tenantSettingsRepository.findByTenantId(tenantId) } returns TenantSettings(tenantId = tenantId, autoApproveFarmers = false)
+        coEvery { tenantDirectory.policyFor(tenantId) } returns TenantPolicy(autoApproveFarmers = false, sessionTimeoutMins = 60)
         coEvery { farmerRepository.create(any()) } answers {
             (it.invocation.args[0] as Farmer)
         }
@@ -167,7 +168,7 @@ class RegisterUserUseCaseTest {
         coEvery { userRepository.save(any()) } returns newUser
         coEvery { roleRepository.findByTenantIdAndName(any(), RoleEnum.FARMER.name) } returns Role(id = UUID.randomUUID(), tenantId = tenantId, name = "FARMER")
         coEvery { roleRepository.assignUserRole(any(), any()) } returns Unit
-        coEvery { tenantSettingsRepository.findByTenantId(tenantId) } returns TenantSettings(tenantId = tenantId, autoApproveFarmers = true)
+        coEvery { tenantDirectory.policyFor(tenantId) } returns TenantPolicy(autoApproveFarmers = true, sessionTimeoutMins = 60)
         val savedSlot = mutableListOf<Farmer>()
         coEvery { farmerRepository.create(capture(savedSlot)) } answers { savedSlot.last() }
         coEvery { predictionService.enqueueFarmerPrediction(any(), any()) } returns "job-1"

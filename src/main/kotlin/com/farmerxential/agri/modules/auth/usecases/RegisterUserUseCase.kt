@@ -10,7 +10,7 @@ import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.auth.dto.request.OfficeUserProfileFields
 import com.farmerxential.agri.modules.auth.dto.request.RegisterUserRequest
-import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
+import com.farmerxential.agri.contracts.tenant.TenantDirectory
 import com.farmerxential.agri.modules.users.extensionagents.domain.model.ExtensionWorker
 import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
 import com.farmerxential.agri.modules.users.extensionagents.dto.request.ExtensionWorkerProfileRequest
@@ -40,7 +40,7 @@ class RegisterUserUseCase(
     private val userRepository: UserRepositoryPort,
     private val roleRepository: RoleRepositoryPort,
     private val tenantResolver: TenantResolver,
-    private val tenantSettingsRepository: TenantSettingsRepositoryPort,
+    private val tenantDirectory: TenantDirectory,
     private val farmerRepository: FarmerRepositoryPort,
     private val farmService: FarmService,
     private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
@@ -158,7 +158,7 @@ class RegisterUserUseCase(
         if (violations.isNotEmpty()) {
             throw ConstraintViolationException(violations)
         }
-        var autoApprove = tenantSettingsRepository.findByTenantId(tenantId)?.autoApproveFarmers ?: false
+        var autoApprove = tenantDirectory.policyFor(tenantId)?.autoApproveFarmers ?: false
         if (!autoApprove && createdByUuid != null) {
             // roles table stores bare names (ADMIN/SUPER_ADMIN/OWNER); the ROLE_ prefix only exists on
             // JWT authorities (see JwtDecoderConfig), so match the unprefixed name here.

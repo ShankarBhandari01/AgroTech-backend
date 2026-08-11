@@ -120,7 +120,7 @@ class DeviceSessionServiceImpl(
     private val cacheProperties: CacheProperties,
     private val userRepository: com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort,
     private val roleRepository: com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort,
-    private val tenantSettingsRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort,
+    private val tenantDirectory: com.farmerxential.agri.contracts.tenant.TenantDirectory,
     private val tenantResolver: com.farmerxential.agri.core.utils.TenantResolver,
     objectMapper: ObjectMapper
 ) : DeviceSessionService {
@@ -148,7 +148,7 @@ class DeviceSessionServiceImpl(
 
     private suspend fun sessionTtlFor(tenantId: String): Duration = runCatching {
         val tenantUuid = tenantResolver.resolve(tenantId) ?: return@runCatching sessionTtl
-        val mins = tenantSettingsRepository.findByTenantId(tenantUuid)?.sessionTimeoutMins
+        val mins = tenantDirectory.policyFor(tenantUuid)?.sessionTimeoutMins
             ?: return@runCatching sessionTtl
         // Guard the extremes: a 0 would expire the session before the response reached the client,
         // and the UI already bounds input to 5..1440. A hostile or legacy value must not be able to

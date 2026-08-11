@@ -6,15 +6,12 @@ import com.farmerxential.agri.core.utils.PasswordUtils
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
-import com.farmerxential.agri.modules.tenant.dto.request.TenantSignupRequest
-import com.farmerxential.agri.modules.tenant.dto.request.TenantSignupResponse
+import com.farmerxential.agri.contracts.tenant.TenantSignup
+import com.farmerxential.agri.contracts.tenant.TenantSignupRequest
+import com.farmerxential.agri.contracts.tenant.TenantSignupResponse
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-
-interface TenantSignupService {
-    suspend fun signup(request: TenantSignupRequest): TenantSignupResponse
-}
 
 /**
  * Public, unauthenticated organisation sign-up.
@@ -32,7 +29,7 @@ class TenantSignupServiceImpl(
     private val tenantManagementService: TenantManagementService,
     private val userRepository: UserRepositoryPort,
     private val roleRepository: RoleRepositoryPort
-) : TenantSignupService {
+) : TenantSignup {
 
     private val logger = LoggerFactory.getLogger(TenantSignupServiceImpl::class.java)
 

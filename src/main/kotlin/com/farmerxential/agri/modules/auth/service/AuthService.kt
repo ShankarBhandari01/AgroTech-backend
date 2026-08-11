@@ -33,7 +33,7 @@ class AuthServiceImpl(
     private val jwtTokenProvider: JwtTokenProvider,
     private val deviceSessionService: DeviceSessionService,
     private val tenantResolver: TenantResolver,
-    private val tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort,
+    private val tenantDirectory: com.farmerxential.agri.contracts.tenant.TenantDirectory,
     private val auditLogService: AuditLogService
 ) : AuthService {
     private val passwordEncoder = BCryptPasswordEncoder()
@@ -50,7 +50,7 @@ class AuthServiceImpl(
         // The tenant gate. Without it PENDING is decoration: a self-registered organisation could
         // sign in immediately and approval would decide nothing. Checked BEFORE the credential so a
         // suspended or unapproved tenant cannot be used to probe which emails exist.
-        val tenant = tenantRepository.findById(tenantUuid)
+        val tenant = tenantDirectory.findTenant(tenantUuid)
         if (tenant == null || !tenant.status.allowsLogin) {
             recordLoginAttempt(tenantUuid.toString(), null, "FAILED", meta)
             throw IllegalArgumentException(

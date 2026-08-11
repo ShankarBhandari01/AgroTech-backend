@@ -4,8 +4,8 @@ import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.CurrentTenant
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
-import com.farmerxential.agri.modules.tenant.dto.request.TenantSignupRequest
-import com.farmerxential.agri.modules.tenant.dto.request.TenantSignupResponse
+import com.farmerxential.agri.contracts.tenant.TenantSignupRequest
+import com.farmerxential.agri.contracts.tenant.TenantSignupResponse
 import com.farmerxential.agri.modules.auth.dto.response.CurrentUserResponse
 import com.farmerxential.agri.modules.auth.dto.response.LoginResponse
 import com.farmerxential.agri.modules.auth.dto.response.RefreshTokenResponse

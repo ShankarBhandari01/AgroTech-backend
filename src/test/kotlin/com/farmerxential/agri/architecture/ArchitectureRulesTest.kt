@@ -14,9 +14,9 @@ import java.io.File
  * only kind that actually shrinks — a `<=` threshold silently tolerates a swap, and a plain
  * "forbidden" assert would leave the suite red for the months this migration takes.
  *
- * Written against raw import lines rather than pulling in an architecture-test library: every rule
- * here is a question about the text of an import statement, and the whole walker is shorter than
- * the dependency's configuration would be.
+ * Written against the source text rather than pulling in an architecture-test library: every rule
+ * here is a question about which types a file names, and the whole walker is shorter than the
+ * dependency's configuration would be. See [sourceFiles] for why it reads more than imports.
  *
  * When a phase of the migration lands, delete the entries it fixed. When the last entry of a
  * baseline is gone, delete the baseline and the rule becomes an ordinary invariant.
@@ -65,29 +65,29 @@ class ArchitectureRulesTest {
      *
      * Cycles remaining:
      *   auth <-> users            (25 imports, the big one)
-     *   auth <-> tenant
      *   auth <-> audit            (invisible until the rule started reading fully-qualified
      *                              references — the audit side spells the type out inline)
      *   users -> auth -> machinelearning -> users   (length 3, easy to miss by eye)
      *
-     * Fixed so far, and neither needed a new abstraction — both were misplaced code:
+     * Fixed so far:
      *   roles <-> tenant   the roles side was an injected-but-never-called constructor parameter
      *   roles <-> auth     two role/permission use cases were living in `auth`, so the roles
      *                      controller had to import auth to manage its own permissions
+     *   auth <-> tenant    the first one where both sides were real — see `contracts.tenant`
      *
      * `tenant -> roles` and `auth -> roles` stay as honest one-way edges: provisioning a tenant has
      * to seed its roles, and logging a user in has to read theirs.
      *
-     * Fix direction for the rest: where BOTH sides are real, the callee's needed surface moves to a
-     * `contracts` package that both depend on, turning `a -> b` and `b -> a` into `a -> contracts
-     * <- b`. Deliberately not built yet — no cycle so far has needed it.
+     * Fix direction for the rest: where BOTH sides are real, the callee's needed surface moves to
+     * `contracts`, which both depend on, turning `a -> b` and `b -> a` into `a -> contracts <- b`.
+     * `tenant -> auth` survives that move and is now one-way: provisioning an organisation creates
+     * its owner user, and nothing in auth names a tenant type any more.
      */
     private val featureEdgeBaseline = setOf(
         "audit -> auth",
         "auth -> audit",
         "auth -> machinelearning",
         "auth -> roles",
-        "auth -> tenant",
         "auth -> users",
         "dashboard -> alerts",
         "dashboard -> auth",

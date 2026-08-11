@@ -3,7 +3,9 @@ package com.farmerxential.agri.auth
 import com.farmerxential.agri.modules.auth.data.repository.ReferenceCounterRepository
 import com.farmerxential.agri.modules.auth.usecases.ReferenceNumberService
 import com.farmerxential.agri.modules.tenant.domain.model.Tenant
-import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
+import com.farmerxential.agri.core.enums.TenantStatus
+import com.farmerxential.agri.contracts.tenant.TenantBrief
+import com.farmerxential.agri.contracts.tenant.TenantDirectory
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -15,7 +17,7 @@ import java.util.UUID
 class ReferenceNumberServiceTest {
 
     private lateinit var counters: ReferenceCounterRepository
-    private lateinit var tenants: TenantRepositoryPort
+    private lateinit var tenants: TenantDirectory
     private lateinit var service: ReferenceNumberService
     private val tenantId = UUID.randomUUID()
 
@@ -24,8 +26,8 @@ class ReferenceNumberServiceTest {
         counters = mockk()
         tenants = mockk()
         service = ReferenceNumberService(counters, tenants)
-        coEvery { tenants.findById(tenantId) } returns
-            Tenant(id = tenantId, name = "Farmerxential", slug = "farmerxential-org", code = "FX")
+        coEvery { tenants.findTenant(tenantId) } returns
+            TenantBrief(id = tenantId, code = "FX", status = TenantStatus.ACTIVE)
     }
 
     @Test

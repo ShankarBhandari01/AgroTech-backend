@@ -8,8 +8,8 @@ import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
 import com.farmerxential.agri.modules.auth.controller.AuthApi
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
-import com.farmerxential.agri.modules.tenant.dto.request.TenantSignupRequest
-import com.farmerxential.agri.modules.tenant.dto.request.TenantSignupResponse
+import com.farmerxential.agri.contracts.tenant.TenantSignupRequest
+import com.farmerxential.agri.contracts.tenant.TenantSignupResponse
 import com.farmerxential.agri.modules.auth.dto.response.CurrentUserResponse
 import com.farmerxential.agri.modules.auth.dto.response.LoginResponse
 import com.farmerxential.agri.modules.auth.dto.response.RefreshTokenResponse
@@ -38,7 +38,7 @@ class AuthController(
     private val deviceSessionService: DeviceSessionService,
     private val authUseCase: LoginUseCase,
     private val refreshTokenUseCase: RefreshTokenUseCase,
-    private val tenantSignupService: com.farmerxential.agri.modules.tenant.domain.usecase.TenantSignupService,
+    private val tenantSignup: com.farmerxential.agri.contracts.tenant.TenantSignup,
     private val inviteTokenService: com.farmerxential.agri.modules.auth.domain.usecase.InviteTokenService,
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
     private val jwtTokenProvider: JwtTokenProvider,
@@ -112,7 +112,7 @@ class AuthController(
     override suspend fun tenantSignup(
         @Valid @RequestBody request: TenantSignupRequest
     ): ApiResponse<TenantSignupResponse> {
-        val result = tenantSignupService.signup(request)
+        val result = tenantSignup.signup(request)
         return ApiResponse(success = true, message = result.message, data = result)
     }
 

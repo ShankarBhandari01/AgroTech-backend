@@ -2,6 +2,7 @@ package com.farmerxential.agri.modules.audit.domain.usecase
 
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.contracts.identity.UserDirectory
+import com.farmerxential.agri.core.security.TenantContext
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.audit.domain.model.UserActivityLog
 import com.farmerxential.agri.modules.audit.domain.port.AuditLogRepositoryPort
@@ -32,10 +33,33 @@ class AuditLogServiceImpl(
         return repository.findAllByTenantIdOrderByCreatedAtDesc(tenantUuid)
     }
 
+    /**
+     * An audit row must belong to a tenant.
+     *
+     * It used to store whatever `tenantResolver.resolve` returned, including null when the caller
+     * passed a slug that resolved to nothing — 15 such rows exist, all from before auth/login was
+     * moved out of AuditLogWebFilter. A row attributed to nobody cannot be read by the organisation
+     * whose action it records, so it is not an audit trail; it is storage.
+     *
+     * Refusing is safe because every caller that audits as a side-effect already treats a failure as
+     * best-effort and logs it. The one caller that surfaces this — the audit API — should fail on an
+     * unknown tenant.
+     *
+     * The write also runs as the tenant it is writing. On an unauthenticated request the connection
+     * carries no tenant, so without this the insert would be refused by the table's own policy and
+     * the row would be lost rather than misattributed.
+     */
     override suspend fun recordLog(tenantId: String, request: CreateAuditLogRequest): UserActivityLog {
+        val resolved = tenantResolver.resolve(tenantId)
+            ?: throw IllegalArgumentException("Cannot record an audit entry for unknown tenant '$tenantId'")
+
+        return TenantContext.withTenant(resolved.toString()) { save(resolved, request) }
+    }
+
+    private suspend fun save(tenantId: UUID, request: CreateAuditLogRequest): UserActivityLog {
         return repository.save(
             UserActivityLog(
-                tenantId = tenantResolver.resolve(tenantId),
+                tenantId = tenantId,
                 userId = request.userId,
                 action = request.action,
                 resource = request.resource,

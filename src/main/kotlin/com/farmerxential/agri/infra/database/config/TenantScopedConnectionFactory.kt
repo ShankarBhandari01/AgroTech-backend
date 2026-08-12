@@ -46,21 +46,32 @@ class TenantScopedConnectionFactory(
         Mono.from(delegate.create()).flatMap { connection ->
             currentTenantId()
                 .defaultIfEmpty(NO_TENANT)
-                .flatMap { tenantId -> applyTenant(connection, tenantId).thenReturn(connection) }
+                .flatMap { tenantId -> applyScope(connection, tenantId).thenReturn(connection) }
                 // A connection that could not be stamped must not be handed out; returning it to
                 // the pool unstamped is what would let the next borrower inherit a stale tenant.
                 .onErrorResume { error -> Mono.from(connection.close()).then(Mono.error(error)) }
         }
 
-    private fun applyTenant(connection: Connection, tenantId: String): Mono<Void> =
-        Mono.from(
-            connection.createStatement("SELECT set_config('app.tenant_id', $1, false)")
-                .bind(0, tenantId)
-                .execute()
-        ).flatMap { result ->
-            // The result has to be consumed or the statement is never actually run.
-            Mono.from(result.map { _, _ -> Unit }).then()
-        }.then()
+    /**
+     * Both parameters in one statement, so declaring a scope still costs a single round-trip. Both
+     * are written every time for the same reason: a pooled connection must never carry either value
+     * over to its next borrower, and platform scope leaking would be the worse of the two.
+     */
+    private fun applyScope(connection: Connection, tenantId: String): Mono<Void> =
+        Mono.deferContextual { context ->
+            val platform = context.getOrDefault(TenantContext.PLATFORM_SCOPE_KEY, false) ?: false
+            Mono.from(
+                connection.createStatement(
+                    "SELECT set_config('app.tenant_id', $1, false), set_config('app.platform_scope', $2, false)"
+                )
+                    .bind(0, tenantId)
+                    .bind(1, if (platform) PLATFORM_SCOPE_ON else "")
+                    .execute()
+            ).flatMap { result ->
+                // The result has to be consumed or the statement is never actually run.
+                Mono.from(result.map { _, _ -> Unit }).then()
+            }.then()
+        }
 
     /**
      * The tenant this work acts for: whatever [TenantContext.withTenant] declared, else the
@@ -97,6 +108,9 @@ class TenantScopedConnectionFactory(
     private companion object {
         val logger = LoggerFactory.getLogger(TenantScopedConnectionFactory::class.java)
         const val NO_TENANT = ""
+
+        /** Matched literally by every policy's platform-scope branch. */
+        const val PLATFORM_SCOPE_ON = "on"
     }
 }
 

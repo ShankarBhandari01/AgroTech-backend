@@ -2,6 +2,7 @@ package com.farmerxential.agri.modules.tenant.domain.usecase
 
 import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.core.enums.TenantType
+import com.farmerxential.agri.core.security.TenantContext
 import com.farmerxential.agri.core.utils.PasswordUtils
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
@@ -47,6 +48,17 @@ class TenantSignupServiceImpl(
         )
         val tenantId = tenant.id ?: throw IllegalStateException("Tenant was created without an id")
 
+        // From here on the work belongs to the organisation that was just created — the owner user
+        // and its role both land in tenant-isolated tables, and sign-up is unauthenticated so there
+        // is no JWT to infer the tenant from.
+        return TenantContext.withTenant(tenantId.toString()) { createOwner(request, tenant, tenantId) }
+    }
+
+    private suspend fun createOwner(
+        request: TenantSignupRequest,
+        tenant: com.farmerxential.agri.modules.tenant.domain.model.Tenant,
+        tenantId: java.util.UUID,
+    ): TenantSignupResponse {
         val email = request.email.trim().lowercase()
         if (userRepository.findByTenantIdAndEmail(tenantId, email) != null) {
             throw IllegalArgumentException("This email address is already registered")

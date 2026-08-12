@@ -2,6 +2,7 @@ package com.farmerxential.agri.infra.notifications.outbox
 
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import com.farmerxential.agri.core.security.TenantContext
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.scheduling.annotation.Scheduled
@@ -34,13 +35,14 @@ class NotificationOutboxSweeper(
         if (!enabled) return
         runBlocking {
             runCatching {
+              TenantContext.withPlatformScope {
                 // Before claiming new work: return rows whose sender died mid-flight. Doing this
                 // first means one pass handles them rather than leaving them a cycle behind.
                 val reclaimed = repository.reclaimStuck(OffsetDateTime.now().minusMinutes(STUCK_AFTER_MINUTES))
                 if (reclaimed > 0) logger.warn("Reclaimed {} notification(s) stuck in SENDING", reclaimed)
 
                 val due = repository.findDue(BATCH_SIZE).toList()
-                if (due.isEmpty()) return@runCatching
+                if (due.isEmpty()) return@withPlatformScope
 
                 var sent = 0
                 // Sequential on purpose. Parallel sends would multiply concurrent provider calls and
@@ -48,6 +50,7 @@ class NotificationOutboxSweeper(
                 // milliseconds off a background job nobody is waiting on.
                 for (row in due) if (outboxService.attempt(row)) sent++
                 logger.info("Notification sweep: {} due, {} sent", due.size, sent)
+              }
             }.onFailure { logger.error("Notification sweep failed: ${it.message}", it) }
         }
     }
@@ -62,9 +65,11 @@ class NotificationOutboxSweeper(
     fun purge() {
         runBlocking {
             runCatching {
+              TenantContext.withPlatformScope {
                 val sent = repository.deleteSentBefore(OffsetDateTime.now().minusDays(SENT_RETENTION_DAYS))
                 val failed = repository.deleteFailedBefore(OffsetDateTime.now().minusDays(FAILED_RETENTION_DAYS))
                 if (sent + failed > 0) logger.info("Notification purge: {} sent, {} failed rows removed", sent, failed)
+              }
             }.onFailure { logger.error("Notification purge failed: ${it.message}", it) }
         }
     }

@@ -1,6 +1,7 @@
 package com.farmerxential.agri.modules.auth.service
 
 import com.farmerxential.agri.core.enums.RoleEnum
+import com.farmerxential.agri.core.security.TenantContext
 import com.farmerxential.agri.core.enums.TenantStatus
 import com.farmerxential.agri.core.security.JwtTokenProvider
 import com.farmerxential.agri.core.utils.TenantResolver
@@ -42,6 +43,14 @@ class AuthServiceImpl(
     override suspend fun login(request: LoginRequest, tenantIdHeader: String, meta: LoginMeta): LoginResponse {
         val tenantUuid = tenantResolver.resolve(tenantIdHeader.lowercase(getDefault()))
             ?: throw IllegalArgumentException("Invalid credentials")
+
+        // Everything below reads users, roles, sessions and settings, all of which are now
+        // tenant-isolated in the database. The tenant is known from the header before any of that
+        // happens, which is the only reason those tables could be covered at all.
+        return TenantContext.withTenant(tenantUuid.toString()) { doLogin(request, tenantUuid, meta) }
+    }
+
+    private suspend fun doLogin(request: LoginRequest, tenantUuid: UUID, meta: LoginMeta): LoginResponse {
 
         // Sign-ins are recorded HERE, not by AuditLogWebFilter (which skips auth/login for exactly
         // this reason): the filter reads the JWT off the REQUEST, and a login request has no token
@@ -127,9 +136,18 @@ class AuthServiceImpl(
         val rotatedToken = deviceSessionService.validateAndRotateRefreshToken(sessionId, presentedRefreshToken)
             ?: throw IllegalArgumentException("Refresh token is invalid, expired, or has been revoked")
 
-        val userIdStr = deviceSessionService.getUserIdForSession(sessionId)
+        // getSessionOwner, not getUserIdForSession: the session blob carries the tenant too, and it
+        // has to be known before `users` is read now that the table is isolated. Redis, not the
+        // database, so there is no ordering problem.
+        val (userIdStr, sessionTenantId) = deviceSessionService.getSessionOwner(sessionId)
             ?: throw IllegalArgumentException("Refresh token is invalid, expired, or has been revoked")
 
+        return TenantContext.withTenant(sessionTenantId) {
+            completeRefresh(sessionId, rotatedToken, userIdStr)
+        }
+    }
+
+    private suspend fun completeRefresh(sessionId: String, rotatedToken: String, userIdStr: String): RefreshTokenResponse {
         val userUuid = try {
             UUID.fromString(userIdStr)
         } catch (e: IllegalArgumentException) {

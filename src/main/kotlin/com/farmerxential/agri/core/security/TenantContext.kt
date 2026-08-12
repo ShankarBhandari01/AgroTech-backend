@@ -28,6 +28,9 @@ object TenantContext {
     /** Reactor context key. Namespaced so it cannot collide with Spring's own entries. */
     const val KEY = "agri.tenantId"
 
+    /** Reactor context key for [withPlatformScope]. */
+    const val PLATFORM_SCOPE_KEY = "agri.platformScope"
+
     /**
      * Runs [block] with [tenantId] established for every database connection acquired inside it,
      * including from suspend calls further down. Restores whatever was there before on the way out.
@@ -35,5 +38,24 @@ object TenantContext {
     suspend fun <T> withTenant(tenantId: String, block: suspend () -> T): T {
         val existing = currentCoroutineContext()[ReactorContext]?.context ?: Context.empty()
         return withContext(ReactorContext(existing.put(KEY, tenantId))) { block() }
+    }
+
+    /**
+     * Runs [block] with tenant isolation switched OFF for the connections it acquires.
+     *
+     * This is a deliberate hole and is meant to be greppable. Three kinds of work genuinely need it
+     * and none of them can be expressed as "acting for tenant X":
+     *
+     *   * the sweepers — outbox, media cleanup, shift retention — whose whole job is to scan every
+     *     tenant's rows and which cannot even learn which tenants have work without reading first
+     *   * redeeming an activation or reset link, where the token hash is the only thing known and
+     *     the tenant is a column on the row being looked up
+     *
+     * Everything inside sees every tenant, so it must be the smallest possible span: find the work,
+     * then hand each item to [withTenant]. Do not wrap a whole job body in it out of convenience.
+     */
+    suspend fun <T> withPlatformScope(block: suspend () -> T): T {
+        val existing = currentCoroutineContext()[ReactorContext]?.context ?: Context.empty()
+        return withContext(ReactorContext(existing.put(PLATFORM_SCOPE_KEY, true))) { block() }
     }
 }

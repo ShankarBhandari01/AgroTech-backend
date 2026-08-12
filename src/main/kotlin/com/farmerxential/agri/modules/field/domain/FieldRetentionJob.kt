@@ -1,6 +1,7 @@
 package com.farmerxential.agri.modules.field.domain
 
 import kotlinx.coroutines.reactor.awaitSingleOrNull
+import com.farmerxential.agri.core.security.TenantContext
 import org.slf4j.LoggerFactory
 import org.springframework.r2dbc.core.DatabaseClient
 import org.springframework.scheduling.annotation.Scheduled
@@ -37,9 +38,11 @@ class FieldRetentionJob(
     fun closeAbandonedShifts() {
         kotlinx.coroutines.runBlocking {
             runCatching {
-                val cutoff = java.time.OffsetDateTime.now().minusHours(MAX_SHIFT_HOURS)
-                val closed = shiftRepository.closeAbandonedShifts(cutoff)
-                if (closed > 0) logger.info("Auto-closed $closed shift(s) open longer than $MAX_SHIFT_HOURS hours")
+                TenantContext.withPlatformScope {
+                    val cutoff = java.time.OffsetDateTime.now().minusHours(MAX_SHIFT_HOURS)
+                    val closed = shiftRepository.closeAbandonedShifts(cutoff)
+                    if (closed > 0) logger.info("Auto-closed $closed shift(s) open longer than $MAX_SHIFT_HOURS hours")
+                }
             }.onFailure { logger.error("Abandoned-shift sweep failed: ${it.message}", it) }
         }
     }
@@ -48,9 +51,9 @@ class FieldRetentionJob(
     @Scheduled(cron = "0 30 3 * * *")
     fun run() {
         kotlinx.coroutines.runBlocking {
-            runCatching { ensureFuturePartitions() }
+            runCatching { TenantContext.withPlatformScope { ensureFuturePartitions() } }
                 .onFailure { logger.error("Field partition creation failed: ${it.message}", it) }
-            runCatching { dropExpiredPartitions() }
+            runCatching { TenantContext.withPlatformScope { dropExpiredPartitions() } }
                 .onFailure { logger.error("Field retention drop failed: ${it.message}", it) }
         }
     }

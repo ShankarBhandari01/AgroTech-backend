@@ -217,7 +217,7 @@ class AuthServiceTest {
         )
 
         coEvery { deviceSessionService.validateAndRotateRefreshToken(sessionId, "old-token") } returns "rotated-token"
-        coEvery { deviceSessionService.getUserIdForSession(sessionId) } returns userId.toString()
+        coEvery { deviceSessionService.getSessionOwner(sessionId) } returns (userId.toString() to UUID.randomUUID().toString())
         coEvery { userRepository.findById(userId) } returns mockUser
         coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any(), any()) } returns "new-jwt-token"
 
@@ -245,7 +245,7 @@ class AuthServiceTest {
     fun `refreshToken throws when the session's user cannot be resolved`() = runTest {
         val sessionId = UUID.randomUUID().toString()
         coEvery { deviceSessionService.validateAndRotateRefreshToken(sessionId, "old-token") } returns "rotated-token"
-        coEvery { deviceSessionService.getUserIdForSession(sessionId) } returns null
+        coEvery { deviceSessionService.getSessionOwner(sessionId) } returns null
 
         assertThrows<IllegalArgumentException> {
             kotlinx.coroutines.runBlocking {

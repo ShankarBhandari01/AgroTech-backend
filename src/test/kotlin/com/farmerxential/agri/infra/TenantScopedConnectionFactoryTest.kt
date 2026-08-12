@@ -36,11 +36,15 @@ class TenantScopedConnectionFactoryTest {
 
     private fun boundValues(): MutableList<String> = mutableListOf()
 
-    /** A connection that records every value bound to a `set_config` statement. */
-    private fun connectionRecording(into: MutableList<String>): Connection {
+    /** A connection that records the tenant bound to the `set_config` statement. */
+    private fun connectionRecording(into: MutableList<String>, scopes: MutableList<String> = mutableListOf()): Connection {
         val statement = mockk<Statement>()
         every { statement.bind(0, any<String>()) } answers {
             into += secondArg<String>()
+            statement
+        }
+        every { statement.bind(1, any<String>()) } answers {
+            scopes += secondArg<String>()
             statement
         }
         val result = mockk<Result>()
@@ -127,13 +131,18 @@ class TenantScopedConnectionFactoryTest {
         ).expectNextCount(1).verifyComplete()
 
         assertEquals(listOf(tenantId.toString(), second.toString()), bound)
-        verify(exactly = 2) { connection.createStatement("SELECT set_config('app.tenant_id', \$1, false)") }
+        verify(exactly = 2) {
+            connection.createStatement(
+                "SELECT set_config('app.tenant_id', \$1, false), set_config('app.platform_scope', \$2, false)"
+            )
+        }
     }
 
     @Test
     fun `a connection that cannot be stamped is closed rather than handed out`() {
         val statement = mockk<Statement>()
         every { statement.bind(0, any<String>()) } returns statement
+        every { statement.bind(1, any<String>()) } returns statement
         every { statement.execute() } returns Flux.error(RuntimeException("boom"))
         val connection = mockk<Connection>()
         every { connection.createStatement(any()) } returns statement
@@ -169,6 +178,20 @@ class TenantScopedConnectionFactoryTest {
         }
 
         assertEquals(listOf(""), bound)
+    }
+
+    @Test
+    fun `platform scope is stamped only where it was declared`() = runTest {
+        val bound = boundValues()
+        val scopes = boundValues()
+        val factory = factoryOver(connectionRecording(bound, scopes))
+
+        TenantContext.withPlatformScope { factory.create().awaitFirstOrNull() }
+        factory.create().awaitFirstOrNull()
+
+        // On for the declared span, off immediately after — a pooled connection must never carry
+        // "see every tenant" over to its next borrower.
+        assertEquals(listOf("on", ""), scopes)
     }
 
     @Test

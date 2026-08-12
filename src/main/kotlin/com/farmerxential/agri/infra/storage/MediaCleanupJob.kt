@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import com.farmerxential.agri.core.security.TenantContext
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
@@ -26,6 +27,9 @@ class MediaCleanupJob(
     fun sweepStaging() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
+              // Abandoned uploads belong to whichever tenant made them; finding them at all means
+              // reading across every tenant, which is the whole job.
+              TenantContext.withPlatformScope {
                 val cutoff = LocalDateTime.now().minusHours(props.stagingTtlHours)
                 var swept = 0
                 mediaRepo.findStagingOlderThan(cutoff).collect { record ->
@@ -36,6 +40,7 @@ class MediaCleanupJob(
                 if (swept > 0) {
                     logger.info("Swept {} abandoned staging upload(s) older than {}h", swept, props.stagingTtlHours)
                 }
+              }
             } catch (e: Exception) {
                 logger.warn("Media staging sweep failed: ${e.message}")
             }

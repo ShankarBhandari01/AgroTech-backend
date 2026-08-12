@@ -1,5 +1,6 @@
 package com.farmerxential.agri.modules.auth.domain.usecase
 
+import com.farmerxential.agri.core.security.TenantContext
 import com.farmerxential.agri.core.utils.PasswordUtils
 import com.farmerxential.agri.modules.auth.data.entity.InviteTokenPurpose
 import com.farmerxential.agri.modules.auth.data.entity.UserInviteTokenEntity
@@ -79,8 +80,16 @@ class InviteTokenService(
      */
     suspend fun redeem(rawToken: String, newPassword: String): UUID? {
         val tokenHash = hash(rawToken)
-        val token = repository.findByTokenHash(tokenHash) ?: return null
 
+        // The hash is the only thing the link carries; which tenant it belongs to is a column on the
+        // row being looked up. So this one read cannot be tenant-scoped, and is deliberately the
+        // narrowest possible platform-scope span — everything after it runs as the token's tenant.
+        val token = TenantContext.withPlatformScope { repository.findByTokenHash(tokenHash) } ?: return null
+
+        return TenantContext.withTenant(token.tenantId.toString()) { consumeAndSet(tokenHash, token, newPassword) }
+    }
+
+    private suspend fun consumeAndSet(tokenHash: String, token: UserInviteTokenEntity, newPassword: String): UUID? {
         // Consume first. If this returns 0 the token was already used or expired, and no password
         // is set — the alternative order would let a replayed link reset the password twice.
         if (repository.consume(tokenHash) == 0L) return null

@@ -4,7 +4,6 @@ import com.farmerxential.agri.core.security.JwtRequestExtractor
 import com.farmerxential.agri.core.security.JwtTokenProvider
 import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
 import com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
-import com.farmerxential.agri.shared.constants.HttpConstants
 import kotlinx.coroutines.reactor.mono
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpMethod
@@ -33,14 +32,17 @@ class AuditLogWebFilter(
 
     override fun filter(exchange: ServerWebExchange, chain: WebFilterChain): Mono<Void> {
         val resource = resourcePath(exchange)
-        // auth/login is recorded by AuthService instead: it is the only place the user id is known
-        // at login time, since the request carries no JWT yet (the token is issued in the response).
-        // Leaving it here too would just add a second, unattributed row per sign-in.
+        // The auth/* paths below are recorded by the code that handles them, which is the only
+        // place the user id is known: these requests carry no usable JWT (login has not issued one
+        // yet, refresh runs once the access token has expired, activation is a link in an email).
+        // Leaving them here as well would just add a second, unattributed row per event.
         if (exchange.request.method !in auditedMethods ||
             resource == null ||
             resource.startsWith("audit-logs") ||
             resource == "auth/login" ||
-            resource == "auth/logout"
+            resource == "auth/logout" ||
+            resource == "auth/refresh" ||
+            resource == "auth/activate"
         ) {
             return chain.filter(exchange)
         }
@@ -66,9 +68,18 @@ class AuditLogWebFilter(
         val token = JwtRequestExtractor.extractToken(exchange)
         val validToken = token != null && jwtTokenProvider.validateToken(token)
 
+        // The tenant comes from the signed token and nowhere else. It used to fall back to the
+        // X-Tenant header, which is caller-supplied and unverified on a request with no valid token
+        // — so anyone could POST an unauthenticated endpoint with someone else's tenant slug and
+        // write rows into that organisation's audit trail. Not a data leak, but an audit trail an
+        // outsider can write to is not evidence of anything.
+        //
+        // Requests that legitimately have no token are audited by the code that handles them, which
+        // knows the tenant AND the user: login and refresh in AuthService, activation in
+        // InviteTokenService, logout in AuthController. That is strictly better than what this
+        // fallback produced — every row it wrote had user_id NULL.
         val tenantIdStr = (if (validToken) jwtTokenProvider.getTenantIdFromToken(token!!) else null)
             ?.takeIf { it.isNotBlank() }
-            ?: request.headers.getFirst(HttpConstants.TENANT_HEADER)
             ?: return
 
         val userId = if (validToken) jwtTokenProvider.getUserIdFromToken(token!!).toUuidOrNull() else null

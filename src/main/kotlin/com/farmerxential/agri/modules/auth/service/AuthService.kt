@@ -132,6 +132,23 @@ class AuthServiceImpl(
         }
     }
 
+    /** Best-effort, like every other audit side-effect: a failed write must never fail the refresh. */
+    private suspend fun recordRefresh(tenantId: String, userIdStr: String) {
+        try {
+            auditLogService.recordLog(
+                tenantId,
+                CreateAuditLogRequest(
+                    userId = UUID.fromString(userIdStr),
+                    action = "REFRESH",
+                    resource = "auth/refresh",
+                    status = "SUCCESS",
+                )
+            )
+        } catch (e: Exception) {
+            logger.warn("Failed to record refresh for user $userIdStr: ${e.message}")
+        }
+    }
+
     override suspend fun refreshToken(sessionId: String, presentedRefreshToken: String): RefreshTokenResponse {
         val rotatedToken = deviceSessionService.validateAndRotateRefreshToken(sessionId, presentedRefreshToken)
             ?: throw IllegalArgumentException("Refresh token is invalid, expired, or has been revoked")
@@ -143,11 +160,22 @@ class AuthServiceImpl(
             ?: throw IllegalArgumentException("Refresh token is invalid, expired, or has been revoked")
 
         return TenantContext.withTenant(sessionTenantId) {
-            completeRefresh(sessionId, rotatedToken, userIdStr)
+            completeRefresh(sessionId, rotatedToken, userIdStr, sessionTenantId)
         }
     }
 
-    private suspend fun completeRefresh(sessionId: String, rotatedToken: String, userIdStr: String): RefreshTokenResponse {
+    private suspend fun completeRefresh(
+        sessionId: String,
+        rotatedToken: String,
+        userIdStr: String,
+        tenantId: String,
+    ): RefreshTokenResponse {
+        // Audited here rather than by AuditLogWebFilter: a refresh runs precisely when the access
+        // token has expired, so the filter has no valid token to attribute it to and used to fall
+        // back to the caller-supplied X-Tenant header. Here both the tenant and the user come from
+        // the session blob, which only this server can have written.
+        recordRefresh(tenantId, userIdStr)
+
         val userUuid = try {
             UUID.fromString(userIdStr)
         } catch (e: IllegalArgumentException) {

@@ -1,6 +1,7 @@
 package com.farmerxential.agri.modules.auth.domain.usecase
 
 import com.farmerxential.agri.core.security.TenantContext
+import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
 import com.farmerxential.agri.core.utils.PasswordUtils
 import com.farmerxential.agri.modules.auth.data.entity.InviteTokenPurpose
 import com.farmerxential.agri.modules.auth.data.entity.UserInviteTokenEntity
@@ -27,6 +28,7 @@ import java.util.UUID
 class InviteTokenService(
     private val repository: UserInviteTokenR2dbcRepository,
     private val userRepository: UserRepositoryPort,
+    private val auditLogService: com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService,
     @Value("\${notifications.invite-token-hours:72}") private val activationHours: Long,
     @Value("\${notifications.reset-token-minutes:45}") private val resetMinutes: Long
 ) {
@@ -105,6 +107,23 @@ class InviteTokenService(
             )
         )
         logger.info("Token {} redeemed for user {}", token.purpose, token.userId)
+
+        // Setting a password from an emailed link is worth a record, and this is the only place
+        // that knows both who did it and which organisation they belong to — the request carries no
+        // JWT, so AuditLogWebFilter cannot attribute it. Best-effort: a failed audit write must
+        // never leave someone unable to activate their account.
+        runCatching {
+            auditLogService.recordLog(
+                token.tenantId.toString(),
+                CreateAuditLogRequest(
+                    userId = token.userId,
+                    action = if (token.purpose == InviteTokenPurpose.PASSWORD_RESET) "PASSWORD_RESET" else "ACTIVATE",
+                    resource = "auth/activate",
+                    status = "SUCCESS",
+                )
+            )
+        }.onFailure { logger.warn("Failed to audit {} for user {}: {}", token.purpose, token.userId, it.message) }
+
         return token.userId
     }
 

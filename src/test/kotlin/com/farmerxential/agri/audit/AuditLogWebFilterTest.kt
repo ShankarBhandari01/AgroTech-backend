@@ -73,7 +73,9 @@ class AuditLogWebFilterTest {
     }
 
     @Test
-    fun `marks non-2xx-3xx responses as FAILED`() = runTest {
+    fun `does not audit a request whose only tenant claim is the X-Tenant header`() = runTest {
+        // The header is caller-supplied and unverified without a token. Honouring it let anyone
+        // write rows into another organisation's audit trail.
         val exchange = MockServerWebExchange.from(
             MockServerHttpRequest.delete("/api/v1/roles/${UUID.randomUUID()}").header("X-Tenant", "farmerxential-org")
         )
@@ -81,8 +83,6 @@ class AuditLogWebFilterTest {
 
         filter.filter(exchange, chain).block()
 
-        coVerify(timeout = 2000) {
-            auditLogService.recordLog("farmerxential-org", match<CreateAuditLogRequest> { it.status == "FAILED" })
-        }
+        coVerify(exactly = 0) { auditLogService.recordLog(any(), any()) }
     }
 }

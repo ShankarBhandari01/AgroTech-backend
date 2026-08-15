@@ -1,6 +1,6 @@
 package com.farmerxential.agri.infra.websocket
 
-import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionService
+import com.farmerxential.agri.contracts.identity.UserPresence
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
@@ -28,7 +28,7 @@ import reactor.core.scheduler.Schedulers
 @Component
 class AppNotificationWebSocketHandler(
     private val objectMapper: ObjectMapper,
-    private val deviceSessionService: DeviceSessionService
+    private val presence: UserPresence
 ) : RealtimeNotificationPublisher, WebSocketHandler {
     private val logger = LoggerFactory.getLogger(AppNotificationWebSocketHandler::class.java)
 
@@ -81,7 +81,7 @@ class AppNotificationWebSocketHandler(
                 // dot lights up. markOnline/markOffline are BLOCKING Redisson calls, so they run on the
                 // boundedElastic scheduler, never the Netty event loop. Cleaned up in doFinally below.
                 val markOnline = if (!ctx.userId.isNullOrBlank()) {
-                    Mono.fromRunnable<Void> { deviceSessionService.markOnline(ctx.tenantId, ctx.userId, session.id) }
+                    Mono.fromRunnable<Void> { presence.markOnline(ctx.tenantId, ctx.userId, session.id) }
                         .subscribeOn(Schedulers.boundedElastic())
                 } else {
                     Mono.empty()
@@ -95,7 +95,7 @@ class AppNotificationWebSocketHandler(
                 val heartbeat: Mono<Void> = if (!ctx.userId.isNullOrBlank()) {
                     Flux.interval(PRESENCE_HEARTBEAT, PRESENCE_HEARTBEAT)
                         .publishOn(Schedulers.boundedElastic())
-                        .doOnNext { deviceSessionService.markOnline(ctx.tenantId, ctx.userId, session.id) }
+                        .doOnNext { presence.markOnline(ctx.tenantId, ctx.userId, session.id) }
                         .then()
                 } else {
                     Mono.empty()
@@ -114,7 +114,7 @@ class AppNotificationWebSocketHandler(
                     .doFinally {
                         // Off the event loop too — doFinally runs on the terminating thread.
                         if (!ctx.userId.isNullOrBlank()) {
-                            Schedulers.boundedElastic().schedule { deviceSessionService.markOffline(ctx.tenantId, ctx.userId, session.id) }
+                            Schedulers.boundedElastic().schedule { presence.markOffline(ctx.tenantId, ctx.userId, session.id) }
                         }
                         logger.info("[WS] session=${session.id} disconnected (tenantId=${ctx.tenantId})")
                     }

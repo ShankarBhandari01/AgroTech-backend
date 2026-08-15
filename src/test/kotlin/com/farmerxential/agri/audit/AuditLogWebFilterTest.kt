@@ -1,6 +1,6 @@
 package com.farmerxential.agri.audit
 
-import com.farmerxential.agri.core.filter.AuditLogWebFilter
+import com.farmerxential.agri.modules.audit.controller.AuditLogWebFilter
 import com.farmerxential.agri.core.security.JwtTokenProvider
 import com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
 import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest

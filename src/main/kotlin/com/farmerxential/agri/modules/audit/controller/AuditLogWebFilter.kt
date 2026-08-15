@@ -1,4 +1,4 @@
-package com.farmerxential.agri.core.filter
+package com.farmerxential.agri.modules.audit.controller
 
 import com.farmerxential.agri.core.security.JwtRequestExtractor
 import com.farmerxential.agri.core.security.JwtTokenProvider

@@ -1,7 +1,7 @@
 package com.farmerxential.agri.weather
 
 import com.farmerxential.agri.infra.weather.ExternalWeatherApiClient
-import com.farmerxential.agri.modules.weather.domain.model.Weather
+import com.farmerxential.agri.contracts.weather.Weather
 import com.farmerxential.agri.modules.weather.domain.port.WeatherRepositoryPort
 import com.farmerxential.agri.modules.weather.domain.usecase.WeatherService
 import com.farmerxential.agri.modules.weather.domain.usecase.WeatherServiceImpl

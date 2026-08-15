@@ -22,7 +22,9 @@ class TenantDirectoryService(
 ) : TenantDirectory {
 
     override suspend fun findTenant(tenantId: UUID): TenantBrief? =
-        tenants.findById(tenantId)?.let { TenantBrief(id = tenantId, code = it.code, status = it.status) }
+        tenants.findById(tenantId)?.let {
+            TenantBrief(id = tenantId, code = it.code, status = it.status, name = it.name, email = it.email)
+        }
 
     override suspend fun policyFor(tenantId: UUID): TenantPolicy? =
         settings.findByTenantId(tenantId)?.let {

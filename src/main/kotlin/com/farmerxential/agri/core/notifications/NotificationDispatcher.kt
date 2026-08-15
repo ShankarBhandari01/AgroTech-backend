@@ -3,7 +3,6 @@ package com.farmerxential.agri.core.notifications
 import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxR2dbcRepository
 import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxService
 import com.farmerxential.agri.infra.notifications.outbox.OutboxStatus
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.fasterxml.jackson.databind.ObjectMapper
 import kotlinx.coroutines.flow.toList
 import org.slf4j.LoggerFactory
@@ -45,8 +44,8 @@ import java.util.UUID
  */
 @Component
 class NotificationDispatcher(
-    private val userRepository: UserRepositoryPort,
-    private val tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort,
+    private val users: com.farmerxential.agri.contracts.identity.UserDirectory,
+    private val tenants: com.farmerxential.agri.contracts.tenant.TenantDirectory,
     private val templates: NotificationTemplates,
     private val repository: NotificationOutboxR2dbcRepository,
     private val outboxService: NotificationOutboxService,
@@ -56,7 +55,7 @@ class NotificationDispatcher(
 
     suspend fun dispatch(event: NotificationEvent) {
         val userId = event.targetUserId()
-        val user = userId?.let { userRepository.findById(it) }
+        val user = userId?.let { users.findById(it) }
         val recipient = Recipient(
             tenantId = event.tenantId,
             userId = userId,
@@ -107,7 +106,7 @@ class NotificationDispatcher(
     ): UUID? {
         // Sender identity is the ORGANISATION's, resolved once here so channels stay stateless and
         // so a later edit to the tenant cannot change a message that has already been rendered.
-        val tenant = runCatching { tenantRepository.findById(event.tenantId) }.getOrNull()
+        val tenant = runCatching { tenants.findTenant(event.tenantId) }.getOrNull()
         val message = templates.render(event, channel).copy(
             fromName = tenant?.name,
             replyTo = tenant?.email

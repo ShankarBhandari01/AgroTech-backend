@@ -5,7 +5,7 @@ import com.farmerxential.agri.core.cache.getOrLoad
 import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.infra.weather.ExternalWeatherApiClient
 import com.farmerxential.agri.infra.weather.dto.OpenMeteoSoilResponse
-import com.farmerxential.agri.modules.weather.domain.model.Weather
+import com.farmerxential.agri.contracts.weather.Weather
 import io.github.resilience4j.bulkhead.annotation.Bulkhead
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker
 import io.github.resilience4j.kotlin.timelimiter.executeSuspendFunction

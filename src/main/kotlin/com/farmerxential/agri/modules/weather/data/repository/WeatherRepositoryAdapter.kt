@@ -1,7 +1,7 @@
-package com.farmerxential.agri.modules.weather.data.repository
+package com.farmerxential.agri.infra.weather.repository
 
-import com.farmerxential.agri.modules.weather.data.entity.WeatherSnapshotEntity
-import com.farmerxential.agri.modules.weather.domain.model.Weather
+import com.farmerxential.agri.infra.weather.entity.WeatherSnapshotEntity
+import com.farmerxential.agri.contracts.weather.Weather
 import com.farmerxential.agri.modules.weather.domain.port.WeatherRepositoryPort
 import org.springframework.stereotype.Component
 

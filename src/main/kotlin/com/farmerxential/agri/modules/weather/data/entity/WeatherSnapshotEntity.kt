@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.weather.data.entity
+package com.farmerxential.agri.infra.weather.entity
 
 import org.springframework.data.annotation.Id
 import org.springframework.data.relational.core.mapping.Column

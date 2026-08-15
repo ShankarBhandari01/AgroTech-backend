@@ -17,6 +17,8 @@ data class UserBrief(
     val firstName: String,
     val lastName: String,
     val email: String?,
+    /** Present because notifications choose a channel by what the person can actually be reached on. */
+    val phone: String? = null,
 )
 
 /**
@@ -27,4 +29,18 @@ data class UserBrief(
  */
 interface UserDirectory {
     suspend fun findAllById(ids: Collection<UUID>): List<UserBrief>
+
+    /** One person, for the callers that genuinely have a single id — notifications, mostly. */
+    suspend fun findById(id: UUID): UserBrief?
+}
+
+/**
+ * Whether someone is currently connected, so a realtime channel can skip people who are not.
+ *
+ * Deliberately not the session service itself: presence is three verbs, and the websocket layer
+ * has no business seeing token rotation or session revocation.
+ */
+interface UserPresence {
+    fun markOnline(tenantId: String, userId: String, connectionId: String)
+    fun markOffline(tenantId: String, userId: String, connectionId: String)
 }

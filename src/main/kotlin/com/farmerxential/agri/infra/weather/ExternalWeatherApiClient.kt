@@ -1,6 +1,6 @@
 package com.farmerxential.agri.infra.weather
 
-import com.farmerxential.agri.modules.weather.domain.model.Weather
+import com.farmerxential.agri.contracts.weather.Weather
 
 /**
  * Interface contract for external weather and soil telemetry API operations.

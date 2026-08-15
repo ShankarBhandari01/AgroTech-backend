@@ -20,8 +20,11 @@ class UserDirectoryService(
     private val users: UserRepositoryPort,
 ) : UserDirectory {
 
+    override suspend fun findById(id: UUID): UserBrief? = users.findById(id)?.toBrief()
+
     override suspend fun findAllById(ids: Collection<UUID>): List<UserBrief> =
-        users.findAllById(ids).toList().mapNotNull { user ->
-            user.id?.let { UserBrief(id = it, firstName = user.firstName, lastName = user.lastName, email = user.email) }
-        }
+        users.findAllById(ids).toList().mapNotNull { it.toBrief() }
+
+    private fun com.farmerxential.agri.modules.auth.domain.model.User.toBrief(): UserBrief? =
+        id?.let { UserBrief(id = it, firstName = firstName, lastName = lastName, email = email, phone = phone) }
 }

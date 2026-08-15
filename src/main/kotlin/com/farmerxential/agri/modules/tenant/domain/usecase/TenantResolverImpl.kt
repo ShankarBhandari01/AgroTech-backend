@@ -1,4 +1,4 @@
-package com.farmerxential.agri.core.utils.impl
+package com.farmerxential.agri.modules.tenant.domain.usecase
 
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort

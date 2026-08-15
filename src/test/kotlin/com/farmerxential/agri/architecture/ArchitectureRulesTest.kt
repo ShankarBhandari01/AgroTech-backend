@@ -26,26 +26,21 @@ class ArchitectureRulesTest {
     // ---------------------------------------------------------------- rule 1
 
     /**
-     * Foundation code must not know about features. `core`/`infra`/`shared` sit underneath every
-     * module; an import pointing up means the bottom of the stack cannot be compiled, tested or
-     * extracted without the top.
+     * Foundation code must not know about features. `core`/`infra`/`shared`/`contracts` sit
+     * underneath every module; a reference pointing up means the bottom of the stack cannot be
+     * compiled, tested or extracted without the top.
      *
-     * Fix direction: the shared type moves down into the foundation, or the foundation gets an
-     * interface the feature implements. Target state: empty.
+     * EMPTY, and the only rule here that has reached its target. It got there by moving each
+     * implementation to the feature whose data it needed — PermissionChecker to auth, the tenant
+     * resolver and platform-owner check to tenant, the audit filter to audit, the weather client to
+     * weather, the prediction listener to machinelearning — and by giving the two that genuinely
+     * belong in the foundation a contract to read through instead: NotificationDispatcher takes
+     * UserDirectory and TenantDirectory, and the websocket handler takes UserPresence rather than
+     * the whole session service.
+     *
+     * This is what a Gradle module split requires: `platform` cannot depend on `app`.
      */
-    private val foundationToFeatureBaseline = setOf(
-        "core/events/PredictionEvents.kt -> modules.machinelearning",
-        "core/events/PredictionEvents.kt -> modules.users",
-        "core/filter/AuditLogWebFilter.kt -> modules.audit",
-        "core/notifications/NotificationDispatcher.kt -> modules.auth",
-        "core/notifications/NotificationDispatcher.kt -> modules.tenant",
-        "core/security/impl/PermissionCheckerImpl.kt -> modules.auth",
-        "core/security/impl/PlatformOwnerCheckerImpl.kt -> modules.tenant",
-        "core/utils/impl/TenantResolverImpl.kt -> modules.tenant",
-        "infra/weather/ExternalWeatherApiClient.kt -> modules.weather",
-        "infra/weather/impl/ExternalWeatherApiClientImpl.kt -> modules.weather",
-        "infra/websocket/AppNotificationWebSocketHandler.kt -> modules.auth",
-    )
+    private val foundationToFeatureBaseline = emptySet<String>()
 
     @Test
     fun `foundation packages do not depend on feature modules`() {

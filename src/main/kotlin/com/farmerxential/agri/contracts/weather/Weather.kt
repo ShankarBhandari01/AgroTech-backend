@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.weather.domain.model
+package com.farmerxential.agri.contracts.weather
 
 import java.io.Serializable
 import java.time.LocalDateTime

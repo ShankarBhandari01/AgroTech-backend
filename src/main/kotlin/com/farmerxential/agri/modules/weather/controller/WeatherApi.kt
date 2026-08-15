@@ -1,7 +1,7 @@
 package com.farmerxential.agri.modules.weather.controller
 
 import com.farmerxential.agri.core.dto.ApiResponse
-import com.farmerxential.agri.modules.weather.domain.model.Weather
+import com.farmerxential.agri.contracts.weather.Weather
 import com.farmerxential.agri.modules.weather.dto.response.SoilTelemetryReport
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag

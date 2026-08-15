@@ -1,4 +1,4 @@
-package com.farmerxential.agri.core.security.impl
+package com.farmerxential.agri.modules.auth.domain.usecase
 
 import com.farmerxential.agri.core.enums.TenantType
 import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort

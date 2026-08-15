@@ -11,6 +11,7 @@ import org.redisson.api.RedissonClient
 import org.redisson.api.options.KeysScanOptions
 import org.redisson.client.codec.Codec
 import org.redisson.codec.TypedJsonJacksonCodec
+import com.farmerxential.agri.contracts.identity.UserPresence
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Duration
@@ -65,7 +66,7 @@ data class DeviceSessionInfo(
  * double-writes. Both the self-service views (AuthController `/auth/sessions*`) and the admin-wide
  * views (AdminSessionController `/admin-dashboard/sessions`, `/online`) read from here.
  */
-interface DeviceSessionService {
+interface DeviceSessionService : UserPresence {
     suspend fun createSession(sessionId: String, userId: String, tenantId: String, userAgent: String, ipAddress: String)
     suspend fun getUserSessions(userId: String, currentSessionId: String?): List<DeviceSessionInfo>
     suspend fun revokeSessionForUser(userId: String, targetSessionId: String): Boolean
@@ -107,10 +108,8 @@ interface DeviceSessionService {
      *  Also serves as the heartbeat: calling it again on an open connection refreshes the key's
      *  short TTL. Presence therefore expires on its own if the client stops pinging, which is what
      *  makes "online" mean now rather than "connected at some point today". */
-    fun markOnline(tenantId: String, userId: String, connectionId: String)
 
     /** Drop one realtime connection; the user goes offline once their last connection is gone. */
-    fun markOffline(tenantId: String, userId: String, connectionId: String)
 }
 
 @Service

@@ -1,6 +1,6 @@
 package com.farmerxential.agri.modules.auth.domain.usecase
 
-import com.farmerxential.agri.modules.auth.data.repository.ReferenceCounterRepository
+import com.farmerxential.agri.modules.auth.domain.port.ReferenceCounterPort
 import com.farmerxential.agri.modules.auth.domain.model.UserPopulation
 import com.farmerxential.agri.contracts.tenant.TenantDirectory
 import org.springframework.stereotype.Service
@@ -13,7 +13,7 @@ import java.util.UUID
  */
 @Service
 class ReferenceNumberService(
-    private val counters: ReferenceCounterRepository,
+    private val counters: ReferenceCounterPort,
     private val tenants: TenantDirectory
 ) {
     suspend fun generate(tenantId: UUID, roleNames: Collection<String>): String? {

@@ -1,6 +1,6 @@
 package com.farmerxential.agri.auth
 
-import com.farmerxential.agri.modules.auth.data.repository.ReferenceCounterRepository
+import com.farmerxential.agri.modules.auth.domain.port.ReferenceCounterPort
 import com.farmerxential.agri.modules.auth.domain.usecase.ReferenceNumberService
 import com.farmerxential.agri.modules.tenant.domain.model.Tenant
 import com.farmerxential.agri.contracts.tenant.TenantStatus
@@ -16,7 +16,7 @@ import java.util.UUID
 
 class ReferenceNumberServiceTest {
 
-    private lateinit var counters: ReferenceCounterRepository
+    private lateinit var counters: ReferenceCounterPort
     private lateinit var tenants: TenantDirectory
     private lateinit var service: ReferenceNumberService
     private val tenantId = UUID.randomUUID()

@@ -1,17 +1,17 @@
 package com.farmerxential.agri.modules.field.domain
 
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.field.data.LocationRow
-import com.farmerxential.agri.modules.field.data.WorkerLocationQueryRepository
-import com.farmerxential.agri.modules.field.data.WorkerShiftEntity
-import com.farmerxential.agri.modules.field.data.WorkerShiftR2dbcRepository
+import com.farmerxential.agri.modules.field.domain.model.LocationRow
+import com.farmerxential.agri.modules.field.domain.port.WorkerLocationRepositoryPort
+import com.farmerxential.agri.modules.field.domain.model.WorkerShift
+import com.farmerxential.agri.modules.field.domain.port.WorkerShiftRepositoryPort
 import com.farmerxential.agri.modules.field.dto.LocationFix
 import com.farmerxential.agri.modules.field.dto.LivePosition
 import com.farmerxential.agri.modules.field.dto.ShiftResponse
 import com.farmerxential.agri.modules.field.dto.ShiftSummary
 import com.farmerxential.agri.modules.field.dto.WorkerShiftGroup
-import com.farmerxential.agri.modules.field.data.ShiftFilters
-import com.farmerxential.agri.modules.field.data.ShiftSummaryRow
+import com.farmerxential.agri.modules.field.domain.model.ShiftFilters
+import com.farmerxential.agri.modules.field.domain.model.ShiftSummaryRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withContext
@@ -28,10 +28,10 @@ import kotlin.math.abs
 
 @Service
 class FieldTrackingServiceImpl(
-    private val shiftRepository: WorkerShiftR2dbcRepository,
-    private val locationRepository: WorkerLocationQueryRepository,
+    private val shiftRepository: WorkerShiftRepositoryPort,
+    private val locationRepository: WorkerLocationRepositoryPort,
     private val tenantResolver: TenantResolver,
-    private val shiftQueryRepository: com.farmerxential.agri.modules.field.data.ShiftQueryRepository,
+    private val shiftQueryRepository: com.farmerxential.agri.modules.field.domain.port.ShiftQueryRepository,
     private val redissonClient: RedissonClient
 ) : FieldTrackingService {
 
@@ -49,12 +49,12 @@ class FieldTrackingServiceImpl(
         // a duplicate-key error it would have to interpret.
         shiftRepository.findOpenByUserId(userId)?.let { return it.toResponse() }
 
-        val shift = WorkerShiftEntity(
+        val shift = WorkerShift(
             shiftId = UUID.randomUUID(),
             tenantId = tenantId,
             userId = userId,
             startedAt = OffsetDateTime.now()
-        ).apply { isNewRecord = true }
+        )
 
         return shiftRepository.save(shift).toResponse()
     }
@@ -277,7 +277,7 @@ class FieldTrackingServiceImpl(
     private suspend fun resolveTenant(tenantIdStr: String): UUID =
         tenantResolver.resolve(tenantIdStr) ?: throw IllegalArgumentException("Unknown tenant")
 
-    private fun WorkerShiftEntity.toResponse() = ShiftResponse(
+    private fun WorkerShift.toResponse() = ShiftResponse(
         id = shiftId.toString(),
         startedAt = startedAt.toString(),
         endedAt = endedAt?.toString(),

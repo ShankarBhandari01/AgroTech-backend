@@ -129,24 +129,18 @@ class ArchitectureRulesTest {
     // ---------------------------------------------------------------- rule 3
 
     /**
-     * A module's `domain` must not import its own `data`. Domain code that names an entity or a
-     * Spring Data repository is persistence code wearing a domain package name — it cannot be unit
-     * tested without a database, and the port/adapter pair the module already carries is bypassed.
+     * A module's `domain` must not name anything in its `data`. Domain code that references an
+     * entity or a Spring Data repository is persistence code wearing a domain package name — it
+     * cannot be unit tested without a database, and the port/adapter pair the module already
+     * carries is bypassed.
      *
-     * Fix direction: the use case takes the existing `domain/port` interface. Target state: empty.
+     * EMPTY. Each of the eight was closed the same way: a port in `domain/port` describing what the
+     * use case actually needs, an adapter in `data` implementing it, and a domain model where the
+     * entity had been leaking through. Three types (LocationRow, ShiftFilters, ShiftSummaryRow) and
+     * one constants object (InviteTokenPurpose) needed no port at all — they were domain vocabulary
+     * that happened to be filed under `data`, and simply moved.
      */
-    private val domainImportsDataBaseline = setOf(
-        "modules/auth/domain/usecase/InviteTokenService.kt",
-        "modules/auth/domain/usecase/DeviceSessionServiceImpl.kt",
-        "modules/auth/domain/usecase/ReferenceNumberService.kt",
-        // Moved out of platform with the media feature: these were one package with the repository
-        // before, so the dependency was invisible rather than absent.
-        "modules/media/domain/usecase/MediaCleanupJob.kt",
-        "modules/media/domain/usecase/MediaService.kt",
-        "modules/field/domain/FieldRetentionJob.kt",
-        "modules/field/domain/FieldTrackingServiceImpl.kt",
-        "modules/users/domain/usecase/UsersServiceImpl.kt",
-    )
+    private val domainImportsDataBaseline = emptySet<String>()
 
     @Test
     fun `domain layer does not import the data layer`() {
@@ -165,11 +159,11 @@ class ArchitectureRulesTest {
      * No module may reach into another module's persistence. Binding to a foreign entity means the
      * owner can no longer change its own table without breaking a module it has never heard of.
      *
-     * Fix direction: the needed value moves to the owner's published surface. Target state: empty.
+     * EMPTY. The only case was `users` importing auth's InviteTokenPurpose — a two-constant object
+     * describing what a token is FOR, which is domain vocabulary, not storage. Moving it to
+     * auth/domain/model closed this and part of the rule above at once.
      */
-    private val foreignDataBaseline = setOf(
-        "modules/users/domain/usecase/UsersServiceImpl.kt -> modules.auth",
-    )
+    private val foreignDataBaseline = emptySet<String>()
 
     @Test
     fun `modules do not import another module's data layer`() {

@@ -5,6 +5,7 @@ import org.springframework.data.repository.kotlin.CoroutineCrudRepository
 import org.springframework.stereotype.Repository
 import java.time.OffsetDateTime
 import java.util.UUID
+import com.farmerxential.agri.modules.field.domain.model.LocationRow
 
 /**
  * Locations are written through DatabaseClient rather than a CoroutineCrudRepository: the table is

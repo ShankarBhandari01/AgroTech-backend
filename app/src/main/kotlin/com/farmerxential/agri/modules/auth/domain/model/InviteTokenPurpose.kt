@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.auth.data.entity
+package com.farmerxential.agri.modules.auth.domain.model
 
 object InviteTokenPurpose {
     const val ACTIVATION = "ACTIVATION"

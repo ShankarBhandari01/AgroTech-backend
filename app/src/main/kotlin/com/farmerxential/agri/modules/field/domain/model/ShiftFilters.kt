@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.field.data
+package com.farmerxential.agri.modules.field.domain.model
 
 import java.time.OffsetDateTime
 

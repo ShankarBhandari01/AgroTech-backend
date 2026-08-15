@@ -7,6 +7,7 @@ import org.springframework.r2dbc.core.DatabaseClient
 import org.springframework.stereotype.Repository
 import java.time.OffsetDateTime
 import java.util.UUID
+import com.farmerxential.agri.modules.field.domain.model.LocationRow
 
 @Repository
 class WorkerLocationQueryRepositoryImpl(

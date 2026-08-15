@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 import com.farmerxential.agri.infra.storage.FileStoragePort
 import com.farmerxential.agri.infra.storage.FileStorageProperties
-import com.farmerxential.agri.modules.media.data.repository.UploadedMediaR2dbcRepository
+import com.farmerxential.agri.modules.media.domain.port.UploadedMediaRepositoryPort
 
 /**
  * Sweeps abandoned uploads: a file staged during a form the user never submitted stays un-promoted,
@@ -20,7 +20,7 @@ import com.farmerxential.agri.modules.media.data.repository.UploadedMediaR2dbcRe
  */
 @Service
 class MediaCleanupJob(
-    private val mediaRepo: UploadedMediaR2dbcRepository,
+    private val mediaRepo: UploadedMediaRepositoryPort,
     private val storage: FileStoragePort,
     private val props: FileStorageProperties
 ) {

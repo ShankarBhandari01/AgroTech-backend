@@ -40,7 +40,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.toList
 import com.farmerxential.agri.core.notifications.UserInvited
 import com.farmerxential.agri.core.security.CurrentUserContext
-import com.farmerxential.agri.modules.auth.data.entity.InviteTokenPurpose
+import com.farmerxential.agri.modules.auth.domain.model.InviteTokenPurpose
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID

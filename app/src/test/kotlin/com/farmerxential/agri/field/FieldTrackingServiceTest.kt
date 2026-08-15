@@ -1,10 +1,10 @@
 package com.farmerxential.agri.field
 
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.field.data.LocationRow
-import com.farmerxential.agri.modules.field.data.WorkerLocationQueryRepository
-import com.farmerxential.agri.modules.field.data.WorkerShiftEntity
-import com.farmerxential.agri.modules.field.data.WorkerShiftR2dbcRepository
+import com.farmerxential.agri.modules.field.domain.model.LocationRow
+import com.farmerxential.agri.modules.field.domain.port.WorkerLocationRepositoryPort
+import com.farmerxential.agri.modules.field.domain.model.WorkerShift
+import com.farmerxential.agri.modules.field.domain.port.WorkerShiftRepositoryPort
 import com.farmerxential.agri.modules.field.domain.FieldTrackingServiceImpl
 import com.farmerxential.agri.modules.field.dto.LocationFix
 import io.mockk.coEvery
@@ -26,14 +26,14 @@ import java.util.UUID
  */
 class FieldTrackingServiceTest {
 
-    private lateinit var shiftRepository: WorkerShiftR2dbcRepository
-    private lateinit var locationRepository: WorkerLocationQueryRepository
+    private lateinit var shiftRepository: WorkerShiftRepositoryPort
+    private lateinit var locationRepository: WorkerLocationRepositoryPort
     private lateinit var tenantResolver: TenantResolver
     private lateinit var service: FieldTrackingServiceImpl
 
     private val tenantId = UUID.randomUUID()
     private val userId = UUID.randomUUID()
-    private val shift = WorkerShiftEntity(
+    private val shift = WorkerShift(
         shiftId = UUID.randomUUID(),
         tenantId = tenantId,
         userId = userId,

@@ -24,7 +24,7 @@ import java.time.format.DateTimeFormatter
 @Component
 class FieldRetentionJob(
     private val client: DatabaseClient,
-    private val shiftRepository: com.farmerxential.agri.modules.field.data.WorkerShiftR2dbcRepository
+    private val shiftRepository: com.farmerxential.agri.modules.field.domain.port.WorkerShiftRepositoryPort
 ) {
     private val logger = LoggerFactory.getLogger(FieldRetentionJob::class.java)
     private val suffix = DateTimeFormatter.ofPattern("yyyy_MM")

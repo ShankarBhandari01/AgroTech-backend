@@ -1,8 +1,8 @@
 package com.farmerxential.agri.modules.auth.domain.usecase
 
 import com.farmerxential.agri.core.config.CacheProperties
-import com.farmerxential.agri.modules.auth.data.entity.UserSessionEntity
-import com.farmerxential.agri.modules.auth.data.repository.UserSessionR2dbcRepository
+import com.farmerxential.agri.modules.auth.domain.model.DeviceSessionRecord
+import com.farmerxential.agri.modules.auth.domain.port.DeviceSessionRepositoryPort
 import com.fasterxml.jackson.databind.ObjectMapper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,7 +20,7 @@ import java.util.UUID
 @Service
 class DeviceSessionServiceImpl(
     private val redissonClient: RedissonClient,
-    private val userSessionRepository: UserSessionR2dbcRepository,
+    private val userSessionRepository: DeviceSessionRepositoryPort,
     private val cacheProperties: CacheProperties,
     private val userRepository: com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort,
     private val roleRepository: com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort,
@@ -101,7 +101,7 @@ class DeviceSessionServiceImpl(
         // not the primary source of truth.
         try {
             userSessionRepository.save(
-                UserSessionEntity(
+                DeviceSessionRecord(
                     sessionId = UUID.fromString(sessionId),
                     userId = UUID.fromString(userId),
                     tenantId = UUID.fromString(tenantId),
@@ -110,7 +110,7 @@ class DeviceSessionServiceImpl(
                     // Same window as the Redis key, so the durable row does not outlive (or
                     // undercut) the session it mirrors.
                     expiresAt = OffsetDateTime.now().plus(ttl)
-                ).apply { isNewRecord = true }
+                )
             )
         } catch (e: Exception) {
             logger.warn("Failed to persist durable session row for session $sessionId: ${e.message}")

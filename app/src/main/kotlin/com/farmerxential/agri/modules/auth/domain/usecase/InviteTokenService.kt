@@ -3,9 +3,9 @@ package com.farmerxential.agri.modules.auth.domain.usecase
 import com.farmerxential.agri.core.security.TenantContext
 import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
 import com.farmerxential.agri.core.utils.PasswordUtils
-import com.farmerxential.agri.modules.auth.data.entity.InviteTokenPurpose
-import com.farmerxential.agri.modules.auth.data.entity.UserInviteTokenEntity
-import com.farmerxential.agri.modules.auth.data.entity.UserInviteTokenR2dbcRepository
+import com.farmerxential.agri.modules.auth.domain.model.InviteTokenPurpose
+import com.farmerxential.agri.modules.auth.domain.model.InviteToken
+import com.farmerxential.agri.modules.auth.domain.port.InviteTokenRepositoryPort
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -26,7 +26,7 @@ import java.util.UUID
  */
 @Service
 class InviteTokenService(
-    private val repository: UserInviteTokenR2dbcRepository,
+    private val repository: InviteTokenRepositoryPort,
     private val userRepository: UserRepositoryPort,
     private val auditLogService: com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService,
     @Value("\${notifications.invite-token-hours:72}") private val activationHours: Long,
@@ -91,7 +91,7 @@ class InviteTokenService(
         return TenantContext.withTenant(token.tenantId.toString()) { consumeAndSet(tokenHash, token, newPassword) }
     }
 
-    private suspend fun consumeAndSet(tokenHash: String, token: UserInviteTokenEntity, newPassword: String): UUID? {
+    private suspend fun consumeAndSet(tokenHash: String, token: InviteToken, newPassword: String): UUID? {
         // Consume first. If this returns 0 the token was already used or expired, and no password
         // is set — the alternative order would let a replayed link reset the password twice.
         if (repository.consume(tokenHash) == 0L) return null

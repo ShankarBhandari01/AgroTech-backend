@@ -20,8 +20,8 @@ import java.util.UUID
 import javax.imageio.ImageIO
 import com.farmerxential.agri.infra.storage.FileStoragePort
 import com.farmerxential.agri.infra.storage.FileStorageProperties
-import com.farmerxential.agri.modules.media.data.entity.UploadedMediaEntity
-import com.farmerxential.agri.modules.media.data.repository.UploadedMediaR2dbcRepository
+import com.farmerxential.agri.modules.media.domain.model.UploadedMedia
+import com.farmerxential.agri.modules.media.domain.port.UploadedMediaRepositoryPort
 import com.farmerxential.agri.modules.media.domain.model.MediaKind
 
 /**
@@ -33,7 +33,7 @@ import com.farmerxential.agri.modules.media.domain.model.MediaKind
 @Service
 class MediaService(
     private val storage: FileStoragePort,
-    private val mediaRepo: UploadedMediaR2dbcRepository,
+    private val mediaRepo: UploadedMediaRepositoryPort,
     private val tenantResolver: TenantResolver,
     private val props: FileStorageProperties
 ) {
@@ -80,7 +80,7 @@ class MediaService(
         storage.putStaging(key, bytes)
 
         mediaRepo.save(
-            UploadedMediaEntity(
+            UploadedMedia(
                 storageKey = key,
                 tenantId = tenantUuid,
                 kind = kind.name,
@@ -91,7 +91,7 @@ class MediaService(
                 exifLng = gps?.lng,
                 takenAt = gps?.takenAt,
                 createdBy = createdBy
-            ).apply { isNewRecord = true }
+            )
         )
 
         return UploadedMediaResponse(
@@ -119,7 +119,7 @@ class MediaService(
      * Returns the record (carrying the authoritative EXIF GPS) so the caller can verify location.
      * Null/blank key or an unknown key is a no-op returning null.
      */
-    suspend fun promote(key: String?): UploadedMediaEntity? {
+    suspend fun promote(key: String?): UploadedMedia? {
         if (key.isNullOrBlank()) return null
         val record = mediaRepo.findById(key) ?: return null
         storage.promote(key)

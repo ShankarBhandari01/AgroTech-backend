@@ -1,134 +1,133 @@
 plugins {
-    id("org.springframework.boot") version "3.3.2"
+    // Applied per-module below, not here: only `app` produces a Spring Boot jar, and applying the
+    // boot plugin to a library module makes it build one too.
+    id("org.springframework.boot") version "3.3.2" apply false
     id("io.spring.dependency-management") version "1.1.6"
-    kotlin("jvm") version "2.0.0"
-    kotlin("plugin.spring") version "2.0.0"
-    kotlin("plugin.serialization") version "2.0.0"
+    kotlin("jvm") version "2.0.0" apply false
+    kotlin("plugin.spring") version "2.0.0" apply false
+    kotlin("plugin.serialization") version "2.0.0" apply false
 }
 
-group = "com.farmerxential.agri"
-version = "0.0.1-SNAPSHOT"
+allprojects {
+    group = "com.farmerxential.agri"
+    version = "0.0.1-SNAPSHOT"
 
-// Generates META-INF/build-info.properties, which Spring Boot serves on /actuator/info (already
-// exposed). Without it that endpoint returns {} and the only way to tell which build is live is
-// `docker ps` on the VM — useless for verifying a deploy or a rollback landed.
-//
-// `commit` comes from -Pgit.sha, passed by the Dockerfile as a build-arg: the image build has no
-// .git directory, so the SHA cannot be read at build time and must be handed in.
+    repositories {
+        mavenCentral()
+    }
+}
 
-springBoot {
-    buildInfo {
-        properties {
-            additional.set(
-                mapOf("commit" to (project.findProperty("git.sha")?.toString() ?: "unknown"))
-            )
+subprojects {
+    apply(plugin = "org.jetbrains.kotlin.jvm")
+    apply(plugin = "org.jetbrains.kotlin.plugin.spring")
+    apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
+    apply(plugin = "io.spring.dependency-management")
+
+    // Every module resolves versions from the same Boot BOM, so a dependency cannot drift between
+    // them. The boot plugin itself stays off — see the plugins block above.
+    the<io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension>().apply {
+        imports {
+            mavenBom(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
         }
     }
-}
 
-java {
-    toolchain {
-        languageVersion.set(JavaLanguageVersion.of(21))
+    extensions.configure<JavaPluginExtension> {
+        toolchain { languageVersion.set(JavaLanguageVersion.of(21)) }
     }
-}
 
-repositories {
-    mavenCentral()
-}
+    dependencies {
+        // Spring Boot WebFlux & Coroutines
+        "implementation"("org.springframework.boot:spring-boot-starter-webflux")
+        "implementation"("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
+        "implementation"("org.jetbrains.kotlinx:kotlinx-coroutines-reactor:1.8.1")
+        "implementation"("io.projectreactor.kotlin:reactor-kotlin-extensions")
 
-dependencies {
-    // Spring Boot WebFlux & Coroutines
-    implementation("org.springframework.boot:spring-boot-starter-webflux")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-reactor:1.8.1")
-    implementation("io.projectreactor.kotlin:reactor-kotlin-extensions")
+        // AOP (RbacSecurityAspect, TraceAspect)
+        "implementation"("org.springframework.boot:spring-boot-starter-aop")
+        // JavaMail, for the SMTP notification channel (Hostinger Business Email). Blocking by nature —
+        // SmtpEmailChannel keeps it off the event loop with Dispatchers.IO.
+        "implementation"("org.springframework.boot:spring-boot-starter-mail")
 
-    // AOP (RbacSecurityAspect, TraceAspect)
-    implementation("org.springframework.boot:spring-boot-starter-aop")
-    // JavaMail, for the SMTP notification channel (Hostinger Business Email). Blocking by nature —
-    // SmtpEmailChannel keeps it off the event loop with Dispatchers.IO.
-    implementation("org.springframework.boot:spring-boot-starter-mail")
+        // Security & JWT — jjwt mints tokens (JwtTokenProvider); Spring's own OAuth2 Resource Server
+        // support (NimbusReactiveJwtDecoder) validates and decodes them on the way in, rather than a
+        // hand-rolled ServerAuthenticationConverter re-implementing what Spring Security already does.
+        "implementation"("org.springframework.boot:spring-boot-starter-security")
+        "implementation"("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
+        "implementation"("io.jsonwebtoken:jjwt-api:0.12.6")
+        "runtimeOnly"("io.jsonwebtoken:jjwt-impl:0.12.6")
+        "runtimeOnly"("io.jsonwebtoken:jjwt-jackson:0.12.6")
 
-    // Security & JWT — jjwt mints tokens (JwtTokenProvider); Spring's own OAuth2 Resource Server
-    // support (NimbusReactiveJwtDecoder) validates and decodes them on the way in, rather than a
-    // hand-rolled ServerAuthenticationConverter re-implementing what Spring Security already does.
-    implementation("org.springframework.boot:spring-boot-starter-security")
-    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
-    implementation("io.jsonwebtoken:jjwt-api:0.12.6")
-    runtimeOnly("io.jsonwebtoken:jjwt-impl:0.12.6")
-    runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.12.6")
+        // Jakarta Bean Validation (@Valid on @RequestBody, @field:NotBlank/@field:Email/etc. on DTOs)
+        "implementation"("org.springframework.boot:spring-boot-starter-validation")
 
-    // Jakarta Bean Validation (@Valid on @RequestBody, @field:NotBlank/@field:Email/etc. on DTOs)
-    implementation("org.springframework.boot:spring-boot-starter-validation")
+        // Reactive R2DBC PostgreSQL
+        "implementation"("org.springframework.boot:spring-boot-starter-data-r2dbc")
+        // implementation (not runtimeOnly): jsonb columns need io.r2dbc.postgresql.codec.Json at compile time
+        // for the custom R2dbcCustomConversions in R2dbcCustomConversionsConfig.kt
+        "implementation"("org.postgresql:r2dbc-postgresql")
+        "runtimeOnly"("org.postgresql:postgresql")
 
-    // Reactive R2DBC PostgreSQL
-    implementation("org.springframework.boot:spring-boot-starter-data-r2dbc")
-    // implementation (not runtimeOnly): jsonb columns need io.r2dbc.postgresql.codec.Json at compile time
-    // for the custom R2dbcCustomConversions in R2dbcCustomConversionsConfig.kt
-    implementation("org.postgresql:r2dbc-postgresql")
-    runtimeOnly("org.postgresql:postgresql")
+        // Flyway (uses the JDBC driver above; R2DBC has no migration story of its own)
+        "implementation"("org.flywaydb:flyway-core")
+        "implementation"("org.flywaydb:flyway-database-postgresql")
 
-    // Flyway (uses the JDBC driver above; R2DBC has no migration story of its own)
-    implementation("org.flywaydb:flyway-core")
-    implementation("org.flywaydb:flyway-database-postgresql")
-
-    // Redisson for Reactive Redis & Queues
-    implementation("org.springframework.boot:spring-boot-starter-cache")
-    implementation("org.redisson:redisson-spring-boot-starter:4.6.1")
+        // Redisson for Reactive Redis & Queues
+        "implementation"("org.springframework.boot:spring-boot-starter-cache")
+        "implementation"("org.redisson:redisson-spring-boot-starter:4.6.1")
 
 
-    // Resilience4j Circuit Breaker
-    implementation("io.github.resilience4j:resilience4j-spring-boot3:2.2.0")
-    implementation("io.github.resilience4j:resilience4j-kotlin:2.2.0")
+        // Resilience4j Circuit Breaker
+        "implementation"("io.github.resilience4j:resilience4j-spring-boot3:2.2.0")
+        "implementation"("io.github.resilience4j:resilience4j-kotlin:2.2.0")
 
-    // JSON Serialization & Logging
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
-    implementation("org.jetbrains.kotlin:kotlin-reflect")
-    implementation(
-        "net.logstash.logback:logstash-logback-encoder:8.0"
-    )
+        // JSON Serialization & Logging
+        "implementation"("com.fasterxml.jackson.module:jackson-module-kotlin")
+        "implementation"("org.jetbrains.kotlin:kotlin-reflect")
+        "implementation"(
+            "net.logstash.logback:logstash-logback-encoder:8.0"
+        )
 
-    // EXIF/GPS metadata extraction for uploaded farm photos (drives server-side location verification).
-    implementation("com.drewnoakes:metadata-extractor:2.19.0")
+        // EXIF/GPS metadata extraction for uploaded farm photos (drives server-side location verification).
+        "implementation"("com.drewnoakes:metadata-extractor:2.19.0")
 
-    // OpenAPI / Swagger documentation support for API Contract Interfaces
-    implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:2.6.0")
+        // OpenAPI / Swagger documentation support for API Contract Interfaces
+        "implementation"("org.springdoc:springdoc-openapi-starter-webflux-ui:2.6.0")
 
-    // Testing
-    testImplementation("org.springframework.boot:spring-boot-starter-test") {
-        exclude(group = "org.mockito", module = "mockito-core")
+        // Testing
+        "testImplementation"("org.springframework.boot:spring-boot-starter-test") {
+            exclude(group = "org.mockito", module = "mockito-core")
+        }
+        "testImplementation"("org.springframework.security:spring-security-test")
+        "testImplementation"("io.projectreactor:reactor-test")
+        "testImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+        "testImplementation"("io.mockk:mockk:1.13.11")
+
+        // dev tools
+
+        //netty-resolver-dns-native-macos
+        "runtimeOnly"("io.netty:netty-resolver-dns-native-macos:4.1.115.Final:osx-aarch_64")
+
+
+        // Monitoring
+        "implementation"("org.springframework.boot:spring-boot-starter-actuator")
+        "implementation"("io.micrometer:micrometer-registry-prometheus")
+
+        // Distributed tracing
+        "implementation"("io.micrometer:micrometer-tracing-bridge-otel")
+        "implementation"("io.opentelemetry:opentelemetry-exporter-otlp")
+
+        // OpenTelemetry tracing
+        "implementation"("io.micrometer:micrometer-tracing-bridge-otel")
+        "implementation"("io.opentelemetry:opentelemetry-exporter-otlp")
     }
-    testImplementation("org.springframework.security:spring-security-test")
-    testImplementation("io.projectreactor:reactor-test")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
-    testImplementation("io.mockk:mockk:1.13.11")
 
-    // dev tools
-    developmentOnly("org.springframework.boot:spring-boot-devtools")
+    tasks.withType<Test> {
+        useJUnitPlatform()
+    }
 
-    //netty-resolver-dns-native-macos
-    runtimeOnly("io.netty:netty-resolver-dns-native-macos:4.1.115.Final:osx-aarch_64")
-
-
-    // Monitoring
-    implementation("org.springframework.boot:spring-boot-starter-actuator")
-    implementation("io.micrometer:micrometer-registry-prometheus")
-
-    // Distributed tracing
-    implementation("io.micrometer:micrometer-tracing-bridge-otel")
-    implementation("io.opentelemetry:opentelemetry-exporter-otlp")
-
-    // OpenTelemetry tracing
-    implementation("io.micrometer:micrometer-tracing-bridge-otel")
-    implementation("io.opentelemetry:opentelemetry-exporter-otlp")
-}
-
-tasks.withType<Test> {
-    useJUnitPlatform()
-}
-
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
-    compilerOptions {
-        freeCompilerArgs.addAll("-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi")
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
+        compilerOptions {
+            freeCompilerArgs.addAll("-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi")
+        }
     }
 }

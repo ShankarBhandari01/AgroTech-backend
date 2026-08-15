@@ -5,12 +5,19 @@
 FROM gradle:8.8-jdk21-alpine AS builder
 WORKDIR /app
 
-# Build config first, so the dependency layer only re-resolves when deps actually change
+# Build config first, so the dependency layer only re-resolves when deps actually change.
+# Every module's build file, not just the root's — settings.gradle.kts includes three projects and
+# Gradle cannot configure the build without them.
 COPY build.gradle.kts settings.gradle.kts ./
+COPY contracts/build.gradle.kts contracts/
+COPY platform/build.gradle.kts platform/
+COPY app/build.gradle.kts app/
 RUN gradle dependencies --no-daemon || true
 
-# Copy source code
-COPY src src
+# Copy source code — one tree per module
+COPY contracts contracts
+COPY platform platform
+COPY app app
 
 # The commit is passed in, not read: there is no .git directory in the build context (.dockerignore
 # excludes it), so buildInfo cannot discover the SHA on its own. Defaults to "unknown" for local
@@ -19,7 +26,8 @@ ARG GIT_SHA=unknown
 
 # Build production executable JAR. Tests run in CI, not here — a broken test should fail
 # the pipeline without also making every image build pay for the test run.
-RUN gradle bootJar --no-daemon -x test -Pgit.sha="$GIT_SHA"
+# :app is the only module that produces a boot jar; the other two are libraries.
+RUN gradle :app:bootJar --no-daemon -x test -Pgit.sha="$GIT_SHA"
 
 #  Lightweight Runtime Container
 FROM eclipse-temurin:21-jre-alpine AS runner
@@ -37,8 +45,8 @@ RUN mkdir -p /data/uploads && chown -R agri:agri /data/uploads
 USER agri:agri
 
 # Glob, not the versioned filename — bumping `version` in build.gradle.kts shouldn't break the build.
-# Only `bootJar` runs above, so build/libs holds exactly one jar.
-COPY --from=builder /app/build/libs/*.jar app.jar
+# Only `:app:bootJar` runs above, so app/build/libs holds exactly one jar.
+COPY --from=builder /app/app/build/libs/*.jar app.jar
 
 EXPOSE 8080
 

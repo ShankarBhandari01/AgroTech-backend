@@ -153,6 +153,7 @@ app:
   cache:
     ttl:
       weather: ${CACHE_TTL_WEATHER:30m}
+      dashboard-overview: ${CACHE_TTL_DASHBOARD_OVERVIEW:1m}
       user-session: ${CACHE_TTL_USER_SESSION:24h}
       refresh-token: ${CACHE_TTL_REFRESH_TOKEN:7d}
       grace-period: ${CACHE_TTL_GRACE_PERIOD:30s}

@@ -41,6 +41,19 @@ object TenantContext {
     }
 
     /**
+     * The tenant this coroutine is acting for: whatever [withTenant] declared, else the request's
+     * JWT, else null.
+     *
+     * Same precedence as TenantScopedConnectionFactory uses when stamping `app.tenant_id`, so a
+     * cache key and the database connection that would answer a miss always agree on who is asking.
+     */
+    suspend fun currentOrNull(): String? {
+        val declared = currentCoroutineContext()[ReactorContext]?.context
+            ?.let { if (it.hasKey(KEY)) it.get<String>(KEY) else null }
+        return declared ?: CurrentUserContext.getOrNull()?.tenantId
+    }
+
+    /**
      * Runs [block] with tenant isolation switched OFF for the connections it acquires.
      *
      * This is a deliberate hole and is meant to be greppable. Three kinds of work genuinely need it

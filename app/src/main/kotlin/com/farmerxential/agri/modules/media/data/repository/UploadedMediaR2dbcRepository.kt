@@ -1,4 +1,4 @@
-package com.farmerxential.agri.infra.storage
+package com.farmerxential.agri.modules.media.data.repository
 
 import kotlinx.coroutines.flow.Flow
 import org.springframework.data.r2dbc.repository.Modifying
@@ -6,6 +6,7 @@ import org.springframework.data.r2dbc.repository.Query
 import org.springframework.data.repository.kotlin.CoroutineCrudRepository
 import org.springframework.stereotype.Repository
 import java.time.LocalDateTime
+import com.farmerxential.agri.modules.media.data.entity.UploadedMediaEntity
 
 @Repository
 interface UploadedMediaR2dbcRepository : CoroutineCrudRepository<UploadedMediaEntity, String> {

@@ -31,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.util.UUID
+import com.farmerxential.agri.modules.media.domain.usecase.MediaService
 
 class RegisterUserUseCaseTest {
 
@@ -43,7 +44,7 @@ class RegisterUserUseCaseTest {
     private lateinit var officeUserProfileRepository: OfficeUserProfileRepositoryPort
     private lateinit var predictionService: PredictionService
     private lateinit var farmService: FarmService
-    private lateinit var mediaService: com.farmerxential.agri.infra.storage.MediaService
+    private lateinit var mediaService: com.farmerxential.agri.modules.media.domain.usecase.MediaService
     private lateinit var eventPublisher: org.springframework.context.ApplicationEventPublisher
     private lateinit var referenceNumberService: com.farmerxential.agri.modules.auth.domain.usecase.ReferenceNumberService
     private lateinit var useCase: RegisterUserUseCase

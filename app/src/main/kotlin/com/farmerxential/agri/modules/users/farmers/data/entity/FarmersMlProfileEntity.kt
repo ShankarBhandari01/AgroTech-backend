@@ -1,4 +1,4 @@
-package com.farmerxential.agri.infra.database.entity
+package com.farmerxential.agri.modules.users.farmers.data.entity
 
 import io.r2dbc.postgresql.codec.Json
 import org.springframework.data.annotation.Id

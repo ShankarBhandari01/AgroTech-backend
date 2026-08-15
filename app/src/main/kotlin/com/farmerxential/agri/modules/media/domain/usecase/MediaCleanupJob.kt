@@ -1,4 +1,4 @@
-package com.farmerxential.agri.infra.storage
+package com.farmerxential.agri.modules.media.domain.usecase
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -9,6 +9,9 @@ import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
+import com.farmerxential.agri.infra.storage.FileStoragePort
+import com.farmerxential.agri.infra.storage.FileStorageProperties
+import com.farmerxential.agri.modules.media.data.repository.UploadedMediaR2dbcRepository
 
 /**
  * Sweeps abandoned uploads: a file staged during a form the user never submitted stays un-promoted,

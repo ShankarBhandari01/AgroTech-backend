@@ -1,11 +1,11 @@
-package com.farmerxential.agri.infra.storage.controller.impl
+package com.farmerxential.agri.modules.media.controller.impl
 
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.CurrentUser
-import com.farmerxential.agri.infra.storage.MediaKind
-import com.farmerxential.agri.infra.storage.MediaService
-import com.farmerxential.agri.infra.storage.controller.FilesApi
-import com.farmerxential.agri.infra.storage.dto.UploadedMediaResponse
+import com.farmerxential.agri.modules.media.domain.model.MediaKind
+import com.farmerxential.agri.modules.media.domain.usecase.MediaService
+import com.farmerxential.agri.modules.media.controller.FilesApi
+import com.farmerxential.agri.modules.media.dto.response.UploadedMediaResponse
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity

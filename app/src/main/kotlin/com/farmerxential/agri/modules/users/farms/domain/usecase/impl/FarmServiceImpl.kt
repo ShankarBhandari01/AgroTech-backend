@@ -1,7 +1,7 @@
 package com.farmerxential.agri.modules.users.farms.domain.usecase.impl
 
 import com.farmerxential.agri.core.utils.GeoUtils
-import com.farmerxential.agri.infra.storage.MediaService
+import com.farmerxential.agri.modules.media.domain.usecase.MediaService
 import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
 import com.farmerxential.agri.modules.users.farms.domain.model.Farm
 import com.farmerxential.agri.modules.users.farms.domain.port.FarmRepositoryPort

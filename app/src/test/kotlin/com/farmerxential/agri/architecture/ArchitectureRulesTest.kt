@@ -98,6 +98,8 @@ class ArchitectureRulesTest {
         "dashboard -> users",
         "field -> audit",
         "machinelearning -> users",
+        // users uploads farmer and farm photos through the media feature
+        "users -> media",
         "tenant -> audit",
         "tenant -> auth",
         "tenant -> roles",
@@ -137,6 +139,10 @@ class ArchitectureRulesTest {
         "modules/auth/domain/usecase/InviteTokenService.kt",
         "modules/auth/domain/usecase/DeviceSessionServiceImpl.kt",
         "modules/auth/domain/usecase/ReferenceNumberService.kt",
+        // Moved out of platform with the media feature: these were one package with the repository
+        // before, so the dependency was invisible rather than absent.
+        "modules/media/domain/usecase/MediaCleanupJob.kt",
+        "modules/media/domain/usecase/MediaService.kt",
         "modules/field/domain/FieldRetentionJob.kt",
         "modules/field/domain/FieldTrackingServiceImpl.kt",
         "modules/users/domain/usecase/UsersServiceImpl.kt",
@@ -256,6 +262,54 @@ class ArchitectureRulesTest {
         }.toSortedSet()
 
         assertBaseline("files declaring more than one type, or misnamed", actual, emptySet())
+    }
+
+    // ---------------------------------------------------------------- rule 7
+
+    /**
+     * The foundation may not declare HTTP endpoints or database tables.
+     *
+     * Every other rule here is about which types a file NAMES. None of them says what a module may
+     * CONTAIN, and that blind spot hid a whole feature: `infra/storage` held FilesApi and
+     * FilesController serving /files, an @Table("uploaded_media") entity with a tenant_id column,
+     * its repository, a DTO, a scheduled sweep and the use case — eight files, in `platform`, with
+     * all six preceding rules green. It even used the canonical layer names, `controller/impl` and
+     * `dto`, which is the tell: those belong to features.
+     *
+     * That mattered beyond tidiness. uploaded_media is under row-level security, so the foundation
+     * owned tenant-scoped persistence, and MediaCleanupJob needed the platform-scope escape hatch
+     * because the data it sweeps lived on the wrong side of the boundary.
+     *
+     * `platform` keeps FileStoragePort and its local-disk adapter, which is what infrastructure
+     * actually means here: a port and an implementation with no table and no route.
+     */
+    @Test
+    fun `the foundation declares no endpoints and no tables`() {
+        // Word-boundary matching: @RestControllerAdvice is a global exception handler and belongs
+        // in the foundation, so a plain substring test would flag exactly the wrong thing.
+        val forbidden = mapOf(
+            Regex("""@RestController\b""") to "an HTTP endpoint",
+            Regex("""@RequestMapping\b""") to "an HTTP endpoint",
+            Regex("""@Table\(""") to "a database table",
+        )
+        val actual = sourceFiles()
+            .filter { it.component in FOUNDATION }
+            .flatMap { f ->
+                val text = (SOURCE_ROOTS.map { java.io.File(it, f.relPath) }.firstOrNull { it.isFile })
+                    ?.readText().orEmpty()
+                forbidden.entries.filter { it.key.containsMatchIn(text) }.map { "${f.relPath} declares ${it.value}" }
+            }
+            .toSortedSet()
+
+        // The outbox is the one table the foundation legitimately owns: it is an infrastructure
+        // pattern whose whole point is durable state, and nothing outside infra/notifications/outbox
+        // touches it. Sessions and the ML profile were not like that — auth and farmers were the
+        // only consumers, so those entities moved to the features that own them.
+        assertBaseline(
+            "endpoints or tables in the foundation",
+            actual,
+            setOf("infra/notifications/outbox/NotificationOutboxEntity.kt declares a database table"),
+        )
     }
 
     // ---------------------------------------------------------------- walker

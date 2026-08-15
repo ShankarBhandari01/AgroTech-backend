@@ -1,4 +1,4 @@
-package com.farmerxential.agri.infra.storage
+package com.farmerxential.agri.modules.media.domain.model
 
 /** What an uploaded file is for — drives permissions, EXIF handling, and where it gets attached. */
 enum class MediaKind {

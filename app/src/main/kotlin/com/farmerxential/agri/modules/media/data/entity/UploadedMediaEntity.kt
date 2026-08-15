@@ -1,4 +1,4 @@
-package com.farmerxential.agri.infra.storage
+package com.farmerxential.agri.modules.media.data.entity
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import org.springframework.data.annotation.Id

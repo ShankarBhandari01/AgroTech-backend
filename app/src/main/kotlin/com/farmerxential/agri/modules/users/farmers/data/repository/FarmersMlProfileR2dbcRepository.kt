@@ -1,6 +1,6 @@
 package com.farmerxential.agri.modules.users.farmers.data.repository
 
-import com.farmerxential.agri.infra.database.entity.FarmersMlProfileEntity
+import com.farmerxential.agri.modules.users.farmers.data.entity.FarmersMlProfileEntity
 import org.springframework.data.repository.kotlin.CoroutineCrudRepository
 import org.springframework.stereotype.Repository
 import java.util.UUID

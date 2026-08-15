@@ -1,10 +1,10 @@
-package com.farmerxential.agri.infra.storage
+package com.farmerxential.agri.modules.media.domain.usecase
 
 import com.drew.imaging.ImageMetadataReader
 import com.drew.metadata.exif.ExifSubIFDDirectory
 import com.drew.metadata.exif.GpsDirectory
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.infra.storage.dto.UploadedMediaResponse
+import com.farmerxential.agri.modules.media.dto.response.UploadedMediaResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import kotlinx.coroutines.withContext
@@ -18,6 +18,11 @@ import java.io.ByteArrayInputStream
 import java.time.ZoneId
 import java.util.UUID
 import javax.imageio.ImageIO
+import com.farmerxential.agri.infra.storage.FileStoragePort
+import com.farmerxential.agri.infra.storage.FileStorageProperties
+import com.farmerxential.agri.modules.media.data.entity.UploadedMediaEntity
+import com.farmerxential.agri.modules.media.data.repository.UploadedMediaR2dbcRepository
+import com.farmerxential.agri.modules.media.domain.model.MediaKind
 
 /**
  * The upload/serve pipeline: validate → extract EXIF GPS (server-side, authoritative) → stage → record.

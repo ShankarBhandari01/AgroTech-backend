@@ -1,9 +1,9 @@
-package com.farmerxential.agri.infra.storage.controller
+package com.farmerxential.agri.modules.media.controller
 
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.Authz
 import com.farmerxential.agri.core.security.CurrentUser
-import com.farmerxential.agri.infra.storage.dto.UploadedMediaResponse
+import com.farmerxential.agri.modules.media.dto.response.UploadedMediaResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.http.MediaType

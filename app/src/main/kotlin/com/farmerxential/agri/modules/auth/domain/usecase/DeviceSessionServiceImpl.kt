@@ -1,7 +1,7 @@
 package com.farmerxential.agri.modules.auth.domain.usecase
 
 import com.farmerxential.agri.core.config.CacheProperties
-import com.farmerxential.agri.infra.database.entity.UserSessionEntity
+import com.farmerxential.agri.modules.auth.data.entity.UserSessionEntity
 import com.farmerxential.agri.modules.auth.data.repository.UserSessionR2dbcRepository
 import com.fasterxml.jackson.databind.ObjectMapper
 import kotlinx.coroutines.Dispatchers

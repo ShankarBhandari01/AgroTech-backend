@@ -44,6 +44,7 @@ import com.farmerxential.agri.modules.auth.data.entity.InviteTokenPurpose
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
+import com.farmerxential.agri.modules.media.domain.usecase.MediaService
 
 /**
  * Mirrors Nest's UsersService — bundles both admin user-management and the admin-side
@@ -67,7 +68,7 @@ class UsersServiceImpl(
     private val specialtyRepository: SpecialtyRepositoryPort,
     private val permissionChecker: com.farmerxential.agri.core.security.PermissionChecker,
     private val deviceSessionService: com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionService,
-    private val mediaService: com.farmerxential.agri.infra.storage.MediaService,
+    private val mediaService: com.farmerxential.agri.modules.media.domain.usecase.MediaService,
     private val inviteTokenService: com.farmerxential.agri.modules.auth.domain.usecase.InviteTokenService,
     private val tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort,
     private val notificationDispatcher: com.farmerxential.agri.core.notifications.NotificationDispatcher,

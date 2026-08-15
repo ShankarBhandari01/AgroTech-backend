@@ -28,6 +28,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
+import com.farmerxential.agri.modules.media.domain.usecase.MediaService
 
 /**
  * Ports Nest's RegisterUserUseCase: the single entry point that creates a user, assigns their
@@ -47,7 +48,7 @@ class RegisterUserUseCase(
     private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
     private val officeUserProfileRepository: OfficeUserProfileRepositoryPort,
     private val predictionQueue: FarmerPredictionQueue,
-    private val mediaService: com.farmerxential.agri.infra.storage.MediaService,
+    private val mediaService: com.farmerxential.agri.modules.media.domain.usecase.MediaService,
     private val eventPublisher: org.springframework.context.ApplicationEventPublisher,
     private val referenceNumberService: ReferenceNumberService,
     private val objectMapper: ObjectMapper,

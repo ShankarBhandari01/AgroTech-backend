@@ -1,4 +1,4 @@
-package com.farmerxential.agri.infra.database.entity
+package com.farmerxential.agri.modules.auth.data.entity
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import org.springframework.data.annotation.Id

@@ -1,4 +1,4 @@
-package com.farmerxential.agri.infra.storage.dto
+package com.farmerxential.agri.modules.media.dto.response
 
 /**
  * Result of a successful upload. `key` is what the client stores back on the entity (profilePicture /

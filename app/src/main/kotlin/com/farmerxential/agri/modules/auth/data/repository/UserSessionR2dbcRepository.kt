@@ -1,6 +1,6 @@
 package com.farmerxential.agri.modules.auth.data.repository
 
-import com.farmerxential.agri.infra.database.entity.UserSessionEntity
+import com.farmerxential.agri.modules.auth.data.entity.UserSessionEntity
 import kotlinx.coroutines.flow.Flow
 import org.springframework.data.r2dbc.repository.Query
 import org.springframework.data.repository.kotlin.CoroutineCrudRepository

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.util.UUID
+import com.farmerxential.agri.modules.media.domain.usecase.MediaService
 
 class UsersServiceTest {
 
@@ -39,7 +40,7 @@ class UsersServiceTest {
     private lateinit var regionRepository: com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
     private lateinit var specialtyRepository: com.farmerxential.agri.modules.specialties.domain.port.SpecialtyRepositoryPort
     private lateinit var permissionChecker: com.farmerxential.agri.core.security.PermissionChecker
-    private lateinit var mediaService: com.farmerxential.agri.infra.storage.MediaService
+    private lateinit var mediaService: com.farmerxential.agri.modules.media.domain.usecase.MediaService
     private lateinit var objectMapper: com.fasterxml.jackson.databind.ObjectMapper
     private lateinit var usersService: UsersService
 

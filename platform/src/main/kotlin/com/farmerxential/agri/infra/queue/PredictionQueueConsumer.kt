@@ -24,24 +24,8 @@ import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 
-/** `MLTaskType.CROP_HEALTH` input. Coordinate-scoped since the endpoint became a real measurement. */
-private data class CropHealthInputPayload(
-    val latitude: Double? = null,
-    val longitude: Double? = null
-)
 
-private data class ColdstartInputPayload(
-    val latitude: Double,
-    val longitude: Double,
-    val state: String? = null,
-    val cropType: String? = null
-)
 
-private data class FarmerInputPayload(
-    val farmerId: String,
-    val modelName: String? = null,
-    val modelAlias: String? = null
-)
 
 /**
  * Pure Queue Processor: Polls Redisson queue, executes ML model inference via FastAPI client,
@@ -54,6 +38,25 @@ internal class PredictionQueueConsumer(
     private val eventPublisher: ApplicationEventPublisher,
     private val objectMapper: ObjectMapper
 ) {
+
+    /** `MLTaskType.CROP_HEALTH` input. Coordinate-scoped since the endpoint became a real measurement. */
+    private data class CropHealthInputPayload(
+        val latitude: Double? = null,
+        val longitude: Double? = null
+    )
+
+    private data class ColdstartInputPayload(
+        val latitude: Double,
+        val longitude: Double,
+        val state: String? = null,
+        val cropType: String? = null
+    )
+
+    private data class FarmerInputPayload(
+        val farmerId: String,
+        val modelName: String? = null,
+        val modelAlias: String? = null
+    )
     private val logger = LoggerFactory.getLogger(PredictionQueueConsumer::class.java)
 
     @EventListener(ApplicationReadyEvent::class)

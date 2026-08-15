@@ -4,24 +4,6 @@ import com.farmerxential.agri.modules.auth.domain.model.User
 import java.time.LocalDateTime
 import java.util.UUID
 
-/** A role as the admin user list needs it — just the name is enough for the directory chip. */
-data class RoleBrief(val name: String)
-
-/** Farmer-specific directory summary — present only on rows that have the FARMER role. */
-data class FarmerSummary(
-    val riskScore: Double,
-    val lga: String?,
-    val farmCount: Int,
-    val verificationStatus: String
-)
-
-/** Extension-worker directory summary — present only on rows that have the EXTENSION_WORKER role. */
-data class WorkerSummary(
-    val regionName: String?,
-    val activeCases: Int,
-    val specialties: List<String>
-)
-
 /**
  * The unified people-directory row: the plain user + their role names, plus OPTIONAL per-type
  * summaries so one directory can show type-aware columns (farmer risk/LGA/plots, worker

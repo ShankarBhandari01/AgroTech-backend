@@ -6,38 +6,10 @@ import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactory
 import org.reactivestreams.Publisher
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.config.BeanPostProcessor
-import org.springframework.context.annotation.Configuration
 import org.springframework.security.core.context.ReactiveSecurityContextHolder
 import reactor.core.publisher.Mono
 import java.util.UUID
 
-/**
- * Stamps every database connection with the tenant the current request belongs to, as the Postgres
- * run-time parameter `app.tenant_id`.
- *
- * This is what the row-level-security policies read. A connection's `app.tenant_id` decides which
- * rows exist for it, so everything below is about one question: can a borrower ever see a value it
- * did not set?
- *
- * ### Why on every checkout, including when there is no tenant
- *
- * Connections are pooled. A connection that kept the last borrower's `app.tenant_id` would serve the
- * next request under the wrong tenant — the exact failure RLS exists to prevent, and a far harder
- * one to see than a missing WHERE clause. Rather than reset on release (which needs a Connection
- * wrapper, and silently does nothing if a close path is missed), the value is written on every
- * acquisition, unconditionally. No borrower can observe a value it did not set.
- *
- * Requests with no authenticated user — login, tenant sign-up, health — get the empty string. Empty
- * is not a tenant: it matches no row under any policy, so the fail state is "sees nothing", not
- * "sees everything". Background work states its tenant explicitly via
- * [com.farmerxential.agri.core.security.TenantContext.withTenant]; without that it too gets nothing,
- * which is why a job that forgets reads an empty table rather than every tenant's.
- *
- * ponytail: costs one extra round-trip per connection acquisition. Measure before optimising; if it
- * matters, the fix is to skip the statement when the tenant is unchanged from the last borrower,
- * which needs per-connection state and is only worth it with evidence.
- */
 class TenantScopedConnectionFactory(
     private val delegate: ConnectionFactory,
 ) : ConnectionFactory by delegate {
@@ -112,18 +84,4 @@ class TenantScopedConnectionFactory(
         /** Matched literally by every policy's platform-scope branch. */
         const val PLATFORM_SCOPE_ON = "on"
     }
-}
-
-/**
- * Wraps whatever `ConnectionFactory` Boot built — pool settings, driver, credentials and all —-
- * rather than defining one, so `spring.r2dbc.*` stays the single place any of that is configured.
- */
-@Configuration
-class TenantScopedConnectionFactoryConfig : BeanPostProcessor {
-    override fun postProcessAfterInitialization(bean: Any, beanName: String): Any =
-        if (bean is ConnectionFactory && bean !is TenantScopedConnectionFactory) {
-            TenantScopedConnectionFactory(bean)
-        } else {
-            bean
-        }
 }

@@ -22,13 +22,7 @@ import org.springframework.web.reactive.function.client.awaitBody
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private data class SoilGridsLayerResponse(val properties: SoilGridsProperties?)
-private data class SoilGridsProperties(val layers: List<SoilGridsLayer>?)
-private data class SoilGridsLayer(val name: String?, val depths: List<SoilGridsDepth>?)
-private data class SoilGridsDepth(val values: Map<String, Double>?)
 
-private data class NasaPowerResponse(val properties: NasaPowerProperties?)
-private data class NasaPowerProperties(val parameter: Map<String, Map<String, Double>>?)
 
 /**
  * Default [EarthObservationService]. `internal` so callers can only depend on the interface, not on
@@ -49,6 +43,13 @@ internal class EarthObservationServiceImpl(
     @Value("\${external.sentinel.client-id:}") private val sentinelClientId: String,
     @Value("\${external.sentinel.client-secret:}") private val sentinelClientSecret: String
 ) : EarthObservationService {
+
+    private data class SoilGridsLayerResponse(val properties: SoilGridsProperties?)
+    private data class SoilGridsProperties(val layers: List<SoilGridsLayer>?)
+    private data class SoilGridsLayer(val name: String?, val depths: List<SoilGridsDepth>?)
+    private data class SoilGridsDepth(val values: Map<String, Double>?)
+    private data class NasaPowerResponse(val properties: NasaPowerProperties?)
+    private data class NasaPowerProperties(val parameter: Map<String, Map<String, Double>>?)
     private val logger = LoggerFactory.getLogger(EarthObservationServiceImpl::class.java)
     private val webClient: WebClient by lazy { webClientBuilder.build() }
 

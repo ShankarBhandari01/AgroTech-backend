@@ -1,21 +1,7 @@
 package com.farmerxential.agri.core.security
 
 import com.farmerxential.agri.core.enums.RoleEnum
-import jakarta.annotation.PostConstruct
-import org.springframework.stereotype.Component
 
-/**
- * Central, reusable @PreAuthorize expression fragments, so controllers stop repeating role lists and
- * the `@permissionChecker.check(...)` boilerplate. Each constant is a full expression combining a
- * role gate AND a `resource:action` permission gate in one Mono call (see [PermissionChecker.check]
- * for why the two must live in a single reactive expression).
- *
- * These MUST be compile-time `const` — annotation arguments can't be `RoleEnum.name` or a list
- * lookup — so the role tokens are string literals. To keep [RoleEnum] the source of truth anyway,
- * [AuthzRoleValidator] asserts at startup that every token here is a real role, failing fast on a
- * typo or a renamed/removed role. Permission names are `resource:action`; `resource` is plural
- * (`users`, `farmers`) to match the permissions actually granted to roles in the DB.
- */
 object Authz {
     // Role groups (mirror RoleEnum names; validated at startup).
     const val ADMINS = "ADMIN,SUPER_ADMIN,OWNER"
@@ -111,24 +97,4 @@ object Authz {
 
     /** Every distinct role group, for startup validation. */
     val ALL_ROLE_GROUPS = listOf(ADMINS, STAFF, MANAGERS, PLATFORM_OWNERS)
-}
-
-/**
- * Fails application startup if any role token in [Authz] isn't a real [RoleEnum] value — so the
- * const authorization strings can never silently drift from the enum.
- */
-@Component
-class AuthzRoleValidator {
-    @PostConstruct
-    fun validate() {
-        val validRoles = RoleEnum.entries.map { it.name }.toSet()
-        val unknown = Authz.ALL_ROLE_GROUPS
-            .flatMap { it.split(",") }
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && it !in validRoles }
-            .distinct()
-        require(unknown.isEmpty()) {
-            "Authz references role(s) not in RoleEnum: $unknown (valid: $validRoles)"
-        }
-    }
 }

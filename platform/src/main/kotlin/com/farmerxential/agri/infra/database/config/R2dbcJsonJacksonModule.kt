@@ -18,10 +18,10 @@ class R2dbcJsonJacksonModule : SimpleModule() {
     init {
         addSerializer(JsonSerializer())
     }
-}
 
-private class JsonSerializer : StdSerializer<Json>(Json::class.java) {
-    override fun serialize(value: Json, gen: JsonGenerator, provider: SerializerProvider) {
-        gen.writeRawValue(value.asString())
+    private class JsonSerializer : StdSerializer<Json>(Json::class.java) {
+        override fun serialize(value: Json, gen: JsonGenerator, provider: SerializerProvider) {
+            gen.writeRawValue(value.asString())
+        }
     }
 }

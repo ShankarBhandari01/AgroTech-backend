@@ -4,19 +4,6 @@ import com.farmerxential.agri.modules.audit.domain.model.UserActivityLog
 import java.time.OffsetDateTime
 import java.util.UUID
 
-/**
- * The actor behind a log row. The audit table stores only a user_id, so without this the admin
- * panel had nothing but a UUID to render and every row showed "System / Guest" — including the
- * correctly attributed ones. Null when the action genuinely had no authenticated actor (a failed
- * login with an unknown email, say), which is what "System / Guest" is actually for.
- */
-data class AuditLogActor(
-    val id: UUID,
-    val firstName: String,
-    val lastName: String,
-    val email: String?
-)
-
 data class AuditLogResponse(
     val id: UUID?,
     val userId: UUID?,

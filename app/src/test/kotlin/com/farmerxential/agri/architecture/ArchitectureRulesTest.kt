@@ -135,11 +135,11 @@ class ArchitectureRulesTest {
      */
     private val domainImportsDataBaseline = setOf(
         "modules/auth/domain/usecase/InviteTokenService.kt",
-        "modules/auth/domain/usecase/DeviceSessionService.kt",
+        "modules/auth/domain/usecase/DeviceSessionServiceImpl.kt",
         "modules/auth/domain/usecase/ReferenceNumberService.kt",
         "modules/field/domain/FieldRetentionJob.kt",
-        "modules/field/domain/FieldTrackingService.kt",
-        "modules/users/domain/usecase/UsersService.kt",
+        "modules/field/domain/FieldTrackingServiceImpl.kt",
+        "modules/users/domain/usecase/UsersServiceImpl.kt",
     )
 
     @Test
@@ -162,7 +162,7 @@ class ArchitectureRulesTest {
      * Fix direction: the needed value moves to the owner's published surface. Target state: empty.
      */
     private val foreignDataBaseline = setOf(
-        "modules/users/domain/usecase/UsersService.kt -> modules.auth",
+        "modules/users/domain/usecase/UsersServiceImpl.kt -> modules.auth",
     )
 
     @Test
@@ -211,6 +211,51 @@ class ArchitectureRulesTest {
             .toSortedSet()
 
         assertBaseline("non-canonical layer directories", actual, emptySet())
+    }
+
+    // ---------------------------------------------------------------- rule 6
+
+    /**
+     * One top-level type per file, and the file is named after it.
+     *
+     * An interface and its implementation in one file means you cannot open the contract without
+     * the implementation, and a rename of either leaves a filename that lies. Bundled data classes
+     * are worse: `CurrentUserResponse.kt` held nine of them, so nothing about the tree told you
+     * where `RoleWithPermissions` lived.
+     *
+     * File-private types are the exception the rule does NOT make. `private` at the top level means
+     * file-scoped, so such a type cannot be split without widening its visibility. Every one of them
+     * was nested inside the class that used it instead — R2dbcJsonJacksonModule's serializer, the
+     * queue consumer's payloads, the GIS client's response shapes. Nesting says "mine alone" more
+     * precisely than a top-level private did.
+     *
+     * Top-level functions are not types and do not trigger this; a file of them is a normal Kotlin
+     * idiom. They stay with the type the file is named after when one exists.
+     *
+     * Baseline empty and meant to stay that way.
+     */
+    @Test
+    fun `one type per file, named after it`() {
+        val declaration = Regex(
+            """^(?:@[\w.]+(?:\([^\n]*\))?[ \t]*\n)*""" +
+                """(?:public |internal |abstract |open |sealed |data |value |enum |annotation )*""" +
+                """(?:class|interface|object)[ \t]+(\w+)""",
+            RegexOption.MULTILINE,
+        )
+        val actual = SOURCE_ROOTS.flatMap { root ->
+            root.walkTopDown().filter { it.isFile && it.extension == "kt" }.map { file ->
+                val names = declaration.findAll(file.readText()).map { it.groupValues[1] }.toList()
+                val rel = file.relativeTo(root).invariantSeparatorsPath
+                when {
+                    names.size > 1 -> "$rel declares ${names.size}: ${names.joinToString(", ")}"
+                    names.size == 1 && names.single() != file.nameWithoutExtension ->
+                        "$rel declares ${names.single()}"
+                    else -> null
+                }
+            }.filterNotNull().toList()
+        }.toSortedSet()
+
+        assertBaseline("files declaring more than one type, or misnamed", actual, emptySet())
     }
 
     // ---------------------------------------------------------------- walker

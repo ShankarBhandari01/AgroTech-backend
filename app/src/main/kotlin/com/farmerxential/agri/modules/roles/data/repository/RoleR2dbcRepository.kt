@@ -59,6 +59,3 @@ interface RoleR2dbcRepository : CoroutineCrudRepository<RoleEntity, UUID> {
 
     suspend fun deleteAllByTenantId(tenantId: UUID)
 }
-
-/** Read projection: which role name belongs to which user (for batch role enrichment). */
-data class UserRoleNameProjection(val userId: UUID, val name: String)

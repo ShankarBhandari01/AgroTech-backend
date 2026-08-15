@@ -20,12 +20,3 @@ data class PermissionEntity(
     @Column("created_at")
     val createdAt: LocalDateTime = LocalDateTime.now()
 )
-
-@Table("role_permissions")
-data class RolePermissionEntity(
-    @Column("role_id")
-    val roleId: UUID,
-
-    @Column("permission_id")
-    val permissionId: UUID
-)

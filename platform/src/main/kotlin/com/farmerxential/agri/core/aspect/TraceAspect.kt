@@ -6,10 +6,6 @@ import org.aspectj.lang.annotation.Aspect
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
-@Target(AnnotationTarget.FUNCTION)
-@Retention(AnnotationRetention.RUNTIME)
-annotation class Trace(val description: String = "")
-
 @Aspect
 @Component
 class TraceAspect {

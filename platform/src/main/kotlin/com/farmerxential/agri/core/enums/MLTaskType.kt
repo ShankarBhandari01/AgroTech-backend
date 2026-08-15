@@ -1,13 +1,5 @@
 package com.farmerxential.agri.core.enums
 
-/** dbValue mirrors the real, lowercase farmer_predictions.status values already in agrotech. */
-enum class PredictionStatus(val dbValue: String) {
-    QUEUED("queued"),
-    RUNNING("running"),
-    COMPLETED("completed"),
-    FAILED("failed")
-}
-
 enum class MLTaskType {
     FARMER_RISK,
     COLDSTART_COORDINATES,

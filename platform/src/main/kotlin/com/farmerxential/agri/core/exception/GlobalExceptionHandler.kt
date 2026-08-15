@@ -12,11 +12,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.bind.support.WebExchangeBindException
 import org.springframework.web.server.ResponseStatusException
 
-class TenantNotFoundException(message: String) : RuntimeException(message)
-class FarmerNotFoundException(message: String) : RuntimeException(message)
-class InvalidCredentialsException(message: String) : RuntimeException(message)
-class MlServiceUnavailableException(message: String) : RuntimeException(message)
-
 @RestControllerAdvice
 class GlobalExceptionHandler {
     private val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java)

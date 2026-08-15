@@ -7,15 +7,6 @@ import org.springframework.data.relational.core.mapping.Table
 import java.time.OffsetDateTime
 import java.util.UUID
 
-/**
- * One notification, one channel, one row.
- *
- * Read-only as far as Spring Data is concerned: every write goes through an explicit statement on
- * the repository. That is not incidental — the insert needs `ON CONFLICT DO NOTHING` for
- * idempotency and the state transitions need to be conditional (`WHERE status = 'PENDING'`) to be
- * safe against the sweeper. `save()` can express neither, so it is never used, and the entity does
- * not implement Persistable to pretend otherwise.
- */
 @Table("notification_outbox")
 data class NotificationOutboxEntity(
     @Id
@@ -43,11 +34,3 @@ data class NotificationOutboxEntity(
     @Column("created_at") val createdAt: OffsetDateTime = OffsetDateTime.now(),
     @Column("updated_at") val updatedAt: OffsetDateTime = OffsetDateTime.now()
 )
-
-/** Terminal and non-terminal states, kept out of string literals scattered through the code. */
-object OutboxStatus {
-    const val PENDING = "PENDING"
-    const val SENDING = "SENDING"
-    const val SENT = "SENT"
-    const val FAILED = "FAILED"
-}

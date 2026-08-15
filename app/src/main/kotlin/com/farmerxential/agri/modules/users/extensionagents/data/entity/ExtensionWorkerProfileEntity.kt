@@ -29,16 +29,3 @@ data class ExtensionWorkerProfileEntity(
     @Column("updated_at")
     val updatedAt: LocalDateTime = LocalDateTime.now()
 )
-
-/** Composite PK (worker_id, specialty_id) — no separate id column, same pattern as UserRoleEntity. */
-@Table("extension_worker_specialties")
-data class ExtensionWorkerSpecialtyEntity(
-    @Column("worker_id")
-    val workerId: UUID,
-
-    @Column("specialty_id")
-    val specialtyId: UUID,
-
-    @Column("created_at")
-    val createdAt: LocalDateTime = LocalDateTime.now()
-)

@@ -4,9 +4,6 @@ import com.farmerxential.agri.modules.roles.domain.model.Role
 import java.time.LocalDateTime
 import java.util.UUID
 
-/** One permission link on a role — `permissionId` is what the UI's permission matrix matches on. */
-data class RolePermissionBrief(val permissionId: UUID, val permissionName: String)
-
 /**
  * A role plus the permissions currently assigned to it. The roles list previously returned bare
  * roles, so the permission matrix couldn't show which boxes were checked (and every toggle tried to

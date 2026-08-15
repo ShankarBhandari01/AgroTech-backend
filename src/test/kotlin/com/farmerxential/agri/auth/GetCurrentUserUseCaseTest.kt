@@ -2,7 +2,7 @@ package com.farmerxential.agri.auth
 
 import com.farmerxential.agri.modules.auth.dto.CurrentUserProjection
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.auth.usecases.GetCurrentUserUseCase
+import com.farmerxential.agri.modules.auth.domain.usecase.GetCurrentUserUseCase
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import io.mockk.coEvery
 import io.mockk.mockk

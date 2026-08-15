@@ -45,7 +45,7 @@ class RegisterUserUseCaseTest {
     private lateinit var farmService: FarmService
     private lateinit var mediaService: com.farmerxential.agri.infra.storage.MediaService
     private lateinit var eventPublisher: org.springframework.context.ApplicationEventPublisher
-    private lateinit var referenceNumberService: com.farmerxential.agri.modules.auth.usecases.ReferenceNumberService
+    private lateinit var referenceNumberService: com.farmerxential.agri.modules.auth.domain.usecase.ReferenceNumberService
     private lateinit var useCase: RegisterUserUseCase
 
     private val tenantIdHeader = "farmerxential-org"

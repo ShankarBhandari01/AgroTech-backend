@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.dashboard.usecase
+package com.farmerxential.agri.modules.dashboard.domain.usecase
 
 import com.farmerxential.agri.modules.dashboard.dto.response.ReportExport
 import org.springframework.stereotype.Component

@@ -1,6 +1,6 @@
 package com.farmerxential.agri.infra.websocket
 
-import com.farmerxential.agri.modules.auth.service.DeviceSessionService
+import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionService
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken

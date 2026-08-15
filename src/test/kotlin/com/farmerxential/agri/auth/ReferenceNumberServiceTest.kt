@@ -1,7 +1,7 @@
 package com.farmerxential.agri.auth
 
 import com.farmerxential.agri.modules.auth.data.repository.ReferenceCounterRepository
-import com.farmerxential.agri.modules.auth.usecases.ReferenceNumberService
+import com.farmerxential.agri.modules.auth.domain.usecase.ReferenceNumberService
 import com.farmerxential.agri.modules.tenant.domain.model.Tenant
 import com.farmerxential.agri.core.enums.TenantStatus
 import com.farmerxential.agri.contracts.tenant.TenantBrief

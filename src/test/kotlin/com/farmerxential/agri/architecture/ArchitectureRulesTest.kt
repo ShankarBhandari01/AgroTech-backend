@@ -140,8 +140,8 @@ class ArchitectureRulesTest {
      */
     private val domainImportsDataBaseline = setOf(
         "modules/auth/domain/usecase/InviteTokenService.kt",
-        "modules/auth/service/DeviceSessionService.kt",
-        "modules/auth/usecases/ReferenceNumberService.kt",
+        "modules/auth/domain/usecase/DeviceSessionService.kt",
+        "modules/auth/domain/usecase/ReferenceNumberService.kt",
         "modules/field/domain/FieldRetentionJob.kt",
         "modules/field/domain/FieldTrackingService.kt",
         "modules/users/domain/usecase/UsersService.kt",
@@ -182,6 +182,40 @@ class ArchitectureRulesTest {
             .toSortedSet()
 
         assertBaseline("foreign data-layer imports", actual, foreignDataBaseline)
+    }
+
+    // ---------------------------------------------------------------- rule 5
+
+    /**
+     * One name per layer. This baseline is empty and must stay that way — it is the whole of what
+     * the alias table used to work around.
+     *
+     * `usecase` is legal beneath `domain/` and `repository`/`entity` beneath `data/`, where they are
+     * sub-layers. The same words as a SIBLING of a layer are the drift this removes — `auth` had
+     * `service/` and `usecases/` next to `domain/`, all three meaning the same thing.
+     */
+    @Test
+    fun `layers have one spelling each`() {
+        val actual = sourceFiles()
+            .filter { it.component.startsWith("modules.") }
+            .flatMap { f ->
+                val segments = f.relPath.split('/').dropLast(1)
+                segments.withIndex().mapNotNull { (i, segment) ->
+                    val parent = segments.getOrNull(i - 1)
+                    val misplaced = when (segment) {
+                        // never a layer name, whatever it is nested in
+                        in BANNED_LAYER_NAMES -> true
+                        // legal as a sub-layer, never as a sibling of one
+                        "usecase" -> parent != "domain"
+                        "repository", "entity" -> parent != "data"
+                        else -> false
+                    }
+                    if (misplaced) "${f.relPath} (directory '$segment')" else null
+                }
+            }
+            .toSortedSet()
+
+        assertBaseline("non-canonical layer directories", actual, emptySet())
     }
 
     // ---------------------------------------------------------------- walker
@@ -258,16 +292,14 @@ class ArchitectureRulesTest {
         // same "must not depend on a feature" rule as the rest of the foundation.
         val FOUNDATION = setOf("core", "infra", "shared", "contracts")
 
-        // `service`, `usecase`, `usecases` and a module-level `repository` are the drifted spellings
-        // still in the tree (auth, dashboard, machinelearning). Mapping them onto the canonical two
-        // means the rules judge where code actually sits, not what its folder happens to be called.
-        val LAYER_ALIASES = mapOf(
-            "service" to "domain",
-            "usecase" to "domain",
-            "usecases" to "domain",
-            "repository" to "data",
-        )
-        val LAYERS = setOf("controller", "domain", "data", "dto") + LAYER_ALIASES.keys
+        val LAYERS = setOf("controller", "domain", "data", "dto")
+
+        /**
+         * Spellings that used to mean one of [LAYERS]. `auth` alone carried `service/`, `usecases/`
+         * and `repository/` alongside `domain/` and `data/`, so the same concept had three names and
+         * new code landed in whichever the author had seen last.
+         */
+        val BANNED_LAYER_NAMES = setOf("service", "services", "usecases", "repositories")
 
         /** `modules/users/farms/...` -> `modules.users`; `core/security/...` -> `core`. */
         fun componentOf(dotted: String): String {
@@ -280,7 +312,6 @@ class ArchitectureRulesTest {
          * nests a second level of the same shape (`users/farms/data/entity/...`), and because the
          * codebase currently carries five competing names for the same layer.
          */
-        fun layerOf(dotted: String): String? =
-            dotted.split('.').firstOrNull { it in LAYERS }?.let { LAYER_ALIASES[it] ?: it }
+        fun layerOf(dotted: String): String? = dotted.split('.').firstOrNull { it in LAYERS }
     }
 }

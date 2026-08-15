@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.auth.usecases
+package com.farmerxential.agri.modules.auth.domain.usecase
 
 import com.farmerxential.agri.modules.auth.data.repository.ReferenceCounterRepository
 import com.farmerxential.agri.modules.auth.domain.model.UserPopulation

@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.dashboard.service
+package com.farmerxential.agri.modules.dashboard.domain.usecase
 
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.dashboard.dto.request.CreateInterventionRequest

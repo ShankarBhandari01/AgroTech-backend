@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.dashboard.usecase
+package com.farmerxential.agri.modules.dashboard.domain.usecase
 
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.alerts.domain.model.Alert

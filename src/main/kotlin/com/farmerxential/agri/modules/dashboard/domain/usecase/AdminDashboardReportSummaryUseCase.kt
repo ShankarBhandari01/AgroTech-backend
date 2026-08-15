@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.dashboard.usecase
+package com.farmerxential.agri.modules.dashboard.domain.usecase
 
 import com.farmerxential.agri.modules.dashboard.dto.response.AlertTrendWeek
 import com.farmerxential.agri.modules.dashboard.dto.response.ReportSummary

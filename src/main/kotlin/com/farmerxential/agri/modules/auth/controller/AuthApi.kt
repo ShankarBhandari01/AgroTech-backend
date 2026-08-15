@@ -9,7 +9,7 @@ import com.farmerxential.agri.contracts.tenant.TenantSignupResponse
 import com.farmerxential.agri.modules.auth.dto.response.CurrentUserResponse
 import com.farmerxential.agri.modules.auth.dto.response.LoginResponse
 import com.farmerxential.agri.modules.auth.dto.response.RefreshTokenResponse
-import com.farmerxential.agri.modules.auth.service.DeviceSessionInfo
+import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionInfo
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid

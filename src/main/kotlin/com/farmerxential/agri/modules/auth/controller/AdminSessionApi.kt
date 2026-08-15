@@ -2,8 +2,8 @@ package com.farmerxential.agri.modules.auth.controller
 
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.Authz
-import com.farmerxential.agri.modules.auth.service.DeviceSessionInfo
-import com.farmerxential.agri.modules.auth.service.OnlineUserInfo
+import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionInfo
+import com.farmerxential.agri.modules.auth.domain.usecase.OnlineUserInfo
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.security.access.prepost.PreAuthorize

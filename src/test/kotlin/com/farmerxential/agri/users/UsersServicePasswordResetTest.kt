@@ -5,7 +5,7 @@ import com.farmerxential.agri.core.utils.PasswordUtils
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.auth.service.DeviceSessionService
+import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionService
 import com.farmerxential.agri.modules.users.domain.usecase.UsersServiceImpl
 import com.farmerxential.agri.modules.users.dto.request.ResetUserPasswordRequest
 import io.mockk.coEvery

@@ -8,7 +8,7 @@ import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.users.officeusers.domain.model.OfficeUserProfile
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.auth.usecases.ReferenceNumberService
+import com.farmerxential.agri.modules.auth.domain.usecase.ReferenceNumberService
 import com.farmerxential.agri.modules.users.officeusers.dto.request.OfficeUserProfileFields
 import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
 import com.farmerxential.agri.contracts.tenant.TenantDirectory

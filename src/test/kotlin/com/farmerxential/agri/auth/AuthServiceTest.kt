@@ -5,9 +5,9 @@ import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.dto.AuthUserProjection
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.auth.service.AuthService
-import com.farmerxential.agri.modules.auth.service.AuthServiceImpl
-import com.farmerxential.agri.modules.auth.service.DeviceSessionService
+import com.farmerxential.agri.modules.auth.domain.usecase.AuthService
+import com.farmerxential.agri.modules.auth.domain.usecase.AuthServiceImpl
+import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionService
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
 import io.mockk.coEvery

@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.machinelearning.usecase
+package com.farmerxential.agri.modules.machinelearning.domain.usecase
 
 import com.farmerxential.agri.modules.machinelearning.dto.request.ColdstartPredictRequest
 import com.farmerxential.agri.modules.machinelearning.dto.response.ColdstartPredictResponse

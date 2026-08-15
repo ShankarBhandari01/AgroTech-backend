@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.dashboard.usecase
+package com.farmerxential.agri.modules.dashboard.domain.usecase
 
 import com.farmerxential.agri.infra.weather.ExternalWeatherApiClient
 import com.farmerxential.agri.modules.dashboard.dto.response.TodayWeatherSummary

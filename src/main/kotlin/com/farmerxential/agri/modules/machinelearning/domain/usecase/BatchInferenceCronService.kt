@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.machinelearning.service
+package com.farmerxential.agri.modules.machinelearning.domain.usecase
 
 import com.farmerxential.agri.infra.ml.FastApiMlClient
 import com.farmerxential.agri.infra.ml.dto.PythonColdstartPayload

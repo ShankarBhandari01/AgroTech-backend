@@ -2,8 +2,8 @@ package com.farmerxential.agri.dashboard
 
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.dashboard.dto.request.CreateInterventionRequest
-import com.farmerxential.agri.modules.dashboard.service.DashboardService
-import com.farmerxential.agri.modules.dashboard.service.DashboardServiceImpl
+import com.farmerxential.agri.modules.dashboard.domain.usecase.DashboardService
+import com.farmerxential.agri.modules.dashboard.domain.usecase.DashboardServiceImpl
 import com.farmerxential.agri.modules.interventions.domain.port.InterventionRepositoryPort
 import io.mockk.coEvery
 import io.mockk.coVerify

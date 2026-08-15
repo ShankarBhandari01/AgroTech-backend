@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.auth.repository
+package com.farmerxential.agri.modules.auth.data.repository
 
 import com.farmerxential.agri.infra.database.entity.UserSessionEntity
 import kotlinx.coroutines.flow.Flow

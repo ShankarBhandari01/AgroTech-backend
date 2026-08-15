@@ -2,9 +2,9 @@ package com.farmerxential.agri.modules.auth.controller.impl
 
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.modules.auth.controller.AdminSessionApi
-import com.farmerxential.agri.modules.auth.service.DeviceSessionInfo
-import com.farmerxential.agri.modules.auth.service.OnlineUserInfo
-import com.farmerxential.agri.modules.auth.service.DeviceSessionService
+import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionInfo
+import com.farmerxential.agri.modules.auth.domain.usecase.OnlineUserInfo
+import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionService
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.web.bind.annotation.*
 

@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.auth.service
+package com.farmerxential.agri.modules.auth.domain.usecase
 
 import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.core.security.TenantContext

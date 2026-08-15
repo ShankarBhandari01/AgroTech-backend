@@ -6,8 +6,8 @@ import com.farmerxential.agri.modules.dashboard.controller.DashboardApi
 import com.farmerxential.agri.modules.dashboard.dto.request.CreateInterventionRequest
 import com.farmerxential.agri.modules.dashboard.dto.request.ExportReportRequest
 import com.farmerxential.agri.modules.dashboard.dto.response.*
-import com.farmerxential.agri.modules.dashboard.service.DashboardService
-import com.farmerxential.agri.modules.dashboard.usecase.*
+import com.farmerxential.agri.modules.dashboard.domain.usecase.DashboardService
+import com.farmerxential.agri.modules.dashboard.domain.usecase.*
 import com.farmerxential.agri.modules.interventions.domain.model.Intervention
 import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.*

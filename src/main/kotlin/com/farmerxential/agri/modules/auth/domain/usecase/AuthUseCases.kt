@@ -1,10 +1,10 @@
-package com.farmerxential.agri.modules.auth.usecases
+package com.farmerxential.agri.modules.auth.domain.usecase
 
-import com.farmerxential.agri.modules.auth.service.AuthService
+import com.farmerxential.agri.modules.auth.domain.usecase.AuthService
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
 import com.farmerxential.agri.modules.auth.dto.response.LoginResponse
 import com.farmerxential.agri.modules.auth.dto.response.RefreshTokenResponse
-import com.farmerxential.agri.modules.auth.service.LoginMeta
+import com.farmerxential.agri.modules.auth.domain.usecase.LoginMeta
 import org.springframework.stereotype.Component
 
 @Component

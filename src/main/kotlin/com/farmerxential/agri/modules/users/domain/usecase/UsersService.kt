@@ -114,7 +114,7 @@ class UsersServiceImpl(
     private val regionRepository: RegionRepositoryPort,
     private val specialtyRepository: SpecialtyRepositoryPort,
     private val permissionChecker: com.farmerxential.agri.core.security.PermissionChecker,
-    private val deviceSessionService: com.farmerxential.agri.modules.auth.service.DeviceSessionService,
+    private val deviceSessionService: com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionService,
     private val mediaService: com.farmerxential.agri.infra.storage.MediaService,
     private val inviteTokenService: com.farmerxential.agri.modules.auth.domain.usecase.InviteTokenService,
     private val tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort,

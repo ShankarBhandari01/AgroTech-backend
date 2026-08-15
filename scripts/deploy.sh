@@ -18,7 +18,11 @@ REGISTRY="${2:?usage: deploy.sh <image> <registry-host>}"
 # they do not own no matter how its group is set. Move them into place as root instead.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 sudo install -m 664 -o root -g root \
-  "$SCRIPT_DIR/docker-compose.prod.yml" "$SCRIPT_DIR/Caddyfile" /opt/agri/
+  "$SCRIPT_DIR/docker-compose.prod.yml" /opt/agri/
+# nginx config is a directory (nginx.conf plus the envsubst template), so it needs its own target.
+sudo install -d -m 755 -o root -g root /opt/agri/nginx
+sudo install -m 664 -o root -g root \
+  "$SCRIPT_DIR/nginx/nginx.conf" "$SCRIPT_DIR/nginx/default.conf.template" /opt/agri/nginx/
 
 cd /opt/agri
 

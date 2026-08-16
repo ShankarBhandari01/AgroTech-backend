@@ -355,7 +355,15 @@ the *same* contract — same durability requirement, same retry semantics, same 
 enclosing transaction. Today there is exactly one (the outbox). Two workloads with different
 contracts is the case where two honest concrete implementations beat one dishonest interface.
 
-### 8. `LISTEN/NOTIFY` to wake the outbox sweeper — **do not build yet**
+### 8. `LISTEN/NOTIFY` to wake the outbox sweeper — **do not build, and not "yet"**
+
+> **Correction, 2026-08-16.** This item was framed as deferred pending a rate trigger. That
+> understates it: there is no case where a wake signal helps. `NotificationDispatcher` attempts
+> delivery INLINE at the moment it writes the row, so a successful send never waits for the sweep.
+> What reaches the sweeper is only what did not resolve inline — a provider that was down, a process
+> that died, or a pending backoff — and waking early on a backoff defeats the spacing that exists to
+> stop hammering a provider that just failed. The original text follows for the throughput argument,
+> which still stands on its own.
 
 **Trigger.** Sustained outbox insert rate above **1 row/second** measured over a week, or a p95
 notification latency complaint. Today: 2 rows total, ever, and the feature ships disabled

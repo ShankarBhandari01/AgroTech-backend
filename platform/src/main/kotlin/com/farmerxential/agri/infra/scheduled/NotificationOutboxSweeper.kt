@@ -24,6 +24,13 @@ import java.time.OffsetDateTime
  * Delivery is attempted inline at dispatch, so the common case is sub-second and the API can report
  * the real outcome. This is the safety net for everything that did not resolve there — the process
  * died, the provider was down, a backoff is pending.
+ *
+ * That is also why there is no wake signal here, and why adding one would not help. A Redis topic
+ * or LISTEN/NOTIFY that swept on insert sounds like the obvious fix for "up to fifteen seconds
+ * late", but nothing waits fifteen seconds: a send that succeeds never reaches this sweep at all.
+ * What does reach it is a provider that was down, a process that died, or a pending backoff — and
+ * for the backoff, waking early is not a fix. It defeats the 30s/1m/2m spacing that exists to stop
+ * hammering a provider which has just failed.
  */
 @Component
 class NotificationOutboxSweeper(

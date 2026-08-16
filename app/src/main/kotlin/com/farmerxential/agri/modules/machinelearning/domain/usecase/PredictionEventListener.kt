@@ -6,6 +6,9 @@ import com.farmerxential.agri.core.events.PredictionCompletedEvent
 import com.farmerxential.agri.core.events.PredictionFailedEvent
 import com.farmerxential.agri.core.events.PredictionStartedEvent
 import com.farmerxential.agri.core.enums.PredictionStatus
+import com.farmerxential.agri.core.notifications.FarmerPendingReview
+import com.farmerxential.agri.core.notifications.HighRiskFarmerDetected
+import com.farmerxential.agri.core.notifications.NotificationDispatcher
 import com.farmerxential.agri.core.security.TenantContext
 import com.farmerxential.agri.infra.ml.dto.PythonMlResponse
 import com.farmerxential.agri.infra.ml.impl.FastApiMlClientImpl
@@ -32,7 +35,8 @@ class PredictionEventListener(
     private val notificationPublisher: RealtimeNotificationPublisher,
     private val predictionRepository: FarmerPredictionRepositoryPort,
     private val farmerRepository: FarmerRepositoryPort,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val notificationDispatcher: NotificationDispatcher
 ) {
     private val logger = LoggerFactory.getLogger(PredictionEventListener::class.java)
 
@@ -153,7 +157,7 @@ class PredictionEventListener(
     }
 
     @EventListener
-    fun handleHighRiskFarmerDetected(event: HighRiskFarmerDetectedEvent) {
+    suspend fun handleHighRiskFarmerDetected(event: HighRiskFarmerDetectedEvent) {
         logger.warn("[ALERT] High Risk Farmer Detected: Farmer=${event.farmerId}, Tenant=${event.tenantId}, RiskScore=${event.riskScore}%")
 
         notificationPublisher.broadcastStatus(
@@ -168,10 +172,39 @@ class PredictionEventListener(
             )
             )
         )
+
+        // The socket reaches whoever is connected right now; the row is what makes the
+        // notification exist for anybody who was not. Both, not either.
+        //
+        // withTenant is what puts app.tenant_id on the connection the insert acquires. Without it
+        // RLS refuses the write and the row silently never appears — the failure mode that looks
+        // exactly like "nothing happened".
+        val tenantUuid = event.tenantId.toUuidOrNull()
+        val farmerUuid = event.farmerId.toUuidOrNull()
+        if (tenantUuid == null || farmerUuid == null) {
+            logger.warn("Skipping inbox dispatch: unparseable ids tenant=${event.tenantId} farmer=${event.farmerId}")
+            return
+        }
+        runCatching {
+            TenantContext.withTenant(event.tenantId) {
+                notificationDispatcher.dispatch(
+                    HighRiskFarmerDetected(
+                        tenantId = tenantUuid,
+                        farmerId = farmerUuid,
+                        riskScore = event.riskScore,
+                        dominantHazard = event.dominantHazard,
+                        recommendedAction = event.recommendedAction
+                        // no farmerName: HighRiskFarmerDetectedEvent does not carry one, and the
+                        // body reads "A farmer crossed..." rather than paying a query for a word
+                        // the deep link makes redundant.
+                    )
+                )
+            }
+        }.onFailure { logger.error("Inbox dispatch failed for high-risk farmer ${event.farmerId}", it) }
     }
 
     @EventListener
-    fun handleFarmerPendingReview(event: FarmerPendingReviewEvent) {
+    suspend fun handleFarmerPendingReview(event: FarmerPendingReviewEvent) {
         logger.info("[REVIEW] Farmer pending review: Farmer=${event.farmerId} (${event.farmerName}), Tenant=${event.tenantId}")
 
         // Targeted to reviewer roles via audienceRoles — the socket layer only delivers it to
@@ -186,6 +219,30 @@ class PredictionEventListener(
                 audienceRoles = listOf("ADMIN", "SUPER_ADMIN", "OWNER")
             )
         )
+
+        // The socket reaches whoever is connected right now; the row is what makes the
+        // notification exist for anybody who was not. Both, not either.
+        //
+        // withTenant is what puts app.tenant_id on the connection the insert acquires. Without it
+        // RLS refuses the write and the row silently never appears — the failure mode that looks
+        // exactly like "nothing happened".
+        val tenantUuid = event.tenantId.toUuidOrNull()
+        val farmerUuid = event.farmerId.toUuidOrNull()
+        if (tenantUuid == null || farmerUuid == null) {
+            logger.warn("Skipping inbox dispatch: unparseable ids tenant=${event.tenantId} farmer=${event.farmerId}")
+            return
+        }
+        runCatching {
+            TenantContext.withTenant(event.tenantId) {
+                notificationDispatcher.dispatch(
+                    FarmerPendingReview(
+                        tenantId = tenantUuid,
+                        farmerId = farmerUuid,
+                        farmerName = event.farmerName
+                    )
+                )
+            }
+        }.onFailure { logger.error("Inbox dispatch failed for pending review ${event.farmerId}", it) }
     }
 
     private fun String.toUuidOrNull(): UUID? = try {

@@ -46,6 +46,9 @@ services:
       SPRING_FLYWAY_URL: jdbc:postgresql://postgres:5432/agrotech
       DB_USER: postgres
       DB_PASSWORD: postgrespassword
+      # Non-superuser app role — see V31/V35. Superusers bypass row-level security.
+      DB_APP_USER: ${DB_APP_USER:-agri_app}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       JWT_SECRET: super-secret-jwt-key-for-farmerxential-platform-2026-high-security

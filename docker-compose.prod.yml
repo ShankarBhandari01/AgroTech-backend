@@ -85,25 +85,32 @@ services:
       STORAGE_BASE_PATH: /data/uploads
     volumes:
       - uploads:/data/uploads
-    # No ports: — Caddy is the only thing that talks to the app, over the compose network.
+    # No ports: — nginx is the only thing that talks to the app, over the compose network.
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
 
-  caddy:
-    image: caddy:2-alpine
+  nginx:
+    image: nginx:1.27-alpine
     restart: always
     ports:
       - "80:80"
       - "443:443"
     environment:
-      # :- substitutes when DOMAIN is unset *or empty*, so an empty line in .env still yields
-      # a valid Caddy site address. ":80" means plain HTTP on the VM's IP with no cert attempt.
-      DOMAIN: ${DOMAIN:-:80}
+      # Rendered into the config by the nginx image's envsubst entrypoint. Empty is fine: an empty
+      # server_name matches any host, which is what IP-only serving needs.
+      DOMAIN: ${DOMAIN:-_}
+      # Substitute ONLY $DOMAIN. The template is full of nginx's own variables — $host, $scheme,
+      # $connection_upgrade — and without this filter envsubst is free to blank any of them that
+      # happens to collide with an environment variable name. The failure would be silent: nginx
+      # would start, and proxied requests would arrive with empty headers.
+      NGINX_ENVSUBST_FILTER: "^DOMAIN$$"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      # Certificates and the ACME webroot, for when TLS is turned on. Empty until then.
+      - letsencrypt:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
     depends_on:
       - app
 
@@ -111,5 +118,5 @@ volumes:
   postgres_data:
   redis_data:
   uploads:
-  caddy_data:
-  caddy_config:
+  letsencrypt:
+  certbot_www:

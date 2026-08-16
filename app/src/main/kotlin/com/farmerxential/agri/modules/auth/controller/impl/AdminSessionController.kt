@@ -1,6 +1,7 @@
 package com.farmerxential.agri.modules.auth.controller.impl
 
 import com.farmerxential.agri.core.dto.ApiResponse
+import com.farmerxential.agri.core.security.CurrentUser
 import com.farmerxential.agri.modules.auth.controller.AdminSessionApi
 import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionInfo
 import com.farmerxential.agri.modules.auth.domain.usecase.OnlineUserInfo
@@ -14,7 +15,7 @@ class AdminSessionController(
 ) : AdminSessionApi {
 
     override suspend fun getActiveSessions(
-        user: com.farmerxential.agri.core.security.CurrentUser
+        user: CurrentUser
     ): ApiResponse<List<DeviceSessionInfo>> {
         return ApiResponse(
             success = true,
@@ -27,7 +28,7 @@ class AdminSessionController(
     // session that user holds (admin logout).
     override suspend fun revokeSession(
         @PathVariable userId: String,
-        user: com.farmerxential.agri.core.security.CurrentUser
+        user: CurrentUser
     ): ApiResponse<Nothing> {
         // This revokes EVERY session the target holds, so aiming it at yourself is an immediate
         // self-logout with no confirmation step. Use POST /auth/logout to end your own session, or
@@ -40,7 +41,7 @@ class AdminSessionController(
     }
 
     override suspend fun getOnlineUsers(
-        user: com.farmerxential.agri.core.security.CurrentUser
+        user: CurrentUser
     ): ApiResponse<List<String>> {
         return ApiResponse(
             success = true,
@@ -50,7 +51,7 @@ class AdminSessionController(
     }
 
     override suspend fun getOnlineUserDetails(
-        user: com.farmerxential.agri.core.security.CurrentUser
+        user: CurrentUser
     ): ApiResponse<List<OnlineUserInfo>> {
         return ApiResponse(
             success = true,

@@ -1,5 +1,6 @@
 package com.farmerxential.agri.modules.auth.controller.impl
 
+import com.farmerxential.agri.contracts.tenant.TenantSignup
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.CurrentTenant
 import com.farmerxential.agri.core.security.JwtTokenProvider
@@ -17,6 +18,7 @@ import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionInfo
 import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionService
 import com.farmerxential.agri.modules.auth.domain.usecase.LoginMeta
 import com.farmerxential.agri.modules.auth.domain.usecase.GetCurrentUserUseCase
+import com.farmerxential.agri.modules.auth.domain.usecase.InviteTokenService
 import com.farmerxential.agri.modules.auth.domain.usecase.LoginUseCase
 import com.farmerxential.agri.modules.auth.domain.usecase.RefreshTokenUseCase
 import com.farmerxential.agri.shared.constants.HttpConstants
@@ -38,8 +40,8 @@ class AuthController(
     private val deviceSessionService: DeviceSessionService,
     private val authUseCase: LoginUseCase,
     private val refreshTokenUseCase: RefreshTokenUseCase,
-    private val tenantSignup: com.farmerxential.agri.contracts.tenant.TenantSignup,
-    private val inviteTokenService: com.farmerxential.agri.modules.auth.domain.usecase.InviteTokenService,
+    private val tenantSignup: TenantSignup,
+    private val inviteTokenService: InviteTokenService,
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
     private val jwtTokenProvider: JwtTokenProvider,
     private val auditLogService: AuditLogService,

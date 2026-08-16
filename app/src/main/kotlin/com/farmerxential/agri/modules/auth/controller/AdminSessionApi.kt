@@ -2,6 +2,7 @@ package com.farmerxential.agri.modules.auth.controller
 
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.Authz
+import com.farmerxential.agri.core.security.CurrentUser
 import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionInfo
 import com.farmerxential.agri.modules.auth.domain.usecase.OnlineUserInfo
 import io.swagger.v3.oas.annotations.Operation
@@ -19,26 +20,26 @@ interface AdminSessionApi {
     @Operation(summary = "Get all active sessions in the caller's tenant")
     @GetMapping("/sessions")
     suspend fun getActiveSessions(
-        user: com.farmerxential.agri.core.security.CurrentUser
+        user: CurrentUser
     ): ApiResponse<List<DeviceSessionInfo>>
 
     @Operation(summary = "Revoke every session for a user (admin force-logout). Cannot target yourself.")
     @DeleteMapping("/sessions/{userId}")
     suspend fun revokeSession(
         @PathVariable userId: String,
-        user: com.farmerxential.agri.core.security.CurrentUser
+        user: CurrentUser
     ): ApiResponse<Nothing>
 
     // Kept returning bare ids: the directory's presence dot does `onlineUsers.includes(id)`.
     @Operation(summary = "Get list of online user IDs in the caller's tenant")
     @GetMapping("/online")
     suspend fun getOnlineUsers(
-        user: com.farmerxential.agri.core.security.CurrentUser
+        user: CurrentUser
     ): ApiResponse<List<String>>
 
     @Operation(summary = "Get online users with identity and device detail (admin Online tab)")
     @GetMapping("/online/users")
     suspend fun getOnlineUserDetails(
-        user: com.farmerxential.agri.core.security.CurrentUser
+        user: CurrentUser
     ): ApiResponse<List<OnlineUserInfo>>
 }

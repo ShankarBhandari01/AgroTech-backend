@@ -21,7 +21,7 @@ import reactor.core.scheduler.Schedulers
  * Every connected client used to receive every tenant's prediction status updates over one
  * shared, unauthenticated sink — any WebSocket client, logged in or not, saw every tenant's job
  * results. The handshake is now rejected before this handler even runs unless it carries a valid
- * JWT (see SecurityConfig's pathMatchers("/notifications").authenticated()), and each session's
+ * JWT (see SecurityConfig's pathMatchers("/ws/notifications").authenticated()), and each session's
  * connecting tenant (read off that same validated Jwt) is derived once and used to filter the
  * shared sink down to that tenant's own events only.
  */

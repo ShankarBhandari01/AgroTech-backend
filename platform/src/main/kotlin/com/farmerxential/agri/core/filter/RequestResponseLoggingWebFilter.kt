@@ -101,6 +101,9 @@ class RequestResponseLoggingWebFilter : WebFilter {
 
     companion object {
         private const val MAX_LOGGED_BYTES = 8 * 1024
-        private val SKIPPED_PATHS = setOf("/notifications", "/actuator/health", "/actuator/prometheus")
+        // "/ws/notifications" is the socket, whose long-lived upgrade has nothing useful to log.
+        // Matched with `contains`, the bare "/notifications" also swallowed every REST call to the
+        // inbox collection — silently excluding a whole resource from request logging.
+        private val SKIPPED_PATHS = setOf("/ws/notifications", "/actuator/health", "/actuator/prometheus")
     }
 }

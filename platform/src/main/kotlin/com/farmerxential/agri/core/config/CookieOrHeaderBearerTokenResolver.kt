@@ -39,7 +39,12 @@ class CookieOrHeaderBearerTokenResolver : ServerAuthenticationConverter {
             return Mono.empty()
         }
 
-        val isWebSocketPath = path.isEmpty() || path == "/" || path.endsWith("/notifications")
+        // "/ws/notifications", NOT "/notifications". This predicate is what allows ?access_token=
+        // in the URL, and it was written when the socket lived on the bare name. When the socket
+        // moved, leaving it here would have handed the REST inbox collection a query-token path —
+        // so GET /api/v1/notifications?access_token=<JWT> would authenticate, putting a live token
+        // into access logs, browser history and Referer headers. It follows the socket.
+        val isWebSocketPath = path.isEmpty() || path == "/" || path.endsWith("/ws/notifications")
         // /files/ joins the tile route for the same reason: an <img src> cannot set an Authorization
         // header, and the access cookie is SameSite=Lax so it is not sent cross-origin from the
         // frontend's domain to this API. Without this every uploaded photo renders as a broken

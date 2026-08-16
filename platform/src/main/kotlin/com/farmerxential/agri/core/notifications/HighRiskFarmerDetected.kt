@@ -1,6 +1,7 @@
 package com.farmerxential.agri.core.notifications
 
 import com.farmerxential.agri.contracts.notification.InboxSeverity
+import com.farmerxential.agri.infra.websocket.NotificationPayload
 import java.util.UUID
 
 /**
@@ -21,7 +22,7 @@ import java.util.UUID
  * does: role targeting cannot express "this farmer and no other". It would need per-user delivery,
  * which does not exist yet.
  *
- * The socket broadcast in PredictionEventListener carries the same audience. The two must agree —
+ * The socket broadcast in DomainEventListener carries the same audience. The two must agree —
  * a notification a user can see in the bell but not receive live, or the reverse, is a bug that
  * looks like flakiness.
  */
@@ -47,5 +48,16 @@ data class HighRiskFarmerDetected(
         get() = "${farmerName ?: "A farmer"} crossed the vulnerability threshold at ${riskScore.toInt()}%" +
             (dominantHazard?.let { " — dominant hazard: $it." } ?: ".")
     override val inboxLink: String get() = "/dashboard/farmers?id=$farmerId"
-    override val inboxAudienceRoles: List<String> get() = listOf("ADMIN", "SUPER_ADMIN", "OWNER")
+    override val audienceRoles: List<String> get() = listOf("ADMIN", "SUPER_ADMIN", "OWNER")
+
+    override fun realtimePayload() = NotificationPayload(
+        status = "HIGH_RISK_FARMER_DETECTED",
+        jobId = farmerId.toString(),
+        tenantId = tenantId.toString(),
+        result = mapOf(
+            "riskScore" to riskScore,
+            "dominantHazard" to dominantHazard,
+            "recommendedAction" to recommendedAction
+        )
+    )
 }

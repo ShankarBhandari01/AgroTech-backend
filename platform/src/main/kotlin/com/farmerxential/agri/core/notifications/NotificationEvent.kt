@@ -1,6 +1,7 @@
 package com.farmerxential.agri.core.notifications
 
 import com.farmerxential.agri.contracts.notification.InboxSeverity
+import com.farmerxential.agri.infra.websocket.NotificationPayload
 import java.util.UUID
 
 sealed interface NotificationEvent {
@@ -33,10 +34,26 @@ sealed interface NotificationEvent {
     val inboxLink: String? get() = null
 
     /**
-     * Who receives an inbox row. EMPTY means every user in the tenant — the same convention
-     * NotificationPayload.audienceRoles already uses for the socket.
+     * Who receives this notification, on EVERY sink it reaches — the inbox rows written for it and
+     * the realtime push alike. EMPTY means every user in the tenant.
+     *
+     * One field, deliberately. This used to be declared twice, once here for the inbox and once as
+     * `NotificationPayload.audienceRoles` at each broadcast site, with nothing linking them. They
+     * diverged: an audit found three of five broadcast sites with no audience at all while their
+     * inbox counterparts were restricted, so every socket in the tenant — farmer logins included —
+     * received other farms' prediction results. Each site looked correct on its own. A producer can
+     * no longer forget the audience because a producer no longer states it.
      */
-    val inboxAudienceRoles: List<String> get() = emptyList()
+    val audienceRoles: List<String> get() = emptyList()
+
+    /**
+     * The live message for this event, or null if it is not pushed over the socket.
+     *
+     * Returning the wire type directly keeps each event's realtime shape in one place instead of
+     * five loose properties. The dispatcher overwrites `audienceRoles` from [audienceRoles] before
+     * publishing, so an event cannot describe one audience here and another above.
+     */
+    fun realtimePayload(): NotificationPayload? = null
 }
 
 /**

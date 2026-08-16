@@ -11,6 +11,7 @@ import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import reactor.core.publisher.Sinks
 import reactor.core.scheduler.Schedulers
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * WebSocket transport for realtime notifications, and the concrete [RealtimeNotificationPublisher].
@@ -32,11 +33,57 @@ class AppNotificationWebSocketHandler(
 ) : RealtimeNotificationPublisher, WebSocketHandler {
     private val logger = LoggerFactory.getLogger(AppNotificationWebSocketHandler::class.java)
 
-    private val sink = Sinks.many().multicast().onBackpressureBuffer<NotificationPayload>()
+    /**
+     * One sink per live session, not one shared sink for the process.
+     *
+     * The shared `multicast().onBackpressureBuffer()` it replaces had two silent failure modes.
+     * It is built with `autoCancel = true`, so it TERMINATED PERMANENTLY the first time the last
+     * subscriber disconnected — every night, when the last person shut their laptop. After that
+     * `tryEmitNext` still returned OK and still logged a broadcast, while every new session
+     * subscribed to an already-completed flux and received nothing until the process restarted.
+     * And its 256-element buffer was shared, drained at the pace of the slowest subscriber, so one
+     * stalled browser tab could throttle and then overflow every other user in the deployment.
+     *
+     * A `unicast` sink per session has neither property: it is created with the session, dies with
+     * it, and its buffer is that session's alone.
+     */
+    private val sessions = ConcurrentHashMap<String, Conn>()
 
     override fun broadcastStatus(payload: NotificationPayload) {
         logger.info("[WS] broadcast tenantId=${payload.tenantId} jobId=${payload.jobId} status=${payload.status}")
-        sink.tryEmitNext(payload)
+        deliverLocally(payload)
+    }
+
+    /**
+     * Fan out to the sessions held by THIS instance.
+     *
+     * Deliberately separate from [broadcastStatus] so that cross-instance delivery, when it is
+     * added, is a change to the publisher and not to the fan-out: `broadcastStatus` publishes to a
+     * Redis topic, and this method becomes the topic's subscriber. Every instance — including the
+     * publishing one — then delivers through one path rather than two.
+     *
+     * The audience is decided HERE, before the payload enters a session's sink, rather than by
+     * filtering a shared stream per subscriber. A session that is not in the audience never sees
+     * the object at all.
+     */
+    private fun deliverLocally(payload: NotificationPayload) {
+        var delivered = 0
+        sessions.forEach { (sessionId, conn) ->
+            if (!conn.accepts(payload)) return@forEach
+            // FAIL_NON_SERIALIZED / FAIL_OVERFLOW are real outcomes, not noise: a session whose
+            // buffer is full is a client that has stopped draining, and silently dropping its
+            // messages is how "the socket is connected but nothing arrives" happens.
+            val result = conn.sink.tryEmitNext(payload)
+            if (result.isSuccess) {
+                delivered++
+                logger.debug("[WS] session={} -> jobId={} status={}", sessionId, payload.jobId, payload.status)
+            } else {
+                logger.warn("[WS] session={} dropped jobId={} ({})", sessionId, payload.jobId, result)
+            }
+        }
+        if (delivered == 0 && sessions.isNotEmpty()) {
+            logger.debug("[WS] no session matched jobId={} audience={}", payload.jobId, payload.audienceRoles)
+        }
     }
 
     // The browser authenticates by connecting with subprotocols ["access_token", <jwt>] (the token
@@ -100,10 +147,13 @@ class AppNotificationWebSocketHandler(
                 } else {
                     Mono.empty()
                 }
-                val output = sink.asFlux()
-                    // Deliver only within the tenant AND to the payload's audience (empty = everyone).
-                    .filter { it.tenantId == ctx.tenantId && (it.audienceRoles.isNullOrEmpty() || it.audienceRoles.any { role -> role in ctx.roles }) }
-                    .doOnNext { logger.info("[WS] session=${session.id} -> jobId=${it.jobId} status=${it.status}") }
+                // This session's own sink, registered before send() subscribes so a payload emitted
+                // during startup is buffered rather than lost. `unicast` because exactly one
+                // subscriber — this session's send pipeline — will ever consume it.
+                val conn = Conn(ctx, Sinks.many().unicast().onBackpressureBuffer())
+                sessions[session.id] = conn
+
+                val output = conn.sink.asFlux()
                     .map { payload -> session.textMessage(objectMapper.writeValueAsString(payload)) }
                 val inbound = session.receive().then()
                 val outbound = session.send(output)
@@ -112,6 +162,10 @@ class AppNotificationWebSocketHandler(
                 // the connection, and `and` cancels the others — so the ticker cannot outlive the socket.
                 markOnline.then(outbound.and(inbound).and(heartbeat))
                     .doFinally {
+                        // Deregister FIRST: a session still in the map after its pipeline has ended
+                        // is one deliverLocally would emit into forever, and its buffer would be
+                        // retained for the life of the process.
+                        sessions.remove(session.id)?.sink?.tryEmitComplete()
                         // Off the event loop too — doFinally runs on the terminating thread.
                         if (!ctx.userId.isNullOrBlank()) {
                             Schedulers.boundedElastic().schedule { presence.markOffline(ctx.tenantId, ctx.userId, session.id) }
@@ -135,4 +189,15 @@ class AppNotificationWebSocketHandler(
 
     /** Per-session delivery context, captured once at connect: tenant, role names, and the user id. */
     private data class SessionCtx(val tenantId: String, val roles: Set<String>, val userId: String?)
+
+    /** One live connection: who it belongs to, and the sink feeding its socket. */
+    private data class Conn(val ctx: SessionCtx, val sink: Sinks.Many<NotificationPayload>) {
+        /**
+         * Same rule as the filter this replaced: the payload's tenant must match, and an empty or
+         * absent audience means everyone in that tenant.
+         */
+        fun accepts(payload: NotificationPayload): Boolean =
+            payload.tenantId == ctx.tenantId &&
+                (payload.audienceRoles.isNullOrEmpty() || payload.audienceRoles.any { it in ctx.roles })
+    }
 }

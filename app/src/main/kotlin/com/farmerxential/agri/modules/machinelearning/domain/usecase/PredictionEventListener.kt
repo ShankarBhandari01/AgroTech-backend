@@ -114,14 +114,22 @@ class PredictionEventListener(
             }
         }
 
-        // Broadcast status update via WebSocket
+        // Broadcast status update via WebSocket.
+        //
+        // audienceRoles is NOT optional here. `result` is the whole PythonMlResponse for one farm —
+        // risk_score_percent, expected_loss_usd, the field id — and an absent audience means every
+        // authenticated socket in the tenant, which includes the tenant's FARMER accounts. A farmer
+        // holding a dashboard login would have received another farm's loss estimate. This is the
+        // same audience the pending-review broadcast already uses, plus the extension workers who
+        // act on the result.
         notificationPublisher.broadcastStatus(
             NotificationPayload(
                 status = PredictionStatus.COMPLETED.dbValue,
                 jobId = event.jobId,
                 tenantId = event.tenantId,
                 taskType = event.taskType,
-                result = event.result
+                result = event.result,
+                audienceRoles = listOf("ADMIN", "SUPER_ADMIN", "OWNER", "EXTENSION_WORKER")
             )
         )
     }

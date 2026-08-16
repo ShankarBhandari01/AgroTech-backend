@@ -4,6 +4,8 @@ import com.farmerxential.agri.modules.machinelearning.data.entity.FarmerPredicti
 import kotlinx.coroutines.flow.Flow
 import org.springframework.data.r2dbc.repository.Query
 import org.springframework.data.repository.kotlin.CoroutineCrudRepository
+import org.springframework.data.r2dbc.repository.Modifying
+import java.time.LocalDateTime
 import org.springframework.stereotype.Repository
 import java.util.UUID
 
@@ -32,4 +34,22 @@ interface FarmerPredictionR2dbcRepository : CoroutineCrudRepository<FarmerPredic
         WHERE tenant_id = :tenantId AND confidence IS NOT NULL
     """)
     suspend fun averageConfidenceByTenant(tenantId: UUID): Double?
+
+    /**
+     * `status NOT IN (terminal)` rather than listing queued/running, deliberately: the table also
+     * holds a legacy `pending` row from a vocabulary PredictionStatus no longer has, and a future
+     * status would be stranded the same way. Naming what is FINISHED is stable; naming what is
+     * in-flight is a list that goes out of date silently.
+     *
+     * Keyed on updated_at, not created_at, so a row the consumer is actively touching is not
+     * reaped mid-flight.
+     */
+    @Modifying
+    @Query("""
+        UPDATE farmer_predictions
+           SET status = 'failed', error_message = :reason, updated_at = now()
+         WHERE status NOT IN ('completed', 'failed')
+           AND updated_at < :cutoff
+    """)
+    suspend fun failStranded(cutoff: LocalDateTime, reason: String): Long
 }

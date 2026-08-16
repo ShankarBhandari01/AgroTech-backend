@@ -6,6 +6,7 @@ import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredicti
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.springframework.stereotype.Component
+import java.time.LocalDateTime
 import java.util.UUID
 
 @Component
@@ -41,4 +42,7 @@ class FarmerPredictionRepositoryAdapter(
         confidence = confidence, executionTimeMs = executionTimeMs, errorMessage = errorMessage,
         createdAt = createdAt, updatedAt = updatedAt
     )
+
+    override suspend fun failStranded(cutoff: LocalDateTime, reason: String): Long =
+        repository.failStranded(cutoff, reason)
 }

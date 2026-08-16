@@ -19,7 +19,7 @@ import java.time.ZoneId
 import java.util.UUID
 import javax.imageio.ImageIO
 import com.farmerxential.agri.infra.storage.FileStoragePort
-import com.farmerxential.agri.infra.storage.FileStorageProperties
+import com.farmerxential.agri.core.config.FileStorageProperties
 import com.farmerxential.agri.modules.media.domain.model.UploadedMedia
 import com.farmerxential.agri.modules.media.domain.port.UploadedMediaRepositoryPort
 import com.farmerxential.agri.modules.media.domain.model.MediaKind

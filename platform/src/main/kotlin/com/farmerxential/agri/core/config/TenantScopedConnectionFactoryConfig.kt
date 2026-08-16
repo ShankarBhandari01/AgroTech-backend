@@ -1,5 +1,6 @@
-package com.farmerxential.agri.infra.database.config
+package com.farmerxential.agri.core.config
 
+import com.farmerxential.agri.infra.database.config.TenantScopedConnectionFactory
 import io.r2dbc.spi.ConnectionFactory
 import org.springframework.beans.factory.config.BeanPostProcessor
 import org.springframework.context.annotation.Configuration

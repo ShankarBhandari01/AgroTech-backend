@@ -1,4 +1,4 @@
-package com.farmerxential.agri.infra.database.config
+package com.farmerxential.agri.core.config
 
 import com.farmerxential.agri.contracts.tenant.TenantStatus
 import com.farmerxential.agri.contracts.tenant.TenantType

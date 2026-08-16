@@ -1,7 +1,7 @@
 package com.farmerxential.agri.infra.storage.impl
 
 import com.farmerxential.agri.infra.storage.FileStoragePort
-import com.farmerxential.agri.infra.storage.FileStorageProperties
+import com.farmerxential.agri.core.config.FileStorageProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.springframework.stereotype.Component

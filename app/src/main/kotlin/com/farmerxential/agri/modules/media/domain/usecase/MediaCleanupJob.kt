@@ -10,7 +10,7 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 import com.farmerxential.agri.infra.storage.FileStoragePort
-import com.farmerxential.agri.infra.storage.FileStorageProperties
+import com.farmerxential.agri.core.config.FileStorageProperties
 import com.farmerxential.agri.modules.media.domain.port.UploadedMediaRepositoryPort
 
 /**

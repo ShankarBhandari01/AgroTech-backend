@@ -1,4 +1,4 @@
-package com.farmerxential.agri.infra.redis
+package com.farmerxential.agri.core.config
 
 import org.redisson.Redisson
 import org.redisson.api.RedissonClient

@@ -1,6 +1,11 @@
 package com.farmerxential.agri.infra.notifications.outbox
 
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.runBlocking
 import com.farmerxential.agri.core.security.TenantContext
 import org.slf4j.LoggerFactory
@@ -44,11 +49,20 @@ class NotificationOutboxSweeper(
                 val due = repository.findDue(BATCH_SIZE).toList()
                 if (due.isEmpty()) return@withPlatformScope
 
-                var sent = 0
-                // Sequential on purpose. Parallel sends would multiply concurrent provider calls and
-                // R2DBC connections from a 50-connection pool shared with every request, to shave
-                // milliseconds off a background job nobody is waiting on.
-                for (row in due) if (outboxService.attempt(row)) sent++
+                // Concurrent, bounded. Safe because `claim` is an atomic compare-and-set
+                // (UPDATE ... WHERE id = ? AND status = 'PENDING', returning the affected count):
+                // exactly one worker can win a row, on this instance or any other. That property
+                // was always there; this just stops leaving it unused.
+                //
+                // Bounded against the R2DBC pool (max-size 50, shared with every request), not
+                // against the batch size. Eight senders is a batch of 50 in roughly seven rounds
+                // instead of fifty, while never holding more than eight of those connections.
+                val permits = Semaphore(SEND_CONCURRENCY)
+                val sent = coroutineScope {
+                    due.map { row ->
+                        async { if (permits.withPermit { outboxService.attempt(row) }) 1 else 0 }
+                    }.awaitAll().sum()
+                }
                 logger.info("Notification sweep: {} due, {} sent", due.size, sent)
               }
             }.onFailure { logger.error("Notification sweep failed: ${it.message}", it) }
@@ -76,6 +90,13 @@ class NotificationOutboxSweeper(
 
     private companion object {
         const val BATCH_SIZE = 50
+
+        /**
+         * Bounded against the R2DBC pool (max-size 50), which every HTTP request also draws from —
+         * not against BATCH_SIZE. A background job nobody is waiting on must not be able to starve
+         * the request path, which is the constraint that made this sequential in the first place.
+         */
+        const val SEND_CONCURRENCY = 8
         const val STUCK_AFTER_MINUTES = 2L
         const val SENT_RETENTION_DAYS = 7L
         const val FAILED_RETENTION_DAYS = 30L

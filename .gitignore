@@ -16,3 +16,6 @@ build/
 
 *.log
 data/uploads
+
+# Kotlin toolchain scratch (K2 build services), not build output
+.kotlin/

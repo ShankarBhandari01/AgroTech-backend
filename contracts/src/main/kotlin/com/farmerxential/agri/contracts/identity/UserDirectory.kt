@@ -13,4 +13,11 @@ interface UserDirectory {
 
     /** One person, for the callers that genuinely have a single id — notifications, mostly. */
     suspend fun findById(id: UUID): UserBrief?
+
+    /**
+     * Everyone in [tenantId] holding at least one of [roles], for fanning a notification out to an
+     * audience. An EMPTY collection means every user in the tenant — matching the convention
+     * NotificationPayload.audienceRoles already uses, where null or empty is "everyone".
+     */
+    suspend fun findByRolesInTenant(tenantId: UUID, roles: Collection<String>): List<UserBrief>
 }

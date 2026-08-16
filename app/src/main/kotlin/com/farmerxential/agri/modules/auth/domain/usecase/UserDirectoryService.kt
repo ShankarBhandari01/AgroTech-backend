@@ -25,6 +25,9 @@ class UserDirectoryService(
     override suspend fun findAllById(ids: Collection<UUID>): List<UserBrief> =
         users.findAllById(ids).toList().mapNotNull { it.toBrief() }
 
+    override suspend fun findByRolesInTenant(tenantId: UUID, roles: Collection<String>): List<UserBrief> =
+        users.findAllByTenantAndRoles(tenantId, roles).toList().mapNotNull { it.toBrief() }
+
     private fun com.farmerxential.agri.modules.auth.domain.model.User.toBrief(): UserBrief? =
         id?.let { UserBrief(id = it, firstName = firstName, lastName = lastName, email = email, phone = phone) }
 }

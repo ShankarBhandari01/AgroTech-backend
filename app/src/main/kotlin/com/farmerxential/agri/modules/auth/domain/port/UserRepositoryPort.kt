@@ -13,6 +13,8 @@ interface UserRepositoryPort {
     suspend fun findByTenantIdAndEmail(tenantId: UUID, email: String): User?
     suspend fun findByTenantIdAndPhone(tenantId: UUID, phone: String): User?
     fun findAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, sortBy: String?, minRisk: Double?, createdBy: UUID?, verificationStatus: String?, limit: Int, offset: Int): Flow<User>
+    /** Users in the tenant holding any of [roles]; an empty collection means all of them. */
+    fun findAllByTenantAndRoles(tenantId: UUID, roles: Collection<String>): Flow<User>
     suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, minRisk: Double?, createdBy: UUID?, verificationStatus: String?): Long
     suspend fun countByTenantId(tenantId: UUID): Long
     /** All directory stat-card counts in one query, keyed by metric ('total','active','disabled','pendingReview','role:<NAME>'). */

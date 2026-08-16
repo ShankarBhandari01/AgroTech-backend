@@ -131,4 +131,31 @@ interface UserR2dbcRepository : CoroutineCrudRepository<UserEntity, UUID> {
     fun getUserStats(tenantId: UUID): Flow<UserStatCountProjection>
 
     suspend fun deleteAllByTenantId(tenantId: UUID)
+
+    /**
+     * The audience behind a fanned-out notification.
+     *
+     * `:roles` arrives as a Postgres array so one query covers any number of role names; the
+     * `cardinality(...) = 0` arm is what makes an empty array mean "everyone in the tenant"
+     * rather than "nobody", which is the convention audienceRoles already uses elsewhere.
+     *
+     * DISTINCT because user_roles is many-to-many: a user who is both ADMIN and OWNER must appear
+     * once, or they get two copies of every notification.
+     */
+    @Query(
+        """
+        SELECT DISTINCT u.* FROM users u
+        WHERE u.tenant_id = :tenantId
+          AND u.status = 'active'
+          AND (
+                cardinality(:roles) = 0
+                OR EXISTS (
+                    SELECT 1 FROM user_roles ur
+                    JOIN roles r ON r.id = ur.role_id
+                    WHERE ur.user_id = u.id AND r.name = ANY(:roles)
+                )
+              )
+        """
+    )
+    fun findAllByTenantAndRoles(tenantId: UUID, roles: Array<String>): Flow<UserEntity>
 }

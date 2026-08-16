@@ -65,6 +65,9 @@ class UserRepositoryAdapter(
     override fun findAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, sortBy: String?, minRisk: Double?, createdBy: UUID?, verificationStatus: String?, limit: Int, offset: Int): Flow<User> =
         repository.findAllByTenantFiltered(tenantId, status, role, search, sortBy, minRisk, createdBy, verificationStatus, limit, offset).map { it.toDomain() }
 
+    override fun findAllByTenantAndRoles(tenantId: UUID, roles: Collection<String>): Flow<User> =
+        repository.findAllByTenantAndRoles(tenantId, roles.toTypedArray()).map { it.toDomain() }
+
     override suspend fun countAllByTenantFiltered(tenantId: UUID, status: String?, role: String?, search: String?, minRisk: Double?, createdBy: UUID?, verificationStatus: String?): Long =
         repository.countAllByTenantFiltered(tenantId, status, role, search, minRisk, createdBy, verificationStatus)
 

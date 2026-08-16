@@ -7,14 +7,14 @@ import java.util.UUID
  * implementation ever touches a repository — that is what keeps channels stateless and trivially
  * testable, and what stops a provider adapter from quietly issuing queries per message.
  *
- * [userId] == null means "fan out to these roles in this tenant", which EMAIL and SMS cannot
- * honour — both report false from [NotificationChannel.canDeliver] for such a recipient. Realtime
- * delivery, which can, is a sink on the dispatcher rather than a channel.
+ * [userId] == null means the notification is audience-targeted rather than addressed to one
+ * person. EMAIL and SMS cannot honour that — both report false from [NotificationChannel.canDeliver]
+ * for such a recipient. The audience itself lives on the event, not here: this type carries the
+ * resolved destination for a channel that needs one, and the roles never reached a channel.
  */
 data class Recipient(
     val tenantId: UUID,
     val userId: UUID?,
     val email: String?,
-    val phone: String?,
-    val audienceRoles: List<String> = emptyList()
+    val phone: String?
 )

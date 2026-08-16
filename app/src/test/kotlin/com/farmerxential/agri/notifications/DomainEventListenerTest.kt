@@ -6,7 +6,7 @@ import com.farmerxential.agri.core.notifications.FarmerPendingReview
 import com.farmerxential.agri.core.notifications.HighRiskFarmerDetected
 import com.farmerxential.agri.core.notifications.NotificationDispatcher
 import com.farmerxential.agri.core.notifications.NotificationEvent
-import com.farmerxential.agri.modules.machinelearning.domain.usecase.PredictionEventListener
+import com.farmerxential.agri.modules.machinelearning.domain.usecase.DomainEventListener
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -25,13 +25,13 @@ import java.util.UUID
  * restricted. These tests pin the property that replaced that: one dispatch per event, carrying one
  * audience, with the realtime shape hanging off the event rather than off the call site.
  */
-class PredictionEventListenerInboxTest {
+class DomainEventListenerInboxTest {
 
     private val dispatcher: NotificationDispatcher = mockk(relaxed = true)
     private val tenantId = UUID.randomUUID()
     private val farmerId = UUID.randomUUID()
 
-    private val listener = PredictionEventListener(
+    private val listener = DomainEventListener(
         predictionRepository = mockk(relaxed = true),
         farmerRepository = mockk(relaxed = true),
         objectMapper = ObjectMapper(),

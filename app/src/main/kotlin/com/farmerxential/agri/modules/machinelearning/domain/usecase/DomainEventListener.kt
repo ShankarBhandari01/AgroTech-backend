@@ -27,19 +27,33 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 /**
- * Event-driven listener handling all side-effects of prediction job lifecycles:
- * 1. Database persistence (Postgres farmer_predictions & farmer_profiles row updates via R2DBC).
- * 2. Real-time WebSocket broadcasting to connected tenant users.
- * 3. High-risk alert detection and logging.
+ * The single consumer of `core.events` — every type in that package is handled here, which is what
+ * the name is meant to let you verify at a glance.
+ *
+ * It is no longer only about predictions, which is why it is no longer called
+ * PredictionEventListener: FarmerPendingReviewEvent is published by the users module when somebody
+ * registers, and has nothing to do with the model.
+ *
+ * Two side effects per event, in this order and deliberately not conditional on each other:
+ *   1. persistence — farmer_predictions and farmer_profiles, via R2DBC;
+ *   2. one notification dispatch, which the dispatcher fans out to the inbox, the socket and the
+ *      outbox from a single audience declared on the event.
+ *
+ * It builds no NotificationPayload and holds no RealtimeNotificationPublisher. It used to do both,
+ * and stating the audience twice per event is how three of five broadcasts ended up with none.
+ *
+ * NOTE on placement: this sits under modules/machinelearning because four of the five events are
+ * ML-derived, but it also handles a users-module event. Moving it would add feature edges the
+ * architecture ledger would have to absorb, so it stays put — flagged rather than churned.
  */
 @Component
-class PredictionEventListener(
+class DomainEventListener(
     private val predictionRepository: FarmerPredictionRepositoryPort,
     private val farmerRepository: FarmerRepositoryPort,
     private val objectMapper: ObjectMapper,
     private val notificationDispatcher: NotificationDispatcher
 ) {
-    private val logger = LoggerFactory.getLogger(PredictionEventListener::class.java)
+    private val logger = LoggerFactory.getLogger(DomainEventListener::class.java)
 
     @EventListener
     suspend fun handlePredictionStarted(event: PredictionStartedEvent) {
@@ -49,15 +63,13 @@ class PredictionEventListener(
     private suspend fun onPredictionStarted(event: PredictionStartedEvent) {
         logger.info("[EVENT] Prediction started: Job=${event.jobId}, Tenant=${event.tenantId}, Task=${event.taskType}")
 
-        val predictionId = event.jobId.toUuidOrNull() ?: return
-        val prediction = predictionRepository.findById(predictionId) ?: return
-
-        predictionRepository.save(
-            prediction.copy(
-                status = PredictionStatus.RUNNING.dbValue,
-                updatedAt = LocalDateTime.now()
-            )
-        )
+        // Bookkeeping first, then the notification — but the notification is NOT conditional on it.
+        // Both statements below used to sit inline, and their `?: return` guards returned from the
+        // whole handler: an unparseable job id or a missing prediction row silently skipped the
+        // dispatch, leaving whoever was watching the dashboard on a spinner that never resolved.
+        // A row we cannot find is a data problem; the job still finished, and saying so is still
+        // true.
+        recordStarted(event)
 
         dispatchQuietly(event.tenantId) { tenantUuid ->
             PredictionRunning(tenantId = tenantUuid, jobId = event.jobId, taskType = event.taskType)
@@ -72,56 +84,14 @@ class PredictionEventListener(
     private suspend fun onPredictionCompleted(event: PredictionCompletedEvent) {
         logger.info("[EVENT] Prediction completed: Job=${event.jobId}, Tenant=${event.tenantId}, Task=${event.taskType}")
 
-        val predictionId = event.jobId.toUuidOrNull() ?: return
-        val prediction = predictionRepository.findById(predictionId) ?: return
+        // Bookkeeping first, then the notification — but the notification is NOT conditional on it.
+        // Both statements below used to sit inline, and their `?: return` guards returned from the
+        // whole handler: an unparseable job id or a missing prediction row silently skipped the
+        // dispatch, leaving whoever was watching the dashboard on a spinner that never resolved.
+        // A row we cannot find is a data problem; the job still finished, and saying so is still
+        // true.
+        recordCompleted(event)
 
-        val degraded = event.result.status == FastApiMlClientImpl.FALLBACK
-        val riskScorePercent = event.result.risk_score_percent
-
-        // 1. Persist to farmer_predictions table.
-        // `confidence` now carries the combined hazard probability, a calibrated quantity, rather
-        // than risk_score/100 — which is a loss *rate* and was only ever in that column because
-        // nothing better existed. `modelVersion` comes from the artifact that produced the result
-        // instead of the hardcoded "v1.0", so a stored row is traceable to a specific model.
-        predictionRepository.save(
-            prediction.copy(
-                status = PredictionStatus.COMPLETED.dbValue,
-                result = Json.of(objectMapper.writeValueAsString(event.result)),
-                confidence = event.result.confidence,
-                modelVersion = event.result.model_version ?: prediction.modelVersion,
-                executionTimeMs = event.executionTimeMs,
-                updatedAt = LocalDateTime.now()
-            )
-        )
-
-        // Persist updated vulnerability_score into farmer_profiles table.
-        // Skipped on a degraded result: the fallback carries no score, and writing a placeholder
-        // into farmer_profiles makes an outage indistinguishable from a real low-risk assessment.
-        val targetFarmerId = prediction.farmerId ?: prediction.entityId?.toUuidOrNull()
-        if (targetFarmerId != null && riskScorePercent != null && !degraded) {
-            try {
-                val farmer = farmerRepository.findByUserId(targetFarmerId) ?: farmerRepository.findById(targetFarmerId)
-                if (farmer != null) {
-                    farmerRepository.update(farmer.copy(vulnerabilityScore = riskScorePercent, updatedAt = LocalDateTime.now()))
-                    logger.info("[EVENT] Successfully updated farmer_profiles vulnerability_score=${riskScorePercent}% for farmer=${farmer.userId}")
-                }
-            } catch (e: Exception) {
-                logger.error("[EVENT] Failed to update farmer_profiles vulnerability_score for farmer=$targetFarmerId: ${e.message}")
-            }
-        }
-
-        // Broadcast status update via WebSocket.
-        //
-        // audienceRoles is NOT optional here. `result` is the whole PythonMlResponse for one farm —
-        // risk_score_percent, expected_loss_usd, the field id — and an absent audience means every
-        // authenticated socket in the tenant, which includes the tenant's FARMER accounts. A farmer
-        // holding a dashboard login would have received another farm's loss estimate.
-        //
-        // Admins of that tenant only, matching the high-risk alert. A model's loss estimate for a
-        // named holding is the organisation's assessment of one of its farmers; who is told and
-        // what they are asked to do about it is the admin's call to route, not something a field
-        // worker reads unprompted. The tenant half is structural — delivery requires the payload's
-        // tenant to match the session's.
         dispatchQuietly(event.tenantId) { tenantUuid ->
             PredictionCompleted(
                 tenantId = tenantUuid,
@@ -140,16 +110,13 @@ class PredictionEventListener(
     private suspend fun onPredictionFailed(event: PredictionFailedEvent) {
         logger.error("[EVENT] Prediction failed: Job=${event.jobId}, Tenant=${event.tenantId}, Task=${event.taskType}, Error=${event.error}")
 
-        val predictionId = event.jobId.toUuidOrNull() ?: return
-        val prediction = predictionRepository.findById(predictionId) ?: return
-
-        predictionRepository.save(
-            prediction.copy(
-                status = PredictionStatus.FAILED.dbValue,
-                errorMessage = event.error,
-                updatedAt = LocalDateTime.now()
-            )
-        )
+        // Bookkeeping first, then the notification — but the notification is NOT conditional on it.
+        // Both statements below used to sit inline, and their `?: return` guards returned from the
+        // whole handler: an unparseable job id or a missing prediction row silently skipped the
+        // dispatch, leaving whoever was watching the dashboard on a spinner that never resolved.
+        // A row we cannot find is a data problem; the job still finished, and saying so is still
+        // true.
+        recordFailed(event)
 
         dispatchQuietly(event.tenantId) { tenantUuid ->
             PredictionFailed(
@@ -224,6 +191,87 @@ class PredictionEventListener(
                 )
             }
         }.onFailure { logger.error("Inbox dispatch failed for pending review ${event.farmerId}", it) }
+    }
+
+    private suspend fun recordStarted(event: PredictionStartedEvent) {
+
+        val predictionId = event.jobId.toUuidOrNull() ?: return
+        val prediction = predictionRepository.findById(predictionId) ?: return
+
+        predictionRepository.save(
+            prediction.copy(
+                status = PredictionStatus.RUNNING.dbValue,
+                updatedAt = LocalDateTime.now()
+            )
+        )
+    }
+
+    private suspend fun recordCompleted(event: PredictionCompletedEvent) {
+
+        val predictionId = event.jobId.toUuidOrNull() ?: return
+        val prediction = predictionRepository.findById(predictionId) ?: return
+
+        val degraded = event.result.status == FastApiMlClientImpl.FALLBACK
+        val riskScorePercent = event.result.risk_score_percent
+
+        // 1. Persist to farmer_predictions table.
+        // `confidence` now carries the combined hazard probability, a calibrated quantity, rather
+        // than risk_score/100 — which is a loss *rate* and was only ever in that column because
+        // nothing better existed. `modelVersion` comes from the artifact that produced the result
+        // instead of the hardcoded "v1.0", so a stored row is traceable to a specific model.
+        predictionRepository.save(
+            prediction.copy(
+                status = PredictionStatus.COMPLETED.dbValue,
+                result = Json.of(objectMapper.writeValueAsString(event.result)),
+                confidence = event.result.confidence,
+                modelVersion = event.result.model_version ?: prediction.modelVersion,
+                executionTimeMs = event.executionTimeMs,
+                updatedAt = LocalDateTime.now()
+            )
+        )
+
+        // Persist updated vulnerability_score into farmer_profiles table.
+        // Skipped on a degraded result: the fallback carries no score, and writing a placeholder
+        // into farmer_profiles makes an outage indistinguishable from a real low-risk assessment.
+        val targetFarmerId = prediction.farmerId ?: prediction.entityId?.toUuidOrNull()
+        if (targetFarmerId != null && riskScorePercent != null && !degraded) {
+            try {
+                val farmer = farmerRepository.findByUserId(targetFarmerId) ?: farmerRepository.findById(targetFarmerId)
+                if (farmer != null) {
+                    farmerRepository.update(farmer.copy(vulnerabilityScore = riskScorePercent, updatedAt = LocalDateTime.now()))
+                    logger.info("[EVENT] Successfully updated farmer_profiles vulnerability_score=${riskScorePercent}% for farmer=${farmer.userId}")
+                }
+            } catch (e: Exception) {
+                logger.error("[EVENT] Failed to update farmer_profiles vulnerability_score for farmer=$targetFarmerId: ${e.message}")
+            }
+        }
+
+        // Broadcast status update via WebSocket.
+        //
+        // audienceRoles is NOT optional here. `result` is the whole PythonMlResponse for one farm —
+        // risk_score_percent, expected_loss_usd, the field id — and an absent audience means every
+        // authenticated socket in the tenant, which includes the tenant's FARMER accounts. A farmer
+        // holding a dashboard login would have received another farm's loss estimate.
+        //
+        // Admins of that tenant only, matching the high-risk alert. A model's loss estimate for a
+        // named holding is the organisation's assessment of one of its farmers; who is told and
+        // what they are asked to do about it is the admin's call to route, not something a field
+        // worker reads unprompted. The tenant half is structural — delivery requires the payload's
+        // tenant to match the session's.
+    }
+
+    private suspend fun recordFailed(event: PredictionFailedEvent) {
+
+        val predictionId = event.jobId.toUuidOrNull() ?: return
+        val prediction = predictionRepository.findById(predictionId) ?: return
+
+        predictionRepository.save(
+            prediction.copy(
+                status = PredictionStatus.FAILED.dbValue,
+                errorMessage = event.error,
+                updatedAt = LocalDateTime.now()
+            )
+        )
     }
 
     /**

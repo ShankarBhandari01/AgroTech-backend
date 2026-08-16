@@ -204,7 +204,10 @@ class NotificationDispatcher(
             fromName = message.fromName,
             replyTo = message.replyTo,
             body = message.body,
-            payload = message.data.takeIf { it.isNotEmpty() }?.let { objectMapper.writeValueAsString(it) },
+            // Always null today. RenderedMessage carried a `data` map for this column that no
+            // template ever populated — it was written for the WEBSOCKET channel that never
+            // existed. The column stays for a template that wants it; the dead field does not.
+            payload = null,
             status = status,
             lastError = error,
             dedupeKey = event.dedupeKey

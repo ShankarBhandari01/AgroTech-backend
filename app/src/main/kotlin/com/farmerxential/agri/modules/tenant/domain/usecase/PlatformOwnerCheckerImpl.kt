@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.auth.domain.usecase
+package com.farmerxential.agri.modules.tenant.domain.usecase
 
 import com.farmerxential.agri.contracts.tenant.TenantType
 import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort

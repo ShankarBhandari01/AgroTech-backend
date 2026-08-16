@@ -16,6 +16,5 @@ data class RenderedMessage(
      * Where a reply goes: the organisation's own contact address. This is how a tenant's email is
      * used without forging the sender — a reply reaches them rather than a no-reply mailbox.
      */
-    val replyTo: String? = null,
-    val data: Map<String, Any?> = emptyMap()
+    val replyTo: String? = null
 )

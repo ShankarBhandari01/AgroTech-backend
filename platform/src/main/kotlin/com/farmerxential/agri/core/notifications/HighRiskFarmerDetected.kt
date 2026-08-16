@@ -22,7 +22,7 @@ import java.util.UUID
  * does: role targeting cannot express "this farmer and no other". It would need per-user delivery,
  * which does not exist yet.
  *
- * The socket broadcast in PredictionEventListener carries the same audience. The two must agree —
+ * The socket broadcast in DomainEventListener carries the same audience. The two must agree —
  * a notification a user can see in the bell but not receive live, or the reverse, is a bug that
  * looks like flakiness.
  */

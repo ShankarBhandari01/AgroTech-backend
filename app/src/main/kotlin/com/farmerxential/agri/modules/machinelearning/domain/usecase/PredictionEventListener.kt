@@ -63,7 +63,11 @@ class PredictionEventListener(
                 status = PredictionStatus.RUNNING.dbValue,
                 jobId = event.jobId,
                 tenantId = event.tenantId,
-                taskType = event.taskType
+                taskType = event.taskType,
+                // Admins only, like the rest of this job's lifecycle. Progress on a named job is
+                // still information about one tenant's farm — leaving it open would let a farmer
+                // watch another holding being assessed even if the result is withheld.
+                audienceRoles = ADMIN_AUDIENCE
             )
         )
     }
@@ -119,9 +123,13 @@ class PredictionEventListener(
         // audienceRoles is NOT optional here. `result` is the whole PythonMlResponse for one farm —
         // risk_score_percent, expected_loss_usd, the field id — and an absent audience means every
         // authenticated socket in the tenant, which includes the tenant's FARMER accounts. A farmer
-        // holding a dashboard login would have received another farm's loss estimate. This is the
-        // same audience the pending-review broadcast already uses, plus the extension workers who
-        // act on the result.
+        // holding a dashboard login would have received another farm's loss estimate.
+        //
+        // Admins of that tenant only, matching the high-risk alert. A model's loss estimate for a
+        // named holding is the organisation's assessment of one of its farmers; who is told and
+        // what they are asked to do about it is the admin's call to route, not something a field
+        // worker reads unprompted. The tenant half is structural — delivery requires the payload's
+        // tenant to match the session's.
         notificationPublisher.broadcastStatus(
             NotificationPayload(
                 status = PredictionStatus.COMPLETED.dbValue,
@@ -129,7 +137,7 @@ class PredictionEventListener(
                 tenantId = event.tenantId,
                 taskType = event.taskType,
                 result = event.result,
-                audienceRoles = listOf("ADMIN", "SUPER_ADMIN", "OWNER", "EXTENSION_WORKER")
+                audienceRoles = ADMIN_AUDIENCE
             )
         )
     }
@@ -159,7 +167,10 @@ class PredictionEventListener(
                 jobId = event.jobId,
                 tenantId = event.tenantId,
                 taskType = event.taskType,
-                error = event.error
+                error = event.error,
+                // Admins only. A failure names the job and carries the error text, and a farmer
+                // has nothing to do with either — the person who retries it is the admin.
+                audienceRoles = ADMIN_AUDIENCE
             )
         )
     }
@@ -185,7 +196,7 @@ class PredictionEventListener(
                 // tenant to match the session's. Must stay in step with
                 // HighRiskFarmerDetected.inboxAudienceRoles; the bell and the socket disagreeing
                 // reads as flakiness rather than as a rule.
-                audienceRoles = listOf("ADMIN", "SUPER_ADMIN", "OWNER")
+                audienceRoles = ADMIN_AUDIENCE
             )
         )
 
@@ -232,7 +243,7 @@ class PredictionEventListener(
                 tenantId = event.tenantId,
                 taskType = "FARMER_REVIEW",
                 result = mapOf("farmerId" to event.farmerId, "farmerName" to event.farmerName),
-                audienceRoles = listOf("ADMIN", "SUPER_ADMIN", "OWNER")
+                audienceRoles = ADMIN_AUDIENCE
             )
         )
 
@@ -259,6 +270,22 @@ class PredictionEventListener(
                 )
             }
         }.onFailure { logger.error("Inbox dispatch failed for pending review ${event.farmerId}", it) }
+    }
+
+    private companion object {
+        /**
+         * Every realtime message this listener sends goes to the administrators of the tenant the
+         * farm belongs to, and nobody else. One constant rather than five literals so they cannot
+         * drift apart — an audience that is right on four call sites and absent on the fifth is
+         * exactly how a farmer ends up seeing another holding's risk score, and it was absent on
+         * three of them until this was written down.
+         *
+         * There is no farmer portal yet. When there is, a farmer should see alerts about their OWN
+         * farm — which role targeting cannot express, and which the per-session registry in
+         * AppNotificationWebSocketHandler already carries the user id for. Add a per-user listener
+         * then. Do NOT widen this list to FARMER: that would show every farmer everyone else's.
+         */
+        val ADMIN_AUDIENCE = listOf("ADMIN", "SUPER_ADMIN", "OWNER")
     }
 
     private fun String.toUuidOrNull(): UUID? = try {

@@ -2,6 +2,7 @@ package com.farmerxential.agri.core.notifications
 
 import com.farmerxential.agri.contracts.notification.InboxEntry
 import com.farmerxential.agri.contracts.notification.NotificationInboxWriter
+import com.farmerxential.agri.infra.websocket.RealtimeNotificationPublisher
 import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxR2dbcRepository
 import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxService
 import com.farmerxential.agri.infra.notifications.outbox.OutboxStatus
@@ -52,7 +53,8 @@ class NotificationDispatcher(
     private val repository: NotificationOutboxR2dbcRepository,
     private val outboxService: NotificationOutboxService,
     private val objectMapper: ObjectMapper,
-    private val inbox: NotificationInboxWriter
+    private val inbox: NotificationInboxWriter,
+    private val realtime: RealtimeNotificationPublisher
 ) {
     private val logger = LoggerFactory.getLogger(NotificationDispatcher::class.java)
 
@@ -61,6 +63,7 @@ class NotificationDispatcher(
         // for external providers that fail transiently; this is a local INSERT into the same
         // database as the row the notification is about. It either commits or it does not.
         writeInbox(event)
+        publishRealtime(event)
 
         val userId = event.targetUserId()
         val user = userId?.let { users.findById(it) }
@@ -97,18 +100,34 @@ class NotificationDispatcher(
     /**
      * Fan out to the audience. Resolved ONCE, here, so the recipient list is frozen at dispatch —
      * a later role change must not retroactively add or remove somebody's history.
+     *
+     * Push the live copy, if this event has one.
+     *
+     * The audience is overwritten from the event rather than trusted from the payload, so an event
+     * cannot describe one audience to the inbox and a different one to the socket. That divergence
+     * is the whole reason producers no longer build payloads themselves.
+     *
+     * Best-effort by design and NOT routed through the outbox: there is no provider to retry
+     * against, and re-sending in thirty seconds would reach a different set of connected people.
+     * The inbox row written above is what makes a missed push recoverable.
      */
+    private fun publishRealtime(event: NotificationEvent) {
+        val payload = event.realtimePayload() ?: return
+        runCatching { realtime.broadcastStatus(payload.copy(audienceRoles = event.audienceRoles)) }
+            .onFailure { logger.error("Realtime publish failed for {}: {}", event.dedupeKey, it.message, it) }
+    }
+
     private suspend fun writeInbox(event: NotificationEvent) {
         if (!event.writesToInbox) return
 
-        val recipients = runCatching { users.findByRolesInTenant(event.tenantId, event.inboxAudienceRoles) }
+        val recipients = runCatching { users.findByRolesInTenant(event.tenantId, event.audienceRoles) }
             .getOrElse {
                 logger.error("Could not resolve inbox audience for {}: {}", event.dedupeKey, it.message)
                 return
             }
 
         if (recipients.isEmpty()) {
-            logger.warn("No inbox recipients for {} (roles={})", event.dedupeKey, event.inboxAudienceRoles)
+            logger.warn("No inbox recipients for {} (roles={})", event.dedupeKey, event.audienceRoles)
             return
         }
 
@@ -147,7 +166,12 @@ class NotificationDispatcher(
             }
             // Inbox-only events: never routed through this transactional outbox. A future task
             // dispatches these via the inbox writer instead of NotificationDispatcher.dispatch.
-            is FarmerPendingReview, is HighRiskFarmerDetected -> emptyList()
+            // Realtime-only events. No external provider is involved, so the outbox — which exists
+            // to retry a provider that failed transiently — has nothing to do for them. dispatch()
+            // treats an empty channel list as success when writesToInbox or a realtime payload is
+            // present, rather than as a NO_CHANNEL dead letter.
+            is FarmerPendingReview, is HighRiskFarmerDetected,
+            is PredictionRunning, is PredictionCompleted, is PredictionFailed -> emptyList()
         }
 
     /** @return the new row's id, or null when an identical notification already exists. */
@@ -175,7 +199,6 @@ class NotificationDispatcher(
             destination = when (channel) {
                 NotificationChannelType.EMAIL -> recipient.email
                 NotificationChannelType.SMS -> recipient.phone
-                NotificationChannelType.WEBSOCKET -> null
             },
             subject = message.subject,
             fromName = message.fromName,
@@ -198,7 +221,10 @@ class NotificationDispatcher(
     private fun NotificationEvent.targetUserId(): UUID? = when (this) {
         is UserInvited -> userId
         is PasswordResetRequested -> userId
-        is FarmerPendingReview, is HighRiskFarmerDetected -> null
+        // Audience-targeted rather than addressed to one person, so there is no single recipient
+        // to resolve an email or phone number from.
+        is FarmerPendingReview, is HighRiskFarmerDetected,
+        is PredictionRunning, is PredictionCompleted, is PredictionFailed -> null
     }
 
     /** Live outbox rows for one notification, so the API can report what actually happened. */

@@ -1,6 +1,7 @@
 package com.farmerxential.agri.core.notifications
 
 import com.farmerxential.agri.contracts.notification.InboxSeverity
+import com.farmerxential.agri.infra.websocket.NotificationPayload
 import java.util.UUID
 
 /**
@@ -20,5 +21,18 @@ data class FarmerPendingReview(
     override val inboxLink: String get() = "/dashboard/admin/reviews?farmerId=$farmerId"
 
     /** Reviewers only. An extension worker must not see another user's pending-review queue. */
-    override val inboxAudienceRoles: List<String> get() = listOf("ADMIN", "SUPER_ADMIN", "OWNER")
+    override val audienceRoles: List<String> get() = listOf("ADMIN", "SUPER_ADMIN", "OWNER")
+
+    /**
+     * `status` is the discriminator the browser switches on, so it keeps the exact string the
+     * hand-built payload used — the frontend listens for "FARMER_PENDING_REVIEW" by name and a
+     * rename here is a silent frontend break, not a compile error.
+     */
+    override fun realtimePayload() = NotificationPayload(
+        status = "FARMER_PENDING_REVIEW",
+        jobId = farmerId.toString(),
+        tenantId = tenantId.toString(),
+        taskType = "FARMER_REVIEW",
+        result = mapOf("farmerId" to farmerId.toString(), "farmerName" to farmerName)
+    )
 }

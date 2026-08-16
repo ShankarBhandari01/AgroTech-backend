@@ -42,7 +42,7 @@ class NotificationDispatcherInboxTest {
         val inbox: NotificationInboxWriter = mockk()
         val event = FarmerPendingReview(tenantId = tenantId, farmerId = farmerId, farmerName = "Ada Obi")
 
-        coEvery { users.findByRolesInTenant(tenantId, event.inboxAudienceRoles) } returns
+        coEvery { users.findByRolesInTenant(tenantId, event.audienceRoles) } returns
             listOf(brief("a"), brief("b"), brief("c"))
         val written = slot<List<InboxEntry>>()
         coEvery { inbox.write(capture(written)) } returns 3
@@ -54,7 +54,8 @@ class NotificationDispatcherInboxTest {
             repository = mockk(relaxed = true),
             outboxService = mockk(relaxed = true),
             objectMapper = ObjectMapper(),
-            inbox = inbox
+            inbox = inbox,
+            realtime = mockk(relaxed = true)
         )
 
         dispatcher.dispatch(event)
@@ -77,7 +78,8 @@ class NotificationDispatcherInboxTest {
             repository = mockk(relaxed = true),
             outboxService = mockk(relaxed = true),
             objectMapper = ObjectMapper(),
-            inbox = inbox
+            inbox = inbox,
+            realtime = mockk(relaxed = true)
         )
 
         dispatcher.dispatch(
@@ -98,7 +100,7 @@ class NotificationDispatcherInboxTest {
         val repository: NotificationOutboxR2dbcRepository = mockk(relaxed = true)
         val event = FarmerPendingReview(tenantId = tenantId, farmerId = farmerId, farmerName = "Ada Obi")
 
-        coEvery { users.findByRolesInTenant(tenantId, event.inboxAudienceRoles) } returns emptyList()
+        coEvery { users.findByRolesInTenant(tenantId, event.audienceRoles) } returns emptyList()
 
         val dispatcher = NotificationDispatcher(
             users = users,
@@ -107,7 +109,8 @@ class NotificationDispatcherInboxTest {
             repository = repository,
             outboxService = mockk(relaxed = true),
             objectMapper = ObjectMapper(),
-            inbox = inbox
+            inbox = inbox,
+            realtime = mockk(relaxed = true)
         )
 
         dispatcher.dispatch(event)
@@ -143,7 +146,8 @@ class NotificationDispatcherInboxTest {
             repository = repository,
             outboxService = mockk(relaxed = true),
             objectMapper = ObjectMapper(),
-            inbox = inbox
+            inbox = inbox,
+            realtime = mockk(relaxed = true)
         )
 
         dispatcher.dispatch(

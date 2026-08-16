@@ -27,7 +27,8 @@ class NotificationTemplates(
             is PasswordResetRequested -> renderPasswordReset(event, channel)
             // Inbox-only events never reach this outbox dispatcher (see NotificationDispatcher);
             // this branch exists only to keep the `when` exhaustive.
-            is FarmerPendingReview, is HighRiskFarmerDetected ->
+            is FarmerPendingReview, is HighRiskFarmerDetected,
+            is PredictionRunning, is PredictionCompleted, is PredictionFailed ->
                 RenderedMessage(subject = event.inboxTitle, body = event.inboxBody)
         }
 
@@ -59,13 +60,6 @@ class NotificationTemplates(
                 body = "Activate your ${event.organizationName} account (expires in $validFor): $link"
             )
 
-            NotificationChannelType.WEBSOCKET -> RenderedMessage(
-                subject = "Account created",
-                // Never the link. A websocket message goes to whoever is connected for the tenant,
-                // which is not the person being invited.
-                body = "An account was created for ${event.firstName}.",
-                data = mapOf("eventType" to "USER_INVITED", "userId" to event.userId.toString())
-            )
         }
     }
 
@@ -95,11 +89,6 @@ class NotificationTemplates(
                 body = "Reset your password (expires in $validFor): $link"
             )
 
-            NotificationChannelType.WEBSOCKET -> RenderedMessage(
-                subject = "Password reset requested",
-                body = "A password reset link was sent to ${event.firstName}.",
-                data = mapOf("eventType" to "PASSWORD_RESET", "userId" to event.userId.toString())
-            )
         }
     }
 

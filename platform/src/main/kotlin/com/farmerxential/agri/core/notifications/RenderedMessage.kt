@@ -17,6 +17,5 @@ data class RenderedMessage(
      * used without forging the sender — a reply reaches them rather than a no-reply mailbox.
      */
     val replyTo: String? = null,
-    /** WEBSOCKET only: becomes NotificationPayload.result, which the dashboard already reads. */
     val data: Map<String, Any?> = emptyMap()
 )

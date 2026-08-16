@@ -177,7 +177,15 @@ class PredictionEventListener(
                 "riskScore" to event.riskScore,
                 "dominantHazard" to event.dominantHazard,
                 "recommendedAction" to event.recommendedAction
-            )
+            ),
+                // The admins of the tenant the farmer is registered with, and nobody else. An
+                // absent audience would mean every authenticated socket in the tenant, FARMER
+                // logins included — one farmer told that another's holding is at risk, score
+                // attached. The tenant half is already structural: delivery requires the payload's
+                // tenant to match the session's. Must stay in step with
+                // HighRiskFarmerDetected.inboxAudienceRoles; the bell and the socket disagreeing
+                // reads as flakiness rather than as a rule.
+                audienceRoles = listOf("ADMIN", "SUPER_ADMIN", "OWNER")
             )
         )
 

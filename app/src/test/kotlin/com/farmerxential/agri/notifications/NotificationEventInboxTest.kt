@@ -48,7 +48,7 @@ class NotificationEventInboxTest {
     }
 
     @Test
-    fun `a high risk farmer is critical and goes to the whole tenant`() {
+    fun `a high risk farmer is critical and goes to tenant admins only`() {
         val event = HighRiskFarmerDetected(
             tenantId = tenantId, farmerId = farmerId, riskScore = 82.5,
             dominantHazard = "drought", recommendedAction = "irrigate"
@@ -56,7 +56,11 @@ class NotificationEventInboxTest {
 
         assertTrue(event.writesToInbox)
         assertEquals(InboxSeverity.CRITICAL, event.severity)
-        assertTrue(event.inboxAudienceRoles.isEmpty(), "empty audience means everyone in the tenant")
+        // Explicitly NOT empty: an empty audience means every authenticated user in the tenant,
+        // and tenants have FARMER logins — that would tell one farmer another's holding is at risk.
+        assertEquals(listOf("ADMIN", "SUPER_ADMIN", "OWNER"), event.inboxAudienceRoles)
+        assertFalse(event.inboxAudienceRoles.contains("FARMER"), "a farmer must not learn another farmer's risk")
+        assertFalse(event.inboxAudienceRoles.contains("EXTENSION_WORKER"), "routing is the admin's call, not a field worker's to read unprompted")
         assertTrue(event.inboxBody.contains("82"))
     }
 

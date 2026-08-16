@@ -16,7 +16,7 @@ import com.farmerxential.agri.modules.media.domain.port.UploadedMediaRepositoryP
 /**
  * Sweeps abandoned uploads: a file staged during a form the user never submitted stays un-promoted,
  * so past the staging TTL we delete both the row and the bytes. This is what makes upload-on-select
- * safe — orphans can't accumulate. Scheduling is already enabled app-wide (see BatchInferenceCronService).
+ * safe — orphans can't accumulate. Scheduling is enabled app-wide on AgriApplication.
  */
 @Service
 class MediaCleanupJob(

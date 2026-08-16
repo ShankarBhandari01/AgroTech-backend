@@ -46,6 +46,20 @@ spring:
       max-size: 50
       max-idle-time: 30m
       max-life-time: 30m
+  task:
+    scheduling:
+      # Eight @Scheduled jobs share this pool, and five of them hold their thread with
+      # runBlocking. On the default size of 1 they queue behind each other: FieldRetentionJob
+      # (which drops partitions) and the notification outbox purge are on the identical
+      # `0 30 3 * * *` cron, so a slow partition drop stalled the outbox sweep — which is
+      # supposed to run every 15 seconds — for as long as it took.
+      #
+      # Four, not eight: the jobs are I/O-bound and mostly idle, and this VM shares its cores
+      # with Postgres, Redis and a FastAPI container.
+      pool:
+        size: 4
+      thread-name-prefix: agri-sched-
+
   flyway:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:agrotech}
     user: ${DB_USER:postgres}

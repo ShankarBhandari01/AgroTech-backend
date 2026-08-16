@@ -70,6 +70,13 @@ services:
   # instance reaches browsers connected to all of them. Adding a replica no longer breaks them.
   #
   # `container_name` is still what blocks `--scale`; remove it before setting deploy.replicas.
+  #
+  # ONE THING IS STILL MISSING BEFORE A SECOND REPLICA IS SAFE. Every @Scheduled job runs on every
+  # instance. The outbox sweeper is already safe — its claim() is the lock — and FieldRetentionJob
+  # is written idempotently, so the exposure is duplicated work rather than corruption: two
+  # instances dropping the same partitions and deleting the same orphaned media at 03:30. Guard
+  # the destructive ones with `SELECT pg_try_advisory_lock(<job hash>)` (~15 lines) in the same
+  # change that adds the replica, not after.
   # See docs/superpowers/specs/2026-08-16-websocket-scope-analysis.md §3 for the reasoning, and
   # AppNotificationWebSocketHandler for the bridge.
   app:

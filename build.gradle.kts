@@ -122,7 +122,15 @@ subprojects {
     }
 
     tasks.withType<Test> {
-        useJUnitPlatform()
+        useJUnitPlatform {
+            // Benchmarks assert wall-clock time, so they fail on a loaded machine rather than on a
+            // regression — four false reds in one working session, every one of them passing again
+            // in isolation. A suite that goes red for reasons unrelated to the change teaches
+            // people to ignore red, which costs more than the regression it might catch.
+            //
+            // Run them deliberately:  :app:test -Pbenchmarks
+            if (!project.hasProperty("benchmarks")) excludeTags("benchmark")
+        }
     }
 
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {

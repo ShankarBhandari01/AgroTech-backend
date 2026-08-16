@@ -1,0 +1,52 @@
+# Local full-stack override: postgres + redis + Kotlin backend + the FastAPI ML service.
+#
+# Why this file exists. `docker-compose.yml` has no `ml` service, so a local run cannot exercise
+# the backend's ML path at all. `docker-compose.prod.yml` does, but pulls ${ML_IMAGE}/${APP_IMAGE}
+# from a registry and terminates TLS through nginx + certbot for a real domain — neither of which
+# works on a laptop. This builds `ml` from the sibling checkout and wires the backend to it,
+# reproducing the prod topology without the prod plumbing.
+#
+# Run:
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+#
+# Assumes ../../argotech-ai is the ML service checkout. Override with ML_CONTEXT if it lives
+# elsewhere.
+
+services:
+  ml:
+    build:
+      context: ${ML_CONTEXT:-../../argotech-ai}
+      dockerfile: Dockerfile
+    container_name: agri-ml
+    restart: unless-stopped
+    environment:
+      # Same database, different tables: Kotlin owns farmer_profiles, the ML service owns
+      # field_features / predictions / field_outcomes. See argotech/data/store.py.
+      DATABASE_URL: postgresql://postgres:postgrespassword@postgres:5432/agrotech
+      USE_LOCAL_MODEL: "true"
+      # Absent by default: without them the service degrades to physics-only hazards rather than
+      # failing, which is a legitimate local mode. Export them to exercise the satellite path.
+      SENTINEL_CLIENT_ID: ${SENTINEL_CLIENT_ID:-}
+      SENTINEL_CLIENT_SECRET: ${SENTINEL_CLIENT_SECRET:-}
+    # Published locally only so the service can be curled directly while debugging. In prod it has
+    # no ports at all — the Kotlin app is its only caller, over the compose network.
+    ports:
+      - "8000:8000"
+    healthcheck:
+      # python, not curl/wget — the slim base image ships neither.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  agri-kotlin-backend:
+    environment:
+      # Compose service name, not localhost: inside a container localhost is the container itself.
+      FASTAPI_ML_URL: http://ml:8000
+    # `ml` is deliberately absent from depends_on, matching prod. The backend degrades to a static
+    # FALLBACK when the ML service is unreachable, so a slow model load must not hold up every
+    # non-ML route. Starting the stack with a broken `ml` is a valid state to be able to test.

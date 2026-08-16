@@ -94,6 +94,9 @@ class NotificationDispatcher(
                 recipient.phone != null -> listOf(NotificationChannelType.SMS)
                 else -> emptyList()
             }
+            // Inbox-only events: never routed through this transactional outbox. A future task
+            // dispatches these via the inbox writer instead of NotificationDispatcher.dispatch.
+            is FarmerPendingReview, is HighRiskFarmerDetected -> emptyList()
         }
 
     /** @return the new row's id, or null when an identical notification already exists. */
@@ -144,6 +147,7 @@ class NotificationDispatcher(
     private fun NotificationEvent.targetUserId(): UUID? = when (this) {
         is UserInvited -> userId
         is PasswordResetRequested -> userId
+        is FarmerPendingReview, is HighRiskFarmerDetected -> null
     }
 
     /** Live outbox rows for one notification, so the API can report what actually happened. */

@@ -25,6 +25,10 @@ class NotificationTemplates(
         when (event) {
             is UserInvited -> renderUserInvited(event, channel)
             is PasswordResetRequested -> renderPasswordReset(event, channel)
+            // Inbox-only events never reach this outbox dispatcher (see NotificationDispatcher);
+            // this branch exists only to keep the `when` exhaustive.
+            is FarmerPendingReview, is HighRiskFarmerDetected ->
+                RenderedMessage(subject = event.inboxTitle, body = event.inboxBody)
         }
 
     private fun renderUserInvited(event: UserInvited, channel: NotificationChannelType): RenderedMessage {

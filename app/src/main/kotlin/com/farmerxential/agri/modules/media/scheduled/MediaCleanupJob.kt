@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.media.domain.usecase
+package com.farmerxential.agri.modules.media.scheduled
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

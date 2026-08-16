@@ -1,4 +1,4 @@
-package com.farmerxential.agri.infra.notifications.outbox
+package com.farmerxential.agri.infra.scheduled
 
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.async
@@ -7,6 +7,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.runBlocking
+import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxR2dbcRepository
+import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxService
 import com.farmerxential.agri.core.security.TenantContext
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value

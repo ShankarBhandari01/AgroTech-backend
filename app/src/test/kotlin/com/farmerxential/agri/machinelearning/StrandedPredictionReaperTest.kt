@@ -1,7 +1,7 @@
 package com.farmerxential.agri.machinelearning
 
 import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort
-import com.farmerxential.agri.modules.machinelearning.domain.usecase.StrandedPredictionReaper
+import com.farmerxential.agri.modules.machinelearning.scheduled.StrandedPredictionReaper
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk

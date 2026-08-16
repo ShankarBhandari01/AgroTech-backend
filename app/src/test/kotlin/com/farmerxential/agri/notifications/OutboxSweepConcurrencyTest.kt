@@ -3,7 +3,7 @@ package com.farmerxential.agri.notifications
 import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxEntity
 import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxR2dbcRepository
 import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxService
-import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxSweeper
+import com.farmerxential.agri.infra.scheduled.NotificationOutboxSweeper
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.delay

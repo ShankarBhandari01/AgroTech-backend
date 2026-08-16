@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.field.domain
+package com.farmerxential.agri.modules.field.scheduled
 
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import com.farmerxential.agri.core.security.TenantContext

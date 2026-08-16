@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.machinelearning.domain.usecase
+package com.farmerxential.agri.modules.machinelearning.scheduled
 
 import com.farmerxential.agri.core.security.TenantContext
 import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort

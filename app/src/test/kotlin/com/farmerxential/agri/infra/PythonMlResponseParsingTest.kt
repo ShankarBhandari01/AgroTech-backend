@@ -32,7 +32,8 @@ class PythonMlResponseParsingTest {
       "priority_label": "Medium Priority",
       "risk_score_percent": 48.9,
       "probabilities": { "low": 0.672, "medium": 0.192, "high": 0.137 },
-      "top_risk_factors": ["Crop Health Index 36/100 — Stressed", "Limited coping capacity: has irrigation"],
+      "probabilities_of": "vegetation hazard (peer-relative canopy stress, 30-day horizon)",
+      "top_risk_factors": ["Crop Health Index 36/100 — Stressed", "No irrigation available"],
       "inference": {
         "risk_level": "ELEVATED",
         "dominant_hazard": "disease",
@@ -88,6 +89,31 @@ class PythonMlResponseParsingTest {
         assertEquals(8, r.microclimate_metrics?.cumulative_dsv)
         assertFalse(r.microclimate_metrics?.spray_threshold_reached ?: true)
         assertEquals(0.672, r.probabilities?.get("low"))
+    }
+
+    @Test
+    fun `a new root-level field from the ML service is ignored, not fatal`() {
+        // `probabilities_of` is undeclared here on purpose. The ML service added it, and this
+        // asserts the DTO's @JsonIgnoreProperties(ignoreUnknown = true) absorbs it — with a raw
+        // strict ObjectMapper, which is a harder test than the Spring-configured one production
+        // uses. Additive fields at the ROOT are safe; that is what makes them the safe place to add.
+        val r = mapper.readValue(realPredictionJson, PythonMlResponse::class.java)
+        assertEquals(48.9, r.risk_score_percent)
+    }
+
+    @Test
+    fun `probabilities must stay numeric because it binds to a Map of Double`() {
+        // The constraint that matters, stated as a test rather than a comment. `probabilities` is
+        // `Map<String, Double>`, so a string entry inside it is NOT an unknown property that
+        // ignoreUnknown skips — it is a value that cannot coerce, and FastApiMlClientImpl would
+        // catch the exception and silently serve its FALLBACK on every prediction.
+        val withStringInsideProbabilities = realPredictionJson.replace(
+            """"probabilities": { "low": 0.672, "medium": 0.192, "high": 0.137 }""",
+            """"probabilities": { "low": 0.672, "medium": 0.192, "high": 0.137, "of": "text" }""",
+        )
+        assertThrows(Exception::class.java) {
+            mapper.readValue(withStringInsideProbabilities, PythonMlResponse::class.java)
+        }
     }
 
     @Test

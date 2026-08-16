@@ -47,6 +47,16 @@ object Authz {
     const val ALERTS_READ = CHECK + STAFF + "', 'alert:read', 'alerts:read')"
     const val ALERTS_MANAGE = CHECK + MANAGERS + "', 'alert:manage', 'alerts:manage')"
 
+    // interventions
+    //
+    // `reports:read` and `farmers:manage` are listed alongside the intervention permissions on
+    // purpose. The `interventions` platform module is seeded (V11) but no role grants a permission
+    // under it yet, and these checks are ANY-of — so without the fallbacks this whole resource
+    // would 403 for every existing role on the day it ships. They can go once roles carry
+    // `intervention:*`.
+    const val INTERVENTIONS_READ = CHECK + STAFF + "', 'intervention:read', 'interventions:read', 'reports:read')"
+    const val INTERVENTIONS_MANAGE = CHECK + MANAGERS + "', 'intervention:manage', 'interventions:manage', 'farmers:manage')"
+
     // sessions & presence
     //
     // Deliberately role-only, and deliberately NOT expressed through CHECK like everything else.

@@ -3,18 +3,18 @@ package com.farmerxential.agri.modules.dashboard.controller.impl
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.CurrentTenant
 import com.farmerxential.agri.modules.dashboard.controller.DashboardApi
-import com.farmerxential.agri.modules.dashboard.dto.request.CreateInterventionRequest
 import com.farmerxential.agri.modules.dashboard.dto.request.ExportReportRequest
 import com.farmerxential.agri.modules.dashboard.dto.response.*
-import com.farmerxential.agri.modules.dashboard.domain.usecase.DashboardService
 import com.farmerxential.agri.modules.dashboard.domain.usecase.*
 import com.farmerxential.agri.modules.interventions.domain.model.Intervention
+import com.farmerxential.agri.modules.interventions.domain.usecase.InterventionService
+import com.farmerxential.agri.modules.interventions.dto.request.CreateInterventionRequest
 import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.*
 
 @RestController
 class DashboardController(
-    private val dashboardService: DashboardService,
+    private val interventionService: InterventionService,
     private val statsUseCase: AdminDashboardStatsUseCase,
     private val activeAlertsUseCase: AdminDashboardActiveAlertsUseCase,
     private val cropHealthUseCase: AdminDashboardCropHealthUseCase,
@@ -50,7 +50,7 @@ class DashboardController(
         @CurrentTenant tenantId: String,
         @Valid @RequestBody request: CreateInterventionRequest
     ): ApiResponse<Intervention> {
-        val created = dashboardService.createIntervention(tenantId, request)
+        val created = interventionService.create(tenantId, request)
         return ApiResponse(success = true, message = "Intervention created successfully.", data = created)
     }
 

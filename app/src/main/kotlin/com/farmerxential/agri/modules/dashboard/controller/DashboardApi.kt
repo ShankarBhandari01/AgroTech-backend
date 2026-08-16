@@ -3,10 +3,10 @@ package com.farmerxential.agri.modules.dashboard.controller
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.Authz
 import com.farmerxential.agri.core.security.CurrentTenant
-import com.farmerxential.agri.modules.dashboard.dto.request.CreateInterventionRequest
 import com.farmerxential.agri.modules.dashboard.dto.request.ExportReportRequest
 import com.farmerxential.agri.modules.dashboard.dto.response.*
 import com.farmerxential.agri.modules.interventions.domain.model.Intervention
+import com.farmerxential.agri.modules.interventions.dto.request.CreateInterventionRequest
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid

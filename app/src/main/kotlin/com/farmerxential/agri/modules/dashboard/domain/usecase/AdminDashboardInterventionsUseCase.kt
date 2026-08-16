@@ -34,8 +34,10 @@ class AdminDashboardInterventionsUseCase(
                 title = intervention.title,
                 assignedTo = intervention.extensionWorkerId?.let { workerNames[it] } ?: "Unassigned",
                 interventionType = intervention.type,
-                status = intervention.status,
-                date = intervention.scheduledDate ?: intervention.createdAt.toString()
+                // The wire spelling, unchanged: this endpoint has always sent "in_progress", and
+                // the enum's Kotlin name (IN_PROGRESS) must not leak out through a toString().
+                status = intervention.status.wire,
+                date = intervention.scheduledDate?.toString() ?: intervention.createdAt.toString()
             )
         }
     }

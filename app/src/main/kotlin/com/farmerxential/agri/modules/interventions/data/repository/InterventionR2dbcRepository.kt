@@ -22,4 +22,11 @@ interface InterventionR2dbcRepository : CoroutineCrudRepository<InterventionEnti
         """
     )
     fun findAllForTenant(tenantId: UUID): Flow<InterventionEntity>
+
+    /**
+     * Tenant in the WHERE as well as in the RLS policy. RLS already makes another tenant's row
+     * invisible, but a lookup that relies on it alone returns 404 for the wrong reason, and would
+     * start returning the row the day this runs on a connection without a tenant set.
+     */
+    suspend fun findByIdAndTenantId(id: UUID, tenantId: UUID): InterventionEntity?
 }

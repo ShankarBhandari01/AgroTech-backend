@@ -3,6 +3,7 @@ package com.farmerxential.agri.modules.interventions.data.entity
 import org.springframework.data.annotation.Id
 import org.springframework.data.relational.core.mapping.Column
 import org.springframework.data.relational.core.mapping.Table
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
 
@@ -26,11 +27,13 @@ data class InterventionEntity(
     @Column("type")
     val type: String,
 
+    // Stays a String: the column is a CHECK-constrained varchar and the enum lives in the domain,
+    // so the adapter is the one place that has to know the two spellings match (V38).
     @Column("status")
     val status: String = "pending",
 
     @Column("scheduled_date")
-    val scheduledDate: String? = null,
+    val scheduledDate: LocalDate? = null,
 
     @Column("notes")
     val notes: String? = null,

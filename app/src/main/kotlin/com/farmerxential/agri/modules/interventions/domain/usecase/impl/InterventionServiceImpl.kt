@@ -1,0 +1,138 @@
+package com.farmerxential.agri.modules.interventions.domain.usecase.impl
+
+import com.farmerxential.agri.core.dto.PagedResponse
+import com.farmerxential.agri.core.utils.TenantResolver
+import com.farmerxential.agri.modules.interventions.domain.model.Intervention
+import com.farmerxential.agri.modules.interventions.domain.model.InterventionFilters
+import com.farmerxential.agri.modules.interventions.domain.model.InterventionStatus
+import com.farmerxential.agri.modules.interventions.domain.port.InterventionRepositoryPort
+import com.farmerxential.agri.modules.interventions.domain.usecase.InterventionService
+import com.farmerxential.agri.modules.interventions.dto.request.CreateInterventionRequest
+import com.farmerxential.agri.modules.interventions.dto.request.UpdateInterventionRequest
+import kotlinx.coroutines.flow.toList
+import org.slf4j.LoggerFactory
+import org.springframework.http.HttpStatus
+import org.springframework.stereotype.Service
+import org.springframework.web.server.ResponseStatusException
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.util.UUID
+
+@Service
+class InterventionServiceImpl(
+    private val repository: InterventionRepositoryPort,
+    private val tenantResolver: TenantResolver
+) : InterventionService {
+
+    private val logger = LoggerFactory.getLogger(InterventionServiceImpl::class.java)
+
+    override suspend fun list(
+        tenantId: String,
+        filters: InterventionFilters,
+        page: Int,
+        limit: Int
+    ): PagedResponse<Intervention> {
+        val tenant = resolveTenant(tenantId)
+        // Clamped, not trusted: `limit=100000` is one request that reads the table and holds a
+        // connection from a pool the whole application shares.
+        val safeLimit = limit.coerceIn(1, MAX_PAGE_SIZE)
+        val safePage = page.coerceAtLeast(1)
+        val offset = (safePage - 1) * safeLimit
+
+        return PagedResponse(
+            data = repository.findPage(tenant, filters, safeLimit, offset).toList(),
+            page = safePage,
+            limit = safeLimit,
+            total = repository.count(tenant, filters)
+        )
+    }
+
+    override suspend fun get(tenantId: String, id: UUID): Intervention =
+        repository.findById(id, resolveTenant(tenantId))
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Intervention $id not found")
+
+    override suspend fun create(tenantId: String, request: CreateInterventionRequest): Intervention {
+        val tenant = resolveTenant(tenantId)
+        return repository.save(
+            Intervention(
+                tenantId = tenant,
+                title = request.title,
+                regionId = request.regionId,
+                extensionWorkerId = request.extensionWorkerId,
+                type = request.type,
+                status = request.status ?: InterventionStatus.PENDING,
+                // Preserves what the dashboard's create has always done. An intervention logged
+                // with no date is one somebody has to chase, so it lands on today rather than in
+                // the "unscheduled" bucket at the bottom of the list.
+                scheduledDate = request.scheduledDate ?: LocalDate.now(),
+                notes = request.notes,
+                outcome = request.outcome
+            )
+        )
+    }
+
+    override suspend fun update(tenantId: String, id: UUID, request: UpdateInterventionRequest): Intervention {
+        val existing = get(tenantId, id)
+        if (existing.status.isTerminal) {
+            throw ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Intervention $id is ${existing.status.wire} and can no longer be edited"
+            )
+        }
+        return repository.save(
+            existing.copy(
+                title = request.title?.takeIf { it.isNotBlank() } ?: existing.title,
+                type = request.type?.takeIf { it.isNotBlank() } ?: existing.type,
+                regionId = request.regionId ?: existing.regionId,
+                scheduledDate = request.scheduledDate ?: existing.scheduledDate,
+                notes = request.notes ?: existing.notes,
+                outcome = request.outcome ?: existing.outcome,
+                updatedAt = LocalDateTime.now()
+            )
+        )
+    }
+
+    override suspend fun changeStatus(
+        tenantId: String,
+        id: UUID,
+        status: InterventionStatus,
+        outcome: String?
+    ): Intervention {
+        val existing = get(tenantId, id)
+        if (!existing.status.canTransitionTo(status)) {
+            throw ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Cannot move intervention $id from ${existing.status.wire} to ${status.wire}"
+            )
+        }
+        if (existing.status == status && outcome == null) return existing
+
+        logger.info("Intervention {} {} -> {}", id, existing.status.wire, status.wire)
+        return repository.save(
+            existing.copy(
+                status = status,
+                outcome = outcome ?: existing.outcome,
+                updatedAt = LocalDateTime.now()
+            )
+        )
+    }
+
+    override suspend fun assign(tenantId: String, id: UUID, extensionWorkerId: UUID?): Intervention {
+        val existing = get(tenantId, id)
+        if (existing.status.isTerminal) {
+            throw ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Intervention $id is ${existing.status.wire} and can no longer be reassigned"
+            )
+        }
+        return repository.save(existing.copy(extensionWorkerId = extensionWorkerId, updatedAt = LocalDateTime.now()))
+    }
+
+    private suspend fun resolveTenant(tenantId: String): UUID =
+        tenantResolver.resolve(tenantId)
+            ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown tenant: $tenantId")
+
+    private companion object {
+        const val MAX_PAGE_SIZE = 200
+    }
+}

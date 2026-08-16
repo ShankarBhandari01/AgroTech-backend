@@ -1,5 +1,7 @@
 package com.farmerxential.agri.core.notifications
 
+import com.farmerxential.agri.contracts.notification.InboxEntry
+import com.farmerxential.agri.contracts.notification.NotificationInboxWriter
 import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxR2dbcRepository
 import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxService
 import com.farmerxential.agri.infra.notifications.outbox.OutboxStatus
@@ -49,11 +51,17 @@ class NotificationDispatcher(
     private val templates: NotificationTemplates,
     private val repository: NotificationOutboxR2dbcRepository,
     private val outboxService: NotificationOutboxService,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val inbox: NotificationInboxWriter
 ) {
     private val logger = LoggerFactory.getLogger(NotificationDispatcher::class.java)
 
     suspend fun dispatch(event: NotificationEvent) {
+        // Inbox first, and deliberately not inside the outbox's retry machinery. The outbox exists
+        // for external providers that fail transiently; this is a local INSERT into the same
+        // database as the row the notification is about. It either commits or it does not.
+        writeInbox(event)
+
         val userId = event.targetUserId()
         val user = userId?.let { users.findById(it) }
         val recipient = Recipient(
@@ -65,6 +73,11 @@ class NotificationDispatcher(
 
         val channels = selectChannels(event, recipient)
         if (channels.isEmpty()) {
+            if (event.writesToInbox) {
+                // Inbox-only events route zero channels through this outbox on purpose (see
+                // selectChannels) — the inbox row IS the delivery. Nothing failed here.
+                return
+            }
             // Written down rather than dropped: the admin needs to know to fall back to reading the
             // activation link out, and silence would look identical to success.
             writeRow(event, recipient, NotificationChannelType.EMAIL, status = OutboxStatus.FAILED,
@@ -79,6 +92,44 @@ class NotificationDispatcher(
             // seconds late and the admin's screen could not tell them what happened.
             repository.findById(id)?.let { outboxService.attempt(it) }
         }
+    }
+
+    /**
+     * Fan out to the audience. Resolved ONCE, here, so the recipient list is frozen at dispatch —
+     * a later role change must not retroactively add or remove somebody's history.
+     */
+    private suspend fun writeInbox(event: NotificationEvent) {
+        if (!event.writesToInbox) return
+
+        val recipients = runCatching { users.findByRolesInTenant(event.tenantId, event.inboxAudienceRoles) }
+            .getOrElse {
+                logger.error("Could not resolve inbox audience for {}: {}", event.dedupeKey, it.message)
+                return
+            }
+
+        if (recipients.isEmpty()) {
+            logger.warn("No inbox recipients for {} (roles={})", event.dedupeKey, event.inboxAudienceRoles)
+            return
+        }
+
+        val entries = recipients.map { person ->
+            InboxEntry(
+                tenantId = event.tenantId,
+                userId = person.id,
+                eventType = event::class.simpleName ?: "Unknown",
+                severity = event.severity,
+                title = event.inboxTitle,
+                body = event.inboxBody,
+                link = event.inboxLink,
+                dedupeKey = event.dedupeKey
+            )
+        }
+
+        // Never let the inbox take down delivery: an invite that reaches somebody's email but not
+        // their bell menu is a far better outcome than one that reaches neither.
+        runCatching { inbox.write(entries) }
+            .onSuccess { logger.debug("Inbox: {} of {} entries written for {}", it, entries.size, event.dedupeKey) }
+            .onFailure { logger.error("Inbox write failed for {}: {}", event.dedupeKey, it.message, it) }
     }
 
     /**

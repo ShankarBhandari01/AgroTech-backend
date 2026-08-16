@@ -2,6 +2,11 @@ package com.farmerxential.agri.infra.websocket
 
 import com.farmerxential.agri.contracts.identity.UserPresence
 import com.fasterxml.jackson.databind.ObjectMapper
+import jakarta.annotation.PostConstruct
+import jakarta.annotation.PreDestroy
+import org.redisson.api.RTopic
+import org.redisson.api.RedissonClient
+import org.redisson.codec.TypedJsonJacksonCodec
 import org.slf4j.LoggerFactory
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.stereotype.Component
@@ -29,7 +34,8 @@ import java.util.concurrent.ConcurrentHashMap
 @Component
 class AppNotificationWebSocketHandler(
     private val objectMapper: ObjectMapper,
-    private val presence: UserPresence
+    private val presence: UserPresence,
+    private val redisson: RedissonClient
 ) : RealtimeNotificationPublisher, WebSocketHandler {
     private val logger = LoggerFactory.getLogger(AppNotificationWebSocketHandler::class.java)
 
@@ -49,9 +55,55 @@ class AppNotificationWebSocketHandler(
      */
     private val sessions = ConcurrentHashMap<String, Conn>()
 
+    /**
+     * Jackson rather than Redisson's default Kryo, matching RedissonMlTaskQueue. `result` is
+     * `Any?` — a map for some producers, a model response for others — and JSON is already the
+     * representation it takes on the way to the browser, so this keeps one wire format instead of
+     * introducing a second that only Redis sees.
+     */
+    private val topic: RTopic by lazy {
+        redisson.getTopic(TOPIC, TypedJsonJacksonCodec(NotificationPayload::class.java, objectMapper))
+    }
+
+    private var listenerId: Int? = null
+
+    /**
+     * Publish to every instance, this one included.
+     *
+     * The message goes to Redis and comes back through [subscribe]'s listener, so the publishing
+     * instance delivers through exactly the same path as its peers. Delivering locally here as well
+     * would double-send to everyone connected to this JVM, and a local-vs-remote special case is
+     * the kind of asymmetry that only shows up under load.
+     *
+     * A Redis outage falls back to local delivery rather than dropping the message: single-instance
+     * behaviour is what this deployment had until now, and it is much better than silence. The
+     * inbox row is written by the dispatcher either way, so nothing is lost even if both fail.
+     */
     override fun broadcastStatus(payload: NotificationPayload) {
         logger.info("[WS] broadcast tenantId=${payload.tenantId} jobId=${payload.jobId} status=${payload.status}")
-        deliverLocally(payload)
+        runCatching { topic.publish(payload) }
+            .onFailure {
+                logger.error("[WS] topic publish failed, falling back to this instance only: {}", it.message)
+                deliverLocally(payload)
+            }
+    }
+
+    /**
+     * Registered after construction rather than in an initialiser: the listener captures `this`, and
+     * handing a half-built object to another thread is a race worth not having.
+     */
+    @PostConstruct
+    fun subscribe() {
+        listenerId = topic.addListener(NotificationPayload::class.java) { _, payload ->
+            deliverLocally(payload)
+        }
+        logger.info("[WS] subscribed to {} for cross-instance delivery", TOPIC)
+    }
+
+    /** Without this a context restart leaves the old listener attached and every message arrives twice. */
+    @PreDestroy
+    fun unsubscribe() {
+        listenerId?.let { runCatching { topic.removeListener(it) } }
     }
 
     /**
@@ -180,6 +232,9 @@ class AppNotificationWebSocketHandler(
     }
 
     companion object {
+        /** One channel for every instance. Namespaced so it cannot collide with the ML queue's keys. */
+        private const val TOPIC = "agri:notifications:realtime"
+
         private const val WS_TOKEN_SUBPROTOCOL = "access_token"
 
         /** Presence key refresh interval. Must stay comfortably under DeviceSessionServiceImpl.PRESENCE_TTL

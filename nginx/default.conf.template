@@ -18,10 +18,8 @@
 # — see README for the certbot step.
 
 upstream app_upstream {
-    # One server, and adding a second is not just a line here: realtime notifications fan out from
-    # an in-process session registry, so a second instance needs the Redis RTopic bridge in the same
-    # deploy or half of all browsers silently stop receiving them. See
-    # docs/superpowers/specs/2026-08-16-websocket-scope-analysis.md §3.
+    # One server today. A second is now safe for realtime: notifications fan out through a Redis
+    # topic rather than an in-process sink, so every instance sees every message.
     server app:8080;
     keepalive 32;
 }

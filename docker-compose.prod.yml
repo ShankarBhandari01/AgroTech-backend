@@ -66,16 +66,12 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
-  # Realtime notifications are delivered from an in-process registry of WebSocket sessions, so a
-  # message published on one instance reaches only the browsers connected to THAT instance.
+  # Realtime notifications now fan out through a Redis topic, so a message published on any
+  # instance reaches browsers connected to all of them. Adding a replica no longer breaks them.
   #
-  # Adding a replica here — removing container_name, setting deploy.replicas, or `--scale` — is
-  # therefore a two-part change: the Redis RTopic fan-out has to land in the same deploy, or half
-  # your users stop receiving notifications while their presence dot still shows green. Presence,
-  # sessions, the ML queue, the cache and the notification inbox are ALREADY cross-instance; the
-  # realtime socket is the only gap, which is what makes the half-broken state so confusing.
-  #
-  # See docs/superpowers/specs/2026-08-16-websocket-scope-analysis.md §3.
+  # `container_name` is still what blocks `--scale`; remove it before setting deploy.replicas.
+  # See docs/superpowers/specs/2026-08-16-websocket-scope-analysis.md §3 for the reasoning, and
+  # AppNotificationWebSocketHandler for the bridge.
   app:
     image: ${APP_IMAGE}
     # Fixed name so the deploy workflow's health check can `docker exec agri-app` without

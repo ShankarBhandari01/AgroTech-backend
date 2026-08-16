@@ -1,5 +1,7 @@
 package com.farmerxential.agri.modules.tenant.domain.usecase
 
+import org.springframework.transaction.reactive.TransactionalOperator
+import org.springframework.transaction.reactive.executeAndAwait
 import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.contracts.tenant.TenantType
 import com.farmerxential.agri.core.security.TenantContext
@@ -12,7 +14,6 @@ import com.farmerxential.agri.contracts.tenant.TenantSignupRequest
 import com.farmerxential.agri.contracts.tenant.TenantSignupResponse
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 
 /**
  * Public, unauthenticated organisation sign-up.
@@ -29,13 +30,41 @@ import org.springframework.transaction.annotation.Transactional
 class TenantSignupServiceImpl(
     private val tenantManagementService: TenantManagementService,
     private val userRepository: UserRepositoryPort,
-    private val roleRepository: RoleRepositoryPort
+    private val roleRepository: RoleRepositoryPort,
+    private val transactionalOperator: TransactionalOperator
 ) : TenantSignup {
 
     private val logger = LoggerFactory.getLogger(TenantSignupServiceImpl::class.java)
 
-    @Transactional
-    override suspend fun signup(request: TenantSignupRequest): TenantSignupResponse {
+    /**
+     * Platform scope wraps the transaction, and the order is the whole point.
+     *
+     * `TenantScopedConnectionFactory.applyScope` reads the scope from the Reactor context when the
+     * CONNECTION IS CREATED, and a `@Transactional` method creates its connection at entry — so a
+     * scope declared inside the method body arrives too late to stamp a connection already bound to
+     * the transaction. Signing up wrote to `roles`, `tenant_settings`, `reference_counters` and
+     * `users`, every one of them put under row-level security by V36, on a connection carrying
+     * neither a tenant nor platform scope. Every write was refused. Organisation sign-up has been
+     * broken since 2026-08-12 and nobody noticed, because no tenant had been created since.
+     *
+     * Platform scope rather than a tenant scope because sign-up genuinely has no tenant to act for:
+     * it creates one from nothing, and reads the PLATFORM tenant's role template on the way. This
+     * is the same inherently cross-tenant case V36's comment describes for invite tokens.
+     *
+     * The transaction is opened programmatically instead of by annotation because the scope has to
+     * be established first, and a `@Transactional` method calling itself does not go through the
+     * proxy. Atomicity is unchanged: a failure anywhere still rolls the whole sign-up back rather
+     * than leaving an organisation with no owner.
+     *
+     * The business flow is deliberately untouched — a public self-registration still creates the
+     * organisation PENDING and lands in the approval queue.
+     */
+    override suspend fun signup(request: TenantSignupRequest): TenantSignupResponse =
+        TenantContext.withPlatformScope {
+            transactionalOperator.executeAndAwait { doSignup(request) }
+        }
+
+    private suspend fun doSignup(request: TenantSignupRequest): TenantSignupResponse {
         // PLATFORM is the tenant type that owns the whole system. Letting a public form choose it
         // would let anyone self-register as the platform.
         val type = if (request.type == TenantType.PLATFORM) TenantType.COMPANY else request.type

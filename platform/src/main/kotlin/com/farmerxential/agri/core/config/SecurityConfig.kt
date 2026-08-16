@@ -61,7 +61,7 @@ class SecurityConfig(
                 ).permitAll()
                 exchanges.matchers(EndpointRequest.to("health", "info")).permitAll()
                 exchanges.matchers(EndpointRequest.toAnyEndpoint()).hasAnyRole(RoleEnum.ADMIN.name, RoleEnum.SUPER_ADMIN.name)
-                exchanges.pathMatchers("/", "/notifications").authenticated()
+                exchanges.pathMatchers("/", "/ws/notifications").authenticated()
                 exchanges.anyExchange().authenticated()
             }
             .oauth2ResourceServer { oauth2 ->

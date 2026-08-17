@@ -1,7 +1,7 @@
 package com.farmerxential.agri.notifications
 
 import com.farmerxential.agri.modules.notifications.domain.port.NotificationRepositoryPort
-import com.farmerxential.agri.modules.notifications.domain.usecase.NotificationRetentionJob
+import com.farmerxential.agri.modules.notifications.scheduled.NotificationRetentionJob
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.slot

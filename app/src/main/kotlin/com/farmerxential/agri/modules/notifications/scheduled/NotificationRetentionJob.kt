@@ -1,4 +1,4 @@
-package com.farmerxential.agri.modules.notifications.domain.usecase
+package com.farmerxential.agri.modules.notifications.scheduled
 
 import com.farmerxential.agri.core.security.TenantContext
 import com.farmerxential.agri.modules.notifications.domain.port.NotificationRepositoryPort

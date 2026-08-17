@@ -6,6 +6,7 @@ import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredicti
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.springframework.stereotype.Component
+import java.time.LocalDateTime
 import java.util.UUID
 
 @Component
@@ -20,8 +21,24 @@ class FarmerPredictionRepositoryAdapter(
     override fun findAllByTenantId(tenantId: UUID): Flow<FarmerPrediction> =
         repository.findAllByTenantId(tenantId).map { it.toDomain() }
 
-    override fun findByFarmerId(farmerId: UUID): Flow<FarmerPrediction> =
-        repository.findByFarmerId(farmerId).map { it.toDomain() }
+    override fun findByFarmerFiltered(
+        farmerId: UUID,
+        tenantId: UUID,
+        taskType: String?,
+        minRisk: Double?,
+        maxRisk: Double?,
+        limit: Int,
+        offset: Int
+    ): Flow<FarmerPrediction> =
+        repository.findByFarmerFiltered(farmerId, tenantId, taskType, minRisk, maxRisk, limit, offset).map { it.toDomain() }
+
+    override suspend fun countByFarmerFiltered(
+        farmerId: UUID,
+        tenantId: UUID,
+        taskType: String?,
+        minRisk: Double?,
+        maxRisk: Double?
+    ): Long = repository.countByFarmerFiltered(farmerId, tenantId, taskType, minRisk, maxRisk)
 
     override fun findByTenantAndStatus(tenantId: UUID, status: String, limit: Int, offset: Int): Flow<FarmerPrediction> =
         repository.findByTenantAndStatus(tenantId, status, limit, offset).map { it.toDomain() }
@@ -41,4 +58,7 @@ class FarmerPredictionRepositoryAdapter(
         confidence = confidence, executionTimeMs = executionTimeMs, errorMessage = errorMessage,
         createdAt = createdAt, updatedAt = updatedAt
     )
+
+    override suspend fun failStranded(cutoff: LocalDateTime, reason: String): Long =
+        repository.failStranded(cutoff, reason)
 }

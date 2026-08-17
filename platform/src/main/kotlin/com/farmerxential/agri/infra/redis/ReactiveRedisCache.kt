@@ -43,7 +43,7 @@ class ReactiveRedisCache(
         type: Class<T>,
         loader: suspend () -> T,
     ): T {
-        val cache = redisson.getMapCache<String, T>(cacheName, TypedJsonJacksonCodec(type, objectMapper))
+        val cache = redisson.getMapCache<String, T>(cacheName, mapCodec(type, objectMapper))
         runCatching { cache.get(key).awaitFirstOrNull() }
             .onFailure { logger.warn("Cache read failed for {}:{} — falling through to loader: {}", cacheName, key, it.message) }
             .getOrNull()
@@ -57,7 +57,8 @@ class ReactiveRedisCache(
 
     /** Removes a single entry. Safe no-op if absent. */
     override suspend fun evict(cacheName: String, key: String) {
-        runCatching { redisson.getMapCache<String, Any>(cacheName).fastRemove(key).awaitSingle() }
+        // Same codec as [getOrLoad], or the key hashes to different bytes and the removal misses.
+        runCatching { redisson.getMapCache<String, Any>(cacheName, mapCodec(Any::class.java, objectMapper)).fastRemove(key).awaitSingle() }
             .onFailure { logger.warn("Cache evict failed for {}:{}: {}", cacheName, key, it.message) }
     }
 
@@ -67,3 +68,14 @@ class ReactiveRedisCache(
             .onFailure { logger.warn("Cache clear failed for {}: {}", cacheName, it.message) }
     }
 }
+
+/**
+ * Codec for an `RMapCache<String, V>`.
+ *
+ * The two-Class overload is the only one that binds the *map* value type. `TypedJsonJacksonCodec(v,
+ * mapper)` looks right and is not: it fills `mapKeyClass`, leaves `mapValueClass` null, and the map
+ * value decoder then falls back to untyped Jackson — every read comes back a `LinkedHashMap` and
+ * blows up on the caller's cast.
+ */
+internal fun mapCodec(valueType: Class<*>, mapper: ObjectMapper) =
+    TypedJsonJacksonCodec(String::class.java, valueType, mapper)

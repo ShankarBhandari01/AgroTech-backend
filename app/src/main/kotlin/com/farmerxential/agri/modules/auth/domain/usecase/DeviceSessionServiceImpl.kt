@@ -233,6 +233,15 @@ class DeviceSessionServiceImpl(
         row?.let { it.userId.toString() to it.tenantId.toString() }
     }
 
+    /**
+     * Scans every session key in the deployment and issues one GET each, then filters by tenant in
+     * memory — so one tenant's admin page load costs work proportional to EVERY tenant's sessions.
+     *
+     * Left as-is deliberately: there are ~101 session keys today, and the fix (putting the tenant
+     * in the key namespace, plus a window where both patterns are read) is ~30 lines that buy
+     * nothing at this size. Revisit at >2000 concurrent sessions, or the first time this endpoint
+     * shows up in slow-request logs — whichever comes first.
+     */
     override suspend fun getAllActiveSessions(tenantId: String): List<DeviceSessionInfo> = onRedisThread {
         redissonClient.keys.getKeys(KeysScanOptions.defaults().pattern("user_session:*"))
             .mapNotNull { key ->

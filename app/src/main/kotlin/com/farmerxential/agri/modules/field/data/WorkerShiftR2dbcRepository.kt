@@ -1,6 +1,7 @@
 package com.farmerxential.agri.modules.field.data
 
 import kotlinx.coroutines.flow.Flow
+import org.springframework.data.r2dbc.repository.Modifying
 import org.springframework.data.r2dbc.repository.Query
 import org.springframework.data.repository.kotlin.CoroutineCrudRepository
 import org.springframework.stereotype.Repository
@@ -14,6 +15,7 @@ interface WorkerShiftR2dbcRepository : CoroutineCrudRepository<WorkerShiftEntity
     @Query("SELECT * FROM worker_shifts WHERE user_id = :userId AND ended_at IS NULL")
     suspend fun findOpenByUserId(userId: UUID): WorkerShiftEntity?
 
+    @Modifying
     @Query(
         """
         UPDATE worker_shifts
@@ -42,6 +44,11 @@ interface WorkerShiftR2dbcRepository : CoroutineCrudRepository<WorkerShiftEntity
      * auto_closed distinguishes this from the worker ending their own shift, which matters when
      * the record is used to judge someone's day.
      */
+    // @Modifying is what makes this DML. Without it Spring Data runs the statement as a
+    // result-returning query, gets no rows back, and unboxing that null into Long throws
+    // `Cannot invoke "java.lang.Number.longValue()"` — which is caught by the caller's
+    // runCatching, so the sweep failed silently every hour and abandoned shifts stayed open.
+    @Modifying
     @Query(
         """
         UPDATE worker_shifts s

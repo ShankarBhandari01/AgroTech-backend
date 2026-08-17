@@ -26,6 +26,36 @@ sudo install -m 664 -o root -g root \
 
 cd /opt/agri
 
+# Preflight. Checked BEFORE anything is pulled or torn down, so a misconfigured VM costs a failed
+# job rather than an outage.
+#
+# The failure this exists for: application.yml declares these as `${VAR:}` — an EMPTY default, not
+# an absent one — so a key missing from .env does NOT stop the app booting. It starts, serves its
+# own /health perfectly well, and only fails when it first reaches for the resource. On 2026-08-17
+# a missing DB_APP_PASSWORD did exactly that: the deploy replaced the proxy, brought up two
+# replicas that could not authenticate to Postgres, and by the time the health check failed the
+# previous stack was already gone. Every login returned 500 until the key was added by hand.
+#
+# It lives here and not in CI because .env never leaves the VM — that is the whole point of the
+# deployment model (see the workflow header).
+#
+# Deliberately only the keys with NO usable default. Anything application.yml or the compose file
+# can supply is left out: a preflight that cries wolf gets commented out the first time it blocks
+# a good deploy.
+REQUIRED_ENV_KEYS=(DB_NAME DB_USER DB_PASSWORD DB_APP_PASSWORD JWT_SECRET ML_IMAGE)
+missing=()
+for key in "${REQUIRED_ENV_KEYS[@]}"; do
+  # `=.+` so a present-but-empty key fails too — that is indistinguishable from absent to Spring.
+  sudo grep -qE "^${key}=.+" /opt/agri/.env || missing+=("$key")
+done
+if (( ${#missing[@]} )); then
+  echo "deploy aborted: /opt/agri/.env is missing (or has empty) ${#missing[@]} required key(s):" >&2
+  printf '  - %s\n' "${missing[@]}" >&2
+  echo "Add them to /opt/agri/.env on the VM, then re-run this deploy." >&2
+  echo "Nothing was pulled, stopped or changed — the running stack is untouched." >&2
+  exit 1
+fi
+
 TOKEN=$(curl -sf -H "Metadata-Flavor: Google" \
   "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token" \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
@@ -55,5 +85,11 @@ for i in $(seq 1 40); do
 done
 
 echo "app did not become healthy" >&2
-sudo docker compose -f docker-compose.prod.yml logs --tail=60 app >&2
+# APP_IMAGE is required even to read logs: the compose file interpolates it, and without it compose
+# rejects the project with `service "app" has neither an image nor a build context specified` — so
+# the one moment you need the application log, you get a parse error instead. That is exactly what
+# happened on 2026-08-17, and it is why the cause had to be found by hand over SSH.
+sudo APP_IMAGE="$IMAGE" docker compose -f docker-compose.prod.yml logs --tail=60 app >&2
+# The health check goes through nginx, so a failure can also be the proxy rather than the app.
+sudo APP_IMAGE="$IMAGE" docker compose -f docker-compose.prod.yml ps >&2
 exit 1

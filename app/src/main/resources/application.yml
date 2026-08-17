@@ -8,12 +8,6 @@ server:
   max-http-request-header-size: 64KB
   shutdown: graceful
 
-reactor:
-  Netty:
-    pool:
-      max-connections: 500
-      acquire-timeout: 45s
-
 spring:
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
@@ -43,7 +37,15 @@ spring:
     password: ${DB_APP_PASSWORD:}
     pool:
       initial-size: 10
-      max-size: 50
+      # max-size x replica count must stay well under the server's max_connections, which is 100 —
+      # at the previous 50 the two prod replicas could demand exactly 100 between them, leaving
+      # nothing for the three superuser-reserved slots, Flyway on the next deploy, or a psql/pgAdmin
+      # session. The connections you need to diagnose an overload are the ones an overload took.
+      #
+      # 20 is not a throttle: this VM has 2 vCPUs shared with Postgres, Redis and the ML container,
+      # and Postgres stops gaining throughput a few multiples past core count. Queueing briefly in
+      # the pool is cheaper than 100 backends context-switching over 2 cores. 2 x 20 = 40 of 100.
+      max-size: 20
       max-idle-time: 30m
       max-life-time: 30m
   task:
@@ -106,7 +108,7 @@ management:
   endpoint:
     health:
       show-details: always
-    Prometheus:
+    prometheus:
       enabled: true
   metrics:
     web:
@@ -114,7 +116,8 @@ management:
         max-uri-tags: 2000
     tags:
       application: agri-saas-kotlin-backend
-      environment: production
+      # `environment` is set per profile, never here — hardcoding it in the base file tagged dev
+      # and uat metrics as production, which is worse than no tag at all on a shared dashboard.
   prometheus:
     metrics:
       export:
@@ -138,17 +141,17 @@ notifications:
   # An activation is expected to wait in an inbox; a reset answers something happening right now.
   invite-token-hours: ${NOTIFICATIONS_INVITE_TOKEN_HOURS:72}
   reset-token-minutes: ${NOTIFICATIONS_RESET_TOKEN_MINUTES:45}
+  # Both purges run at 03:xx, after the 02:15 database backup, so a deleted row is already captured.
+  # Staggered 15 minutes apart rather than sharing a tick: they compete for the same scheduler pool
+  # (spring.task.scheduling.pool.size above) and both hold their thread with runBlocking.
+  retention-cron: ${NOTIFICATIONS_RETENTION_CRON:0 30 3 * * *}          # delivered outbox rows
+  inbox-retention-cron: ${NOTIFICATIONS_INBOX_RETENTION_CRON:0 45 3 * * *} # read in-app notifications
   email:
     provider: ${NOTIFICATIONS_EMAIL_PROVIDER:log}
     api-key: ${RESEND_API_KEY:}
     from: ${NOTIFICATIONS_EMAIL_FROM:no-reply@example.com}
-    smtp:
-      host: ${SMTP_HOST:}
-      port: ${SMTP_PORT:465}
-      username: ${SMTP_USERNAME:}
-      password: ${SMTP_PASSWORD:}
-      # 587 + STARTTLS is the submission standard. Set false only for implicit TLS on 465.
-      starttls: ${SMTP_STARTTLS:true}
+    # SMTP host/port/credentials live under spring.mail above — that is what builds the
+    # JavaMailSender SmtpEmailChannel injects. There is no second set of keys here to keep in sync.
   sms:
     provider: ${NOTIFICATIONS_SMS_PROVIDER:log}     # log | termii
     api-key: ${TERMII_API_KEY:}
@@ -164,6 +167,11 @@ app:
   http-client:
     connect-timeout-ms: ${HTTP_CLIENT_CONNECT_TIMEOUT_MS:3000}
     handshake-timeout-ms: ${HTTP_CLIENT_HANDSHAKE_TIMEOUT_MS:3000}
+    # Outbound pool, PER REMOTE HOST (see WebClientConfig.httpConnectionProvider). Headroom, not the
+    # real limit: the resilience4j bulkheads cap each upstream at 20 concurrent calls, so shedding
+    # happens there — visibly, per upstream — rather than as invisible queueing for a connection.
+    max-connections: ${HTTP_CLIENT_MAX_CONNECTIONS:500}
+    pending-acquire-timeout-ms: ${HTTP_CLIENT_PENDING_ACQUIRE_TIMEOUT_MS:45000}
   cache:
     ttl:
       weather: ${CACHE_TTL_WEATHER:30m}
@@ -174,7 +182,10 @@ app:
       sentinel-tile: ${CACHE_TTL_SENTINEL_TILE:24h}
   security:
     # Cookies (accessToken/refreshToken) are marked Secure — never sent over plain HTTP — in any
-    # profile except local dev, where the app is served over http://localhost.
+    # profile except local dev, where the app is served over http://localhost. Defaulting to true
+    # means forgetting the variable keeps them Secure. Set COOKIE_SECURE=false ONLY during an
+    # IP-only bring-up with no certificate yet: Secure cookies are never sent over plain HTTP, so
+    # login fails silently without the escape hatch. Drop it the moment nginx has a cert.
     cookie-secure: ${COOKIE_SECURE:true}
   storage:
     # Pluggable file storage. `local` writes under base-path; an S3 adapter can replace it via config
@@ -210,6 +221,14 @@ fastapi:
   ml:
     url: ${FASTAPI_ML_URL:http://localhost:8000}
 
+# StrandedPredictionReaper: a queued prediction whose worker died leaves a row that never reaches a
+# terminal state, so the UI spins for ever. The reaper marks those failed.
+ml:
+  # How long a prediction may sit un-progressed before it counts as abandoned. Must stay comfortably
+  # above the ML time limiter (30s, resilience4j below) plus queue wait, or it reaps live work.
+  stranded-after-minutes: ${ML_STRANDED_AFTER_MINUTES:15}
+  stranded-sweep-ms: ${ML_STRANDED_SWEEP_MS:600000}   # 10 minutes
+
 external:
   soilgrids:
     url: ${SOILGRIDS_URL:https://rest.isric.org/soilgrids/v2.0/properties/query}
@@ -227,6 +246,15 @@ external:
     client-id: ${SENTINEL_CLIENT_ID:}
     client-secret: ${SENTINEL_CLIENT_SECRET:}
 
+# Instances are NOT listed per module. A config block named `default` is applied by Resilience4j to
+# every instance that does not name its own base-config, and an instance that is never declared at
+# all is created on demand from it — so `fastapi-ml`, `weather-api`, `sentinel2-api`, `chirps-api`,
+# `soilgrids-api`, `gdo-api` and `nasapower-api` all pick these up by existing. Listing all seven
+# under all four modules was 80 lines that said what the next four blocks already say.
+#
+# The single genuine per-instance override left is the ML time limiter. Resilience4jConfigResolutionTest
+# boots these settings from this file and asserts them, so if that library behaviour ever changes the
+# suite fails instead of every breaker quietly reverting to Resilience4j's own defaults.
 resilience4j:
   circuitbreaker:
     configs:
@@ -237,21 +265,6 @@ resilience4j:
         wait-duration-in-open-state: 30s
         permitted-number-of-calls-in-half-open-state: 5
         automatic-transition-from-open-to-half-open-enabled: true
-    instances:
-      fastapi-ml:
-        base-config: default
-      weather-api:
-        base-config: default
-      sentinel2-api:
-        base-config: default
-      chirps-api:
-        base-config: default
-      soilgrids-api:
-        base-config: default
-      gdo-api:
-        base-config: default
-      nasapower-api:
-        base-config: default
   retry:
     configs:
       default:
@@ -259,21 +272,6 @@ resilience4j:
         wait-duration: 500ms
         enable-exponential-backoff: true
         exponential-backoff-multiplier: 2
-    instances:
-      fastapi-ml:
-        base-config: default
-      weather-api:
-        base-config: default
-      sentinel2-api:
-        base-config: default
-      chirps-api:
-        base-config: default
-      soilgrids-api:
-        base-config: default
-      gdo-api:
-        base-config: default
-      nasapower-api:
-        base-config: default
   bulkhead:
     configs:
       default:
@@ -283,42 +281,16 @@ resilience4j:
         # introducing a second thread pool to manage.
         max-concurrent-calls: 20
         max-wait-duration: 0
-    instances:
-      fastapi-ml:
-        base-config: default
-      weather-api:
-        base-config: default
-      sentinel2-api:
-        base-config: default
-      chirps-api:
-        base-config: default
-      soilgrids-api:
-        base-config: default
-      gdo-api:
-        base-config: default
-      nasapower-api:
-        base-config: default
   timelimiter:
     configs:
       default:
         timeout-duration: 5s
         cancel-running-future: true
     instances:
+      # Inference is genuinely slow; 5s would cut off predictions that were going to succeed.
       fastapi-ml:
         timeout-duration: 30s
         cancel-running-future: true
-      weather-api:
-        base-config: default
-      sentinel2-api:
-        base-config: default
-      chirps-api:
-        base-config: default
-      soilgrids-api:
-        base-config: default
-      gdo-api:
-        base-config: default
-      nasapower-api:
-        base-config: default
 
 logging:
   level:

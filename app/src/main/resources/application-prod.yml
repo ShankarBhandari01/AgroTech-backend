@@ -1,11 +1,7 @@
 # Production profile — activate with SPRING_PROFILES_ACTIVE=prod
 app:
-  security:
-    # Defaults to true, so forgetting the variable keeps cookies Secure. Overridable only for
-    # the IP-only bring-up on the VM, before a domain and TLS exist — auth cookies marked
-    # Secure are never sent over plain HTTP, so login fails silently without this escape hatch.
-    # Set COOKIE_SECURE=false ONLY while there is no domain; drop it the moment nginx has a cert (see RUNBOOK: TLS is manual now).
-    cookie-secure: ${COOKIE_SECURE:true}
+  # cookie-secure is NOT repeated here: the base application.yml already resolves it to
+  # ${COOKIE_SECURE:true}, so this profile restated the identical expression.
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
 

@@ -14,8 +14,9 @@
 #      phone camera. Uploads would fail with 413 at the proxy, before the app ever sees them.
 #
 # NOT replaced: automatic HTTPS. Caddy provisioned and renewed Let's Encrypt certificates on its
-# own. nginx does not, so the TLS block below stays commented until certificates exist on the host
-# — see README for the certbot step.
+# own; nginx does not. The TLS block at the bottom is live, but the certificate behind it is
+# certbot's job and RENEWAL MUST BE SCHEDULED ON THE HOST — nothing here will do it, and the
+# failure mode is a working site that stops working ~90 days later.
 
 # No `upstream` block, deliberately. `server app:8080` is resolved ONCE, when nginx parses its
 # config: it expands the service's A records into peers and then caches those addresses forever.
@@ -93,35 +94,41 @@ server {
     }
 }
 
-# TLS. Uncomment once certificates exist at the mounted path, then set DOMAIN in .env.
+# TLS. Live as of 2026-08-17.
 #
-# server {
-#     listen 443 ssl;
-#     http2 on;
-#     server_name ${DOMAIN};
-#
-#     ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
-#     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
-#     ssl_protocols TLSv1.2 TLSv1.3;
-#
-#     client_max_body_size 20m;
-#
-#     location / {
-#         set $upstream_app http://app:8080;
-#         proxy_pass $upstream_app;
-#         proxy_http_version 1.1;
-#         proxy_set_header Host              $host;
-#         proxy_set_header X-Real-IP         $remote_addr;
-#         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-#         proxy_set_header X-Forwarded-Proto $scheme;
-#         proxy_set_header X-Forwarded-Host  $host;
-#         proxy_set_header Upgrade    $http_upgrade;
-#         proxy_set_header Connection $connection_upgrade;
-#         proxy_read_timeout 3600s;
-#         proxy_send_timeout 3600s;
-#         proxy_next_upstream error timeout http_502 http_503 http_504;
-#         proxy_next_upstream_tries 2;
-#         proxy_next_upstream_timeout 10s;
-#         proxy_buffering off;
-#     }
-# }
+# Caddy did this implicitly and nginx does not: when the proxy was swapped, HTTPS simply stopped —
+# 443 was published by compose but nginx listened only on 80, and the frontend (which calls the API
+# over https, with COOKIE_SECURE=true so the session cookie is never sent over plaintext) failed
+# every request. Certificates come from certbot via the webroot at /.well-known/acme-challenge/
+# served by the :80 server above; renewal has to be scheduled on the host, nginx will not do it.
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    client_max_body_size 20m;
+
+    location / {
+        set $upstream_app http://app:8080;
+        proxy_pass $upstream_app;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+        proxy_next_upstream_tries 2;
+        proxy_next_upstream_timeout 10s;
+        proxy_buffering off;
+    }
+}

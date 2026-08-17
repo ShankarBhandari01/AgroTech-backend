@@ -56,6 +56,25 @@ if (( ${#missing[@]} )); then
   exit 1
 fi
 
+# TLS renewal. Installed here, idempotently, so a rebuilt VM keeps it — Caddy renewed certificates
+# on its own and nginx does not, which is the single thing most likely to take this site down
+# unattended: the certificate simply expires ~90 days after issue and nothing warns the process.
+#
+# Twice daily is Let's Encrypt's own guidance; `renew` is a no-op until the cert is inside its
+# 30-day window, so the cost is two exit-0 container starts a day.
+#
+# nginx is reloaded unconditionally rather than from --deploy-hook: the hook runs INSIDE the certbot
+# container, which has no docker CLI and cannot reach the proxy. A graceful reload with no new cert
+# costs nothing, and getting this wrong means a renewed certificate on disk that nginx never picks
+# up — it holds the old one in memory until told otherwise, so the site expires anyway.
+sudo tee /etc/cron.d/agri-certbot-renew >/dev/null <<'CRON'
+# Managed by scripts/deploy.sh — edits here are overwritten on the next deploy.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+0 3,15 * * * root docker run --rm -v agri_letsencrypt:/etc/letsencrypt -v agri_certbot_www:/var/www/certbot certbot/certbot renew --webroot -w /var/www/certbot --quiet && docker exec agri-nginx-1 nginx -s reload
+CRON
+sudo chmod 644 /etc/cron.d/agri-certbot-renew
+
 TOKEN=$(curl -sf -H "Metadata-Flavor: Google" \
   "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token" \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')

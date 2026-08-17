@@ -33,7 +33,7 @@ class ExternalWeatherApiClientImpl(
 
     private fun cacheKey(lat: Double, lon: Double): String = "%.2f:%.2f".format(lat, lon)
 
-    @CircuitBreaker(name = "weather-api")
+    @CircuitBreaker(name = "weather-api", fallbackMethod = "fetchWeatherFallback")
     @Retry(name = "weather-api")
     @Bulkhead(name = "weather-api")
     override suspend fun fetchExternalSoilAndWeather(lat: Double, lon: Double): Weather = try {
@@ -42,8 +42,11 @@ class ExternalWeatherApiClientImpl(
             fetchFromUpstream(lat, lon)
         }
     } catch (e: Exception) {
-        logger.error("External weather API error: ${e.message}")
-        fetchWeatherFallback(lat, lon, e)
+        logger.warn(
+            "Open-Meteo unavailable for ($lat, $lon), serving static fallback: {}: {}",
+            e.javaClass.simpleName, e.message,
+        )
+        fetchWeatherFallback(lat, lon)
     }
 
     private suspend fun fetchFromUpstream(lat: Double, lon: Double): Weather {
@@ -71,8 +74,8 @@ class ExternalWeatherApiClientImpl(
         )
     }
 
-    fun fetchWeatherFallback(lat: Double, lon: Double, ex: Throwable): Weather {
-        logger.warn("Weather API CircuitBreaker active. Returning cached snapshot for ($lat, $lon): ${ex.message}")
+    /** A fixed, obviously-synthetic reading. Not a cached one — there is nothing to serve. */
+    fun fetchWeatherFallback(lat: Double, lon: Double): Weather {
         return Weather(
             latitude = lat,
             longitude = lon,

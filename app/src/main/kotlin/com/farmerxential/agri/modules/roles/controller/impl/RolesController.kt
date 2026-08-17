@@ -60,7 +60,7 @@ class RolesController(
     }
 
     override suspend fun getAllPermissions(): ApiResponse<List<Permission>> {
-        return ApiResponse(success = true, message = "Permissions retrieved", data = rolesService.getAllPermissions().toList())
+        return ApiResponse(success = true, message = "Permissions retrieved", data = rolesService.getAllPermissions())
     }
 
     override suspend fun createPermission(@Valid @RequestBody request: CreatePermissionRequest): ApiResponse<Permission> {
@@ -69,7 +69,7 @@ class RolesController(
     }
 
     override suspend fun getModules(): ApiResponse<List<PlatformModule>> {
-        return ApiResponse(success = true, message = "Modules retrieved", data = rolesService.getModules().toList())
+        return ApiResponse(success = true, message = "Modules retrieved", data = rolesService.getModules())
     }
 
     override suspend fun createModule(

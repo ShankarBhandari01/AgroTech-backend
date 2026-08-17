@@ -1,6 +1,8 @@
 package com.farmerxential.agri.interventions
 
+import com.farmerxential.agri.core.cache.TenantScopedCache
 import com.farmerxential.agri.core.utils.TenantResolver
+import com.farmerxential.agri.modules.interventions.domain.InterventionCaches
 import com.farmerxential.agri.modules.interventions.domain.model.Intervention
 import com.farmerxential.agri.modules.interventions.domain.model.InterventionFilters
 import com.farmerxential.agri.modules.interventions.domain.model.InterventionStatus
@@ -10,6 +12,7 @@ import com.farmerxential.agri.modules.interventions.domain.usecase.impl.Interven
 import com.farmerxential.agri.modules.interventions.dto.request.CreateInterventionRequest
 import com.farmerxential.agri.modules.interventions.dto.request.UpdateInterventionRequest
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -29,6 +32,7 @@ class InterventionServiceTest {
 
     private lateinit var repository: InterventionRepositoryPort
     private lateinit var tenantResolver: TenantResolver
+    private lateinit var cache: TenantScopedCache
     private lateinit var service: InterventionService
 
     private val tenantId = UUID.randomUUID()
@@ -38,7 +42,8 @@ class InterventionServiceTest {
     fun setUp() {
         repository = mockk()
         tenantResolver = mockk()
-        service = InterventionServiceImpl(repository, tenantResolver)
+        cache = mockk(relaxed = true)
+        service = InterventionServiceImpl(repository, tenantResolver, cache)
         coEvery { tenantResolver.resolve("acme") } returns tenantId
         coEvery { tenantResolver.resolve("nobody") } returns null
     }
@@ -88,6 +93,77 @@ class InterventionServiceTest {
         )
 
         assertEquals(InterventionStatus.COMPLETED, result.status)
+    }
+
+    // ------------------------------------------------------------------ cache eviction
+
+    /**
+     * The dashboard serves its intervention list from a cache with a TTL of minutes. Without an
+     * eviction on write, somebody who logs an intervention is shown the list from before they did —
+     * which reads as the work having been lost, and is the failure the cache would otherwise
+     * introduce. Asserted per mutating path rather than once, because the risk is a NEW mutation
+     * being added that writes through the repository directly and silently skips the eviction.
+     */
+    @Test
+    fun `create evicts the dashboard intervention list`() = runTest {
+        stubSave()
+
+        service.create("acme", CreateInterventionRequest(title = "Field visit", type = "pest_control"))
+
+        coVerify(exactly = 1) {
+            cache.evict(InterventionCaches.DASHBOARD_LIST, InterventionCaches.DASHBOARD_LIST_KEY)
+        }
+    }
+
+    @Test
+    fun `update evicts the dashboard intervention list`() = runTest {
+        coEvery { repository.findById(interventionId, tenantId) } returns existing(InterventionStatus.PENDING)
+        stubSave()
+
+        service.update("acme", interventionId, UpdateInterventionRequest(title = "Renamed"))
+
+        coVerify(exactly = 1) {
+            cache.evict(InterventionCaches.DASHBOARD_LIST, InterventionCaches.DASHBOARD_LIST_KEY)
+        }
+    }
+
+    @Test
+    fun `a status change evicts the dashboard intervention list`() = runTest {
+        coEvery { repository.findById(interventionId, tenantId) } returns existing(InterventionStatus.PENDING)
+        stubSave()
+
+        service.changeStatus("acme", interventionId, InterventionStatus.IN_PROGRESS, null)
+
+        coVerify(exactly = 1) {
+            cache.evict(InterventionCaches.DASHBOARD_LIST, InterventionCaches.DASHBOARD_LIST_KEY)
+        }
+    }
+
+    @Test
+    fun `assigning a worker evicts the dashboard intervention list`() = runTest {
+        coEvery { repository.findById(interventionId, tenantId) } returns existing(InterventionStatus.PENDING)
+        stubSave()
+
+        service.assign("acme", interventionId, UUID.randomUUID())
+
+        coVerify(exactly = 1) {
+            cache.evict(InterventionCaches.DASHBOARD_LIST, InterventionCaches.DASHBOARD_LIST_KEY)
+        }
+    }
+
+    /**
+     * A refused write must not evict. Dropping the entry anyway would be harmless to correctness but
+     * would let a client empty the cache on demand by spamming transitions the service rejects.
+     */
+    @Test
+    fun `a refused transition evicts nothing`() = runTest {
+        coEvery { repository.findById(interventionId, tenantId) } returns existing(InterventionStatus.COMPLETED)
+
+        assertThrows<ResponseStatusException> {
+            service.changeStatus("acme", interventionId, InterventionStatus.PENDING, null)
+        }
+
+        coVerify(exactly = 0) { cache.evict(any(), any()) }
     }
 
     // ------------------------------------------------------------------ status

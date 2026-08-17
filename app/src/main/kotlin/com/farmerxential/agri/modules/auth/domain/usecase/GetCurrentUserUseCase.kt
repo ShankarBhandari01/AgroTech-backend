@@ -1,5 +1,8 @@
 package com.farmerxential.agri.modules.auth.domain.usecase
 
+import com.farmerxential.agri.core.cache.TenantScopedCache
+import com.farmerxential.agri.core.cache.getOrLoad
+import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.modules.auth.dto.response.CurrentUserResponse
 import com.farmerxential.agri.modules.auth.dto.response.ExtensionWorkerProfileSummary
 import com.farmerxential.agri.modules.auth.dto.response.FarmerProfileSummary
@@ -24,8 +27,25 @@ import java.util.UUID
 @Component
 class GetCurrentUserUseCase(
     private val userRepository: UserRepositoryPort,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val cache: TenantScopedCache,
+    private val cacheProperties: CacheProperties
 ) {
+    /**
+     * Keyed by user id beneath the tenant namespace, because this response is one person's profile,
+     * roles and permissions — the one place in this application where a cache key that is merely
+     * tenant-wide would be a leak between colleagues rather than between organisations.
+     *
+     * There is deliberately NO eviction. More than a dozen paths change what this returns — role
+     * assignment, permission grant and revoke, user and profile edits, status changes, registration
+     * — and an invalidation net that misses one leaves somebody holding permissions they no longer
+     * have, with nothing anywhere to say so. A short window that always ends is the more honest
+     * guarantee. Nothing is enforced from this payload: authorisation is checked server-side on
+     * every request, so a stale copy changes what the UI offers, never what the API allows.
+     *
+     * The TTL also has to stay well under the session inactivity window, which slides on refresh
+     * rather than on this call (see DeviceSessionServiceImpl).
+     */
     suspend fun execute(userId: String): CurrentUserResponse {
         val userUuid = try {
             UUID.fromString(userId)
@@ -33,6 +53,12 @@ class GetCurrentUserUseCase(
             throw IllegalArgumentException("Not authenticated")
         }
 
+        return cache.getOrLoad(CACHE_NAME, userUuid.toString(), cacheProperties.currentUser) {
+            load(userUuid)
+        }
+    }
+
+    private suspend fun load(userUuid: UUID): CurrentUserResponse {
         val row = userRepository.getCurrentUserProfile(userUuid)
             ?: throw IllegalArgumentException("Not authenticated")
 
@@ -54,4 +80,8 @@ class GetCurrentUserUseCase(
 
     private inline fun <reified T> Json.toObject(): T =
         objectMapper.readValue(asString(), jacksonTypeRef<T>())
+
+    private companion object {
+        const val CACHE_NAME = "current_user"
+    }
 }

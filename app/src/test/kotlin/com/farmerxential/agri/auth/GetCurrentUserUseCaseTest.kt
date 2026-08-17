@@ -12,6 +12,9 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import com.farmerxential.agri.core.cache.TenantScopedCache
+import com.farmerxential.agri.core.config.CacheProperties
+import com.farmerxential.agri.testsupport.PassthroughCacheService
 import java.util.UUID
 
 class GetCurrentUserUseCaseTest {
@@ -24,7 +27,14 @@ class GetCurrentUserUseCaseTest {
     @BeforeEach
     fun setUp() {
         userRepository = mockk()
-        useCase = GetCurrentUserUseCase(userRepository, jacksonObjectMapper())
+        // A real TenantScopedCache over a passthrough delegate: with no tenant in context it calls
+        // the loader directly, which is exactly the uncached behaviour these tests assert.
+        useCase = GetCurrentUserUseCase(
+            userRepository,
+            jacksonObjectMapper(),
+            TenantScopedCache(PassthroughCacheService()),
+            CacheProperties(),
+        )
     }
 
     @Test

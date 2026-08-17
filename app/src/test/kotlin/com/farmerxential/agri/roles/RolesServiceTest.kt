@@ -1,5 +1,8 @@
 package com.farmerxential.agri.roles
 
+import com.farmerxential.agri.core.cache.TenantScopedCache
+import com.farmerxential.agri.core.config.CacheProperties
+import com.farmerxential.agri.testsupport.PassthroughCacheService
 import com.farmerxential.agri.contracts.tenant.TenantType
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.tenant.domain.model.Tenant
@@ -44,7 +47,8 @@ class RolesServiceTest {
         moduleRepository = mockk()
         tenantResolver = mockk()
         rolesService = RolesServiceImpl(
-            roleRepository, permissionRepository, moduleRepository, tenantResolver
+            roleRepository, permissionRepository, moduleRepository, tenantResolver,
+            TenantScopedCache(PassthroughCacheService()), PassthroughCacheService(), CacheProperties(),
         )
     }
 

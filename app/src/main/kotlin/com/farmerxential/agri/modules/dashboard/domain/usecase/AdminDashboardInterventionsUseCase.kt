@@ -1,8 +1,12 @@
 package com.farmerxential.agri.modules.dashboard.domain.usecase
 
+import com.farmerxential.agri.core.cache.TenantScopedCache
+import com.farmerxential.agri.core.cache.getOrLoad
+import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.dashboard.dto.response.InterventionItem
+import com.farmerxential.agri.modules.interventions.domain.InterventionCaches
 import com.farmerxential.agri.modules.interventions.domain.port.InterventionRepositoryPort
 import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
 import kotlinx.coroutines.flow.map
@@ -14,9 +18,28 @@ class AdminDashboardInterventionsUseCase(
     private val interventionRepository: InterventionRepositoryPort,
     private val userRepository: UserRepositoryPort,
     private val regionRepository: RegionRepositoryPort,
-    private val tenantResolver: TenantResolver
+    private val tenantResolver: TenantResolver,
+    private val cache: TenantScopedCache,
+    private val cacheProperties: CacheProperties
 ) {
-    suspend fun execute(tenantId: String): List<InterventionItem> {
+    /**
+     * Cached, and this one entry backs BOTH `GET /admin-dashboard/interventions` and
+     * `/interventions-report` — DashboardController calls this same use case for each, so there is
+     * one list to cache rather than two.
+     *
+     * Correctness here comes from eviction rather than the TTL: InterventionServiceImpl drops this
+     * entry on every write, so somebody logging an intervention sees it immediately instead of
+     * waiting out the window. The TTL is the backstop for a write that happens with no tenant in
+     * context, where the eviction is a no-op.
+     */
+    suspend fun execute(tenantId: String): List<InterventionItem> =
+        cache.getOrLoad(
+            InterventionCaches.DASHBOARD_LIST,
+            InterventionCaches.DASHBOARD_LIST_KEY,
+            cacheProperties.dashboardInterventions,
+        ) { build(tenantId) }
+
+    private suspend fun build(tenantId: String): List<InterventionItem> {
         val tenantUuid = tenantResolver.resolve(tenantId) ?: return emptyList()
         val interventions = interventionRepository.findAllForTenant(tenantUuid).toList()
 
@@ -60,4 +83,5 @@ class AdminDashboardInterventionsUseCase(
             )
         }
     }
+
 }

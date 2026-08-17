@@ -179,7 +179,21 @@ app:
       user-session: ${CACHE_TTL_USER_SESSION:24h}
       refresh-token: ${CACHE_TTL_REFRESH_TOKEN:7d}
       grace-period: ${CACHE_TTL_GRACE_PERIOD:30s}
+      # Reserved: Sentinel tiles cache in Postgres (sentinel_tile_cache, V8), not Redis. Nothing
+      # reads this yet — it is where a Redis near-cache in front of that table would be configured.
       sentinel-tile: ${CACHE_TTL_SENTINEL_TILE:24h}
+      # Dashboard reads. Deliberately NOT applied to alerts, crop-health or stats: those are
+      # operational numbers people act on, and the overview comment already makes the case that a
+      # stale alert count is worse than a slow one.
+      dashboard-weather: ${CACHE_TTL_DASHBOARD_WEATHER:5m}
+      dashboard-reports: ${CACHE_TTL_DASHBOARD_REPORTS:5m}
+      dashboard-interventions: ${CACHE_TTL_DASHBOARD_INTERVENTIONS:2m}
+      # Reference lists (regions, specialties, roles, permissions, modules). Long, because these are
+      # evicted precisely on write — the TTL is a backstop, not the mechanism.
+      reference-data: ${CACHE_TTL_REFERENCE_DATA:30m}
+      # GET /auth/me, per user. Deliberately short and NOT evicted: too many paths change a user's
+      # roles or permissions to invalidate reliably, so this is a bounded staleness window instead.
+      current-user: ${CACHE_TTL_CURRENT_USER:60s}
   security:
     # Cookies (accessToken/refreshToken) are marked Secure — never sent over plain HTTP — in any
     # profile except local dev, where the app is served over http://localhost. Defaulting to true

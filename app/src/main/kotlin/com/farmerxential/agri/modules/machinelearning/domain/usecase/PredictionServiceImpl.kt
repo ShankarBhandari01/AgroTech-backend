@@ -12,9 +12,12 @@ import com.farmerxential.agri.modules.machinelearning.dto.request.FarmerPredictR
 import com.farmerxential.agri.modules.machinelearning.dto.response.ColdstartPredictResponse
 import com.farmerxential.agri.modules.machinelearning.dto.response.PredictionJobResponse
 import com.farmerxential.agri.modules.machinelearning.dto.response.PredictionStatusResponse
+import com.farmerxential.agri.core.dto.PagedResponse
+import com.farmerxential.agri.modules.machinelearning.dto.request.RiskBand
 import io.r2dbc.postgresql.codec.Json
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.toList
 import org.springframework.stereotype.Service
 import java.util.UUID
 import com.farmerxential.agri.infra.ml.FastApiMlClient
@@ -152,6 +155,36 @@ class PredictionServiceImpl(
         return predictionRepository.findAllByTenantId(tenantUuid)
     }
 
+    // The id is whatever the caller ran the assessment against — enqueueFarmerRiskPrediction stores
+    // the path param verbatim as `farmerId`, so the same id round-trips here.
+    override suspend fun getFarmerPredictionHistory(
+        tenantId: String,
+        farmerId: UUID,
+        page: Int,
+        limit: Int,
+        riskBand: RiskBand?,
+        taskType: String?
+    ): PagedResponse<FarmerPrediction> {
+        val tenantUuid = tenantResolver.resolve(tenantId)
+            ?: throw IllegalArgumentException("Unknown tenant: $tenantId")
+
+        // Clamped rather than validated-and-rejected: a bad page size is a caller mistake, not a
+        // reason to fail a read. The upper bound is what stops `?limit=100000` becoming a way to
+        // pull an entire history in one request.
+        val safePage = page.coerceAtLeast(0)
+        val safeLimit = limit.coerceIn(1, MAX_HISTORY_PAGE_SIZE)
+
+        val total = predictionRepository.countByFarmerFiltered(
+            farmerId, tenantUuid, taskType, riskBand?.min, riskBand?.max
+        )
+        val rows = predictionRepository.findByFarmerFiltered(
+            farmerId, tenantUuid, taskType, riskBand?.min, riskBand?.max,
+            limit = safeLimit, offset = safePage * safeLimit
+        ).toList()
+
+        return PagedResponse(data = rows, page = safePage, limit = safeLimit, total = total)
+    }
+
     // The predictionId (jobId) is what PredictionQueueConsumer uses to find and update this row
     // once the real ML result comes back — shared by every enqueue path above.
     private suspend fun enqueueJob(
@@ -188,4 +221,9 @@ class PredictionServiceImpl(
         return jobId
     }
 
+
+    private companion object {
+        /** One farmer's history is short; this only exists so `?limit=` cannot ask for all of it. */
+        const val MAX_HISTORY_PAGE_SIZE = 100
+    }
 }

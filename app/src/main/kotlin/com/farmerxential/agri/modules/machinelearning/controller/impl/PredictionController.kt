@@ -1,12 +1,14 @@
 package com.farmerxential.agri.modules.machinelearning.controller.impl
 
 import com.farmerxential.agri.core.dto.ApiResponse
+import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.security.CurrentTenant
 import com.farmerxential.agri.modules.machinelearning.controller.PredictionApi
 import com.farmerxential.agri.modules.machinelearning.domain.model.FarmerPrediction
 import com.farmerxential.agri.modules.machinelearning.domain.usecase.PredictionService
 import com.farmerxential.agri.modules.machinelearning.dto.request.ColdstartPredictRequest
 import com.farmerxential.agri.modules.machinelearning.dto.request.FarmerPredictRequest
+import com.farmerxential.agri.modules.machinelearning.dto.request.RiskBand
 import com.farmerxential.agri.modules.machinelearning.dto.response.ColdstartPredictResponse
 import com.farmerxential.agri.modules.machinelearning.dto.response.PredictionJobResponse
 import com.farmerxential.agri.modules.machinelearning.dto.response.PredictionStatusResponse
@@ -76,5 +78,21 @@ class PredictionController(
         @CurrentTenant tenantId: String
     ): Flow<FarmerPrediction> {
         return predictionService.getPredictionHistory(tenantId)
+    }
+
+    override suspend fun getFarmerPredictions(
+        @CurrentTenant tenantId: String,
+        @PathVariable farmerId: UUID,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") limit: Int,
+        @RequestParam(required = false) riskBand: RiskBand?,
+        @RequestParam(required = false) taskType: String?
+    ): ApiResponse<PagedResponse<FarmerPrediction>> {
+        val result = predictionService.getFarmerPredictionHistory(tenantId, farmerId, page, limit, riskBand, taskType)
+        return ApiResponse(
+            success = true,
+            message = "Farmer prediction history retrieved",
+            data = result
+        )
     }
 }

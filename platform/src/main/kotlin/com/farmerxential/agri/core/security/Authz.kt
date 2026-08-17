@@ -97,6 +97,13 @@ object Authz {
     // code change) OR today's `farmers:manage`. Single reactive Mono (no hasAnyRole/or-Mono mixing).
     const val ML_RUN = "@permissionChecker.hasAny(authentication, 'ml:run', 'farmers:manage')"
 
+    // Reading one farmer's past assessments. A plain role check rather than the permission-first
+    // `check(...)` shape used elsewhere, because that is role AND permission — a new `ml:history`
+    // string nobody has been granted would deny everyone until the seed catches up. These are the
+    // same three roles ADMIN_AUDIENCE pushes live results to, so who can see a score in the moment
+    // and who can see it afterwards stay the same set. Swap to a permission once one is seeded.
+    const val ML_HISTORY_READ = "hasAnyRole('ADMIN','SUPER_ADMIN','OWNER')"
+
     // Platform estate: managing OTHER organisations (approving sign-ups, suspending, deleting).
     // Deliberately NOT a plain role check. Every tenant seeds its own OWNER, so `hasAnyRole('OWNER')`
     // let the owner of any customer organisation administer the entire estate — and since anyone can

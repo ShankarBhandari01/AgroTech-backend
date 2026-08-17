@@ -15,8 +15,8 @@ this document is operations only.
 | GCP project | `farmerxential-backend` (number `264151658905`) |
 | Region / zone | `europe-west2` / `europe-west2-a` |
 | VM | `lalishank`, e2-medium, external IP `34.142.56.214` |
-| Compose dir on VM | `/opt/agri` (`docker-compose.prod.yml`, `Caddyfile`, `.env`, `backups/`) |
-| Containers | `agri-app`, `agri-ml`, `agri-postgres-1`, `agri-redis-1`, `agri-caddy-1` |
+| Compose dir on VM | `/opt/agri` (`docker-compose.prod.yml`, `nginx/`, `.env`, `backups/`) |
+| Containers | `agri-app`, `agri-ml`, `agri-postgres-1`, `agri-redis-1`, `agri-nginx-1` |
 | Image registry | `europe-west2-docker.pkg.dev/farmerxential-backend/agri/backend:<commit-sha>` |
 | Secrets | `/opt/agri/.env` only. Root-owned, never in git, never in CI. |
 | Deploy trigger | push to `master` |
@@ -64,7 +64,7 @@ Interpretation:
 
 | Observation | Go to |
 |---|---|
-| 502 from Caddy, deploy finished < 2 min ago | [Failure 5](#5-caddy-returns-502-right-after-a-deploy) — probably not a fault |
+| 502 from nginx, deploy finished < 2 min ago | [Failure 5](#5-nginx-returns-502-right-after-a-deploy) — probably not a fault |
 | `build.commit` ≠ `origin/master` | The last deploy failed or never ran. Check the Actions tab, then [Deploy](#deploy) |
 | A container is `Exited` / `Restarting` | `sudo docker logs --tail 200 <name>`, then [Common failures](#common-failures) |
 | `agri-ml` gone, `free -m` near zero, `dmesg` shows oom-kill | [VM resources](#vm-resources-and-memory) |
@@ -87,7 +87,7 @@ dropping the `--command` and running the right-hand side there.
 | Tail app logs | `sudo docker logs -f --tail 100 agri-app` |
 | Restart just the app | `sudo docker restart agri-app` |
 | Restart the whole stack | `sudo APP_IMAGE=$(sudo docker inspect -f '{{.Config.Image}}' agri-app) docker compose -f /opt/agri/docker-compose.prod.yml up -d` |
-| Reload Caddy config | `sudo docker restart agri-caddy-1` |
+| Reload nginx config | `sudo docker restart agri-nginx-1` |
 | Read a secret | `sudo grep -o '^JWT_SECRET=.*' /opt/agri/.env` |
 | Edit secrets | `sudo nano /opt/agri/.env` then restart the affected containers |
 | psql on the VM | `sudo docker exec -it agri-postgres-1 psql -U postgres -d agrotech` |
@@ -112,7 +112,7 @@ dropping the `--command` and running the right-hand side there.
 3. `docker build --build-arg GIT_SHA=<sha>`,
 4. authenticates to GCP with Workload Identity Federation (no service-account JSON anywhere),
 5. pushes `…/agri/backend:<sha>` to Artifact Registry,
-6. `scp`s `docker-compose.prod.yml`, `Caddyfile`, `scripts/deploy.sh` to the VM home dir,
+6. `scp --recurse`s `docker-compose.prod.yml`, `nginx/`, `scripts/deploy.sh` to the VM home dir,
 7. runs `~/deploy.sh '<image>' 'europe-west2-docker.pkg.dev'`,
 8. records the result in the repo's **Deployments** tab.
 
@@ -139,7 +139,7 @@ REPO=europe-west2-docker.pkg.dev/farmerxential-backend/agri/backend
 
 gcloud builds submit --tag "$REPO:$TAG" --region=europe-west2 .
 
-gcloud compute scp scripts/deploy.sh docker-compose.prod.yml Caddyfile \
+gcloud compute scp --recurse scripts/deploy.sh docker-compose.prod.yml nginx \
   lalishank:~ --zone europe-west2-a
 
 gcloud compute ssh lalishank --zone europe-west2-a \
@@ -186,7 +186,7 @@ gcloud compute ssh lalishank --zone europe-west2-a \
   --command "sudo docker logs -f --tail 100 agri-app"
 ```
 
-Swap `agri-app` for `agri-ml`, `agri-postgres-1`, `agri-redis-1`, `agri-caddy-1`.
+Swap `agri-app` for `agri-ml`, `agri-postgres-1`, `agri-redis-1`, `agri-nginx-1`.
 Useful variants:
 
 ```bash
@@ -432,11 +432,28 @@ gh variable set GCE_ZONE           --body europe-west2-a
 
 These are **Variables**, not Secrets (Settings → Secrets and variables → Actions → Variables).
 
-### 5. Caddy returns 502 right after a deploy
+### 5b. nginx will not start if the app container is missing
+
+**Symptom** — `agri-nginx-1` restart-loops; logs show
+`host not found in upstream "app:8080"`.
+
+**Cause** — a difference from Caddy, not a fault in the config. nginx resolves upstream hostnames
+once at startup and refuses to start if they do not resolve; Caddy resolved lazily per request, so
+it stayed up and returned 502. `depends_on: app` means the app *container* exists before nginx
+starts, so a slow JVM boot is fine — this only bites when the app container fails to be created at
+all (bad image tag, failed pull).
+
+**Fix** — fix the app container; nginx recovers on its own via `restart: always`. Check
+`sudo docker compose -f /opt/agri/docker-compose.prod.yml ps` first: if `app` is absent rather than
+unhealthy, nginx is a symptom, not the cause.
+
+---
+
+### 5. nginx returns 502 right after a deploy
 
 **Symptom** — 502 Bad Gateway for the first 50–90 seconds after a deploy.
 
-**Cause** — not a fault. The JVM cold-starts slowly on a shared-vCPU e2-medium; Caddy is already
+**Cause** — not a fault. The JVM cold-starts slowly on a shared-vCPU e2-medium; nginx is already
 up and proxying to an app that is not listening yet.
 
 **Fix** — wait. `deploy.sh` polls health for up to 200s and only fails the job if the app is
@@ -454,7 +471,7 @@ real one), unreachable Postgres, or a failed Flyway migration.
 ## VM resources and memory
 
 `lalishank` is an **e2-medium: 2 shared vCPU, ~3.9 GB RAM**, shared by the JVM, Postgres, Redis,
-Caddy and the ML service (which loads torch). **Memory is tight.** The JVM is capped by
+nginx and the ML service (which loads torch). **Memory is tight.** The JVM is capped by
 `-XX:MaxRAMPercentage=75.0` with `-XX:+ExitOnOutOfMemoryError`, so an app OOM kills the
 container and `restart: always` brings it back — expect a health blip, not a silent hang.
 
@@ -500,10 +517,21 @@ gcloud compute firewall-rules list
 reachable only over the compose network (and Postgres additionally over VM loopback) by design.
 Anything that needs them uses an SSH tunnel.
 
-Caddy serves the site address from `$DOMAIN` in `/opt/agri/.env`, defaulting to `:80`. On a real
-domain Caddy provisions a Let's Encrypt certificate automatically; `COOKIE_SECURE` must be `true`
-whenever TLS is live and `false` only during a plain-HTTP bring-up (Secure cookies are never sent
-over HTTP, and login fails silently without any error in the logs).
+nginx serves `$DOMAIN` from `/opt/agri/.env`, defaulting to `_` (any host) on `:80`.
+`COOKIE_SECURE` must be `true` whenever TLS is live and `false` only during a plain-HTTP bring-up
+(Secure cookies are never sent over HTTP, and login fails silently without any error in the logs).
+
+**TLS is manual.** Caddy used to obtain and renew Let's Encrypt certificates by itself; nginx does
+not. To turn TLS on:
+
+1. Point an A record at the VM and set `DOMAIN` in `/opt/agri/.env`.
+2. Issue a certificate with the webroot already wired up in the config:
+   `sudo docker run --rm -v /opt/agri/letsencrypt:/etc/letsencrypt -v /opt/agri/certbot_www:/var/www/certbot certbot/certbot certonly --webroot -w /var/www/certbot -d "$DOMAIN"`
+3. Uncomment the `listen 443 ssl` block in `nginx/default.conf.template`.
+4. `sudo docker restart agri-nginx-1`, then set `COOKIE_SECURE=true` and restart `agri-app`.
+
+Renewal is also manual — put step 2 plus the restart on a cron, or the certificate expires in 90
+days and the site goes down.
 
 ---
 

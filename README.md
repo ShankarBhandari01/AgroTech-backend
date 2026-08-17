@@ -23,7 +23,7 @@ flowchart LR
     pgadmin["pgAdmin on a laptop"]
 
     subgraph vm["GCE VM — docker compose network"]
-        caddy["caddy:2-alpine<br/>published :80 and :443<br/>the only public ports"]
+        nginx["nginx:1.27-alpine<br/>published :80 and :443<br/>the only public ports"]
         app["app — Spring WebFlux on Netty :8080<br/>base-path /api/v1<br/>no published ports"]
         ml["ml — FastAPI :8000<br/>AgroTech-ml-service<br/>no published ports"]
         pg[("postgres:17-alpine<br/>published on 127.0.0.1:5432 only")]
@@ -34,11 +34,11 @@ flowchart LR
         v1["postgres_data"]
         v2["redis_data"]
         v3["uploads, mounted at /data/uploads"]
-        v4["caddy_data and caddy_config"]
+        v4["letsencrypt and certbot_www"]
     end
 
-    browser -->|"HTTPS"| caddy
-    caddy -->|"reverse_proxy app:8080"| app
+    browser -->|"HTTPS"| nginx
+    nginx -->|"proxy_pass app:8080"| app
     app -->|"R2DBC on the request path, Flyway JDBC at startup"| pg
     app -->|"Redisson: cache, rate limits, sessions, ML job queue"| redis
     app -->|"FASTAPI_ML_URL = http://ml:8000"| ml
@@ -48,7 +48,7 @@ flowchart LR
     pg -.- v1
     redis -.- v2
     app -.- v3
-    caddy -.- v4
+    nginx -.- v4
 ```
 
 Postgres is the only backing service with a published port, and it is bound to the VM's loopback
@@ -56,7 +56,7 @@ rather than `0.0.0.0` — Docker writes its own iptables rules ahead of the VPC 
 `5432:5432` mapping would be internet-reachable regardless of GCP firewall rules. Loopback-bound,
 the only way in is an SSH tunnel, which already requires an authenticated OS Login principal.
 
-Locally (`docker-compose.yml`) there is no Caddy and no `ml` service, Postgres runs the PostGIS
+Locally (`docker-compose.yml`) there is no nginx and no `ml` service, Postgres runs the PostGIS
 image, and the app publishes `8080` directly.
 
 Key properties:
@@ -84,7 +84,7 @@ Key properties:
 sequenceDiagram
     autonumber
     participant C as Client
-    participant Caddy
+    participant Nginx
     participant Sec as Spring Security chain
     participant RL as RateLimitingWebFilter
     participant Ctl as Controller
@@ -92,8 +92,8 @@ sequenceDiagram
     participant DB as Postgres / Redis
     participant Aud as AuditLogWebFilter
 
-    C->>Caddy: GET /api/v1/admin-dashboard/users
-    Caddy->>Sec: reverse_proxy app:8080, sets X-Forwarded-Proto
+    C->>Nginx: GET /api/v1/admin-dashboard/users
+    Nginx->>Sec: proxy_pass app:8080, sets X-Forwarded-Proto
     Sec->>Sec: CookieOrHeaderBearerTokenResolver reads the JWT from the Authorization header or the accessToken cookie
     Sec->>Sec: NimbusReactiveJwtDecoder verifies HS256, exp, nbf, iss, aud
     Note over Sec: 401 here if the token is absent or invalid.<br/>Public auth routes are skipped entirely, so a stale header cannot 401 a login.
@@ -336,7 +336,7 @@ Other paths of note:
 | `src/main/resources/db/migration/` | Flyway migrations |
 | `src/main/resources/application{,-dev,-uat,-prod}.yml` | Base config plus per-profile overrides |
 | `docker-compose.yml` / `docker-compose.prod.yml` | Local dev stack / production stack |
-| `Caddyfile` | Production reverse proxy; `{$DOMAIN}` defaults to `:80` (plain HTTP) until an A record exists |
+| `nginx/` | Production reverse proxy: `nginx.conf` (adds the WebSocket upgrade map) and `default.conf.template` (rendered by envsubst from `$DOMAIN`). Serves plain HTTP until certificates exist — nginx does not obtain them itself |
 | `scripts/deploy.sh` | Runs on the VM: pull, restart, health-check |
 | `.github/workflows/` | `deploy.yml` (test/build/deploy/rollback), `qodana_code_quality.yml` |
 
@@ -352,7 +352,7 @@ HTTP layer and `ReactiveConcurrencyBenchmarkTest` exercises concurrency behaviou
 
 ## Deployment
 
-Target: a single GCE VM (`docker compose` + Caddy) in `europe-west2`, images in Google Artifact
+Target: a single GCE VM (`docker compose` + nginx) in `europe-west2`, images in Google Artifact
 Registry. Secrets live only in `/opt/agri/.env` on the VM and never pass through CI — see
 `.env.prod.example` for the template.
 
@@ -374,7 +374,7 @@ flowchart TD
     rb["workflow_dispatch with image_tag"] --> chk["gcloud artifacts docker images describe<br/>tag must already exist, checked before the VM is touched"]
     chk --> wif
 
-    scp["gcloud compute scp docker-compose.prod.yml, Caddyfile, deploy.sh"] --> ssh["ssh and run deploy.sh"]
+    scp["gcloud compute scp --recurse docker-compose.prod.yml, nginx/, deploy.sh"] --> ssh["ssh and run deploy.sh"]
 
     subgraph vmjob["scripts/deploy.sh, on the VM"]
         pull["install files into /opt/agri, registry login<br/>with the VM metadata token, compose pull"]
@@ -409,7 +409,7 @@ Images are tagged with the commit SHA:
 `build-info.properties` at image build time (`--build-arg GIT_SHA`) and served at
 `/api/v1/actuator/info`, so you can always confirm which build is live.
 
-`scripts/deploy.sh` installs `docker-compose.prod.yml` and `Caddyfile` into `/opt/agri`, authenticates
+`scripts/deploy.sh` installs `docker-compose.prod.yml` and `nginx/` into `/opt/agri`, authenticates
 to the registry with the VM's metadata token, pulls, `up -d --remove-orphans`, prunes old images, then
 polls `/api/v1/actuator/health` for up to 200s. A build that never reports `UP` fails the job.
 
@@ -417,7 +417,7 @@ Production stack (`docker-compose.prod.yml`):
 
 | Service | Image | Exposure |
 |---|---|---|
-| `caddy` | `caddy:2-alpine` | `:80`, `:443` — the only public ports |
+| `nginx` | `nginx:1.27-alpine` | `:80`, `:443` — the only public ports |
 | `app` | Artifact Registry, `${APP_IMAGE}` | compose network only |
 | `ml` | `${ML_IMAGE}` (repo `AgroTech-ml-service`) | compose network only, reached at `http://ml:8000` |
 | `postgres` | `postgres:17-alpine` | bound to `127.0.0.1:5432` — reachable only over an SSH tunnel |

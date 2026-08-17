@@ -26,7 +26,7 @@ changes the design materially.
 | Admin password reset at `PATCH /admin-dashboard/users/{id}/password`, revokes sessions | Confirmed | `UsersApi.kt:98`, `UsersServiceImpl.resetUserPassword` at `UsersService.kt:481`. Full path is `/api/v1/admin-dashboard/...` (`spring.webflux.base-path: /api/v1`) |
 | `AuditLogService.recordLog` works | Confirmed, called from `AuditLogWebFilter`, `AuthServiceImpl`, `AuthController` | — |
 | resilience4j used for external calls | Confirmed; the house pattern is `@CircuitBreaker` + `@Retry` + `@Bulkhead` annotations plus `timeLimiterRegistry.timeLimiter(name).executeSuspendFunction { ... }` | `infra/ml/impl/FastApiMlClientImpl.kt`, `infra/weather/impl/ExternalWeatherApiClientImpl.kt` |
-| One e2-medium VM, compose behind Caddy, secrets only in `/opt/agri/.env` | Confirmed | `docker-compose.prod.yml`, `.env.prod.example` |
+| One e2-medium VM, compose behind nginx, secrets only in `/opt/agri/.env` | Confirmed | `docker-compose.prod.yml`, `.env.prod.example` |
 
 ### Things the brief got wrong
 

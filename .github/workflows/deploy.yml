@@ -148,7 +148,7 @@ jobs:
           set -euo pipefail
           # --quiet is load-bearing on a runner: without it gcloud prompts before generating the
           # SSH key it needs for OS Login, and with no TTY the step hangs until the job times out.
-          gcloud compute scp docker-compose.prod.yml Caddyfile scripts/deploy.sh \
+          gcloud compute scp --recurse docker-compose.prod.yml nginx scripts/deploy.sh \
             "${{ vars.GCE_INSTANCE }}:~/" \
             --zone "${{ vars.GCE_ZONE }}" --project "${{ vars.GCP_PROJECT_ID }}" --quiet
 

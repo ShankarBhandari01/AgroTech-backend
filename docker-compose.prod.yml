@@ -66,11 +66,23 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # Realtime notifications now fan out through a Redis topic, so a message published on any
+  # instance reaches browsers connected to all of them. Adding a replica no longer breaks them.
+  #
+  # The scheduled-job hazard this warned about is now handled: JobLock wraps the two jobs that are
+  # not safe to run twice (MediaCleanupJob deletes the same key from a shared volume,
+  # FieldRetentionJob issues concurrent partition DDL) in a pg_try_advisory_lock. The rest are
+  # deliberately left unguarded — they are DELETE/UPDATE by predicate, and the outbox sweeper is
+  # BETTER on two instances because its claim() already gives each row to exactly one worker.
+  #
+  # No container_name: it is what blocks scaling, and compose now names these agri-app-1/-2.
+  # scripts/deploy.sh health-checks through nginx instead of `docker exec agri-app`.
+  # See docs/superpowers/specs/2026-08-16-websocket-scope-analysis.md §3 for the reasoning, and
+  # AppNotificationWebSocketHandler for the realtime bridge that made a second replica viable.
   app:
     image: ${APP_IMAGE}
-    # Fixed name so the deploy workflow's health check can `docker exec agri-app` without
-    # guessing at compose's generated <project>-app-1 naming.
-    container_name: agri-app
+    deploy:
+      replicas: 2
     restart: always
     env_file: .env
     environment:
@@ -85,25 +97,32 @@ services:
       STORAGE_BASE_PATH: /data/uploads
     volumes:
       - uploads:/data/uploads
-    # No ports: — Caddy is the only thing that talks to the app, over the compose network.
+    # No ports: — nginx is the only thing that talks to the app, over the compose network.
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
 
-  caddy:
-    image: caddy:2-alpine
+  nginx:
+    image: nginx:1.27-alpine
     restart: always
     ports:
       - "80:80"
       - "443:443"
     environment:
-      # :- substitutes when DOMAIN is unset *or empty*, so an empty line in .env still yields
-      # a valid Caddy site address. ":80" means plain HTTP on the VM's IP with no cert attempt.
-      DOMAIN: ${DOMAIN:-:80}
+      # Rendered into the config by the nginx image's envsubst entrypoint. Empty is fine: an empty
+      # server_name matches any host, which is what IP-only serving needs.
+      DOMAIN: ${DOMAIN:-_}
+      # Substitute ONLY $DOMAIN. The template is full of nginx's own variables — $host, $scheme,
+      # $connection_upgrade — and without this filter envsubst is free to blank any of them that
+      # happens to collide with an environment variable name. The failure would be silent: nginx
+      # would start, and proxied requests would arrive with empty headers.
+      NGINX_ENVSUBST_FILTER: "^DOMAIN$$"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      # Certificates and the ACME webroot, for when TLS is turned on. Empty until then.
+      - letsencrypt:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
     depends_on:
       - app
 
@@ -111,5 +130,5 @@ volumes:
   postgres_data:
   redis_data:
   uploads:
-  caddy_data:
-  caddy_config:
+  letsencrypt:
+  certbot_www:

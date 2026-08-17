@@ -18,7 +18,11 @@ REGISTRY="${2:?usage: deploy.sh <image> <registry-host>}"
 # they do not own no matter how its group is set. Move them into place as root instead.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 sudo install -m 664 -o root -g root \
-  "$SCRIPT_DIR/docker-compose.prod.yml" "$SCRIPT_DIR/Caddyfile" /opt/agri/
+  "$SCRIPT_DIR/docker-compose.prod.yml" /opt/agri/
+# nginx config is a directory (nginx.conf plus the envsubst template), so it needs its own target.
+sudo install -d -m 755 -o root -g root /opt/agri/nginx
+sudo install -m 664 -o root -g root \
+  "$SCRIPT_DIR/nginx/nginx.conf" "$SCRIPT_DIR/nginx/default.conf.template" /opt/agri/nginx/
 
 cd /opt/agri
 
@@ -34,8 +38,16 @@ sudo docker image prune -f
 
 # Actuator lives under spring.webflux.base-path, not at the root — /actuator/health is a 404.
 # 40 x 5s: a cold JVM start on a shared-vCPU e2-medium takes over a minute to serve traffic.
+#
+# Through nginx rather than `docker exec agri-app`: the app now runs as two replicas, so there is
+# no fixed container name to exec into, and this exercises the path a user actually takes —
+# proxy, DNS resolution and all. Note it passes as soon as ONE replica answers; a second replica
+# that never starts will not fail the deploy, which is the accepted limit of this check.
 for i in $(seq 1 40); do
-  if sudo docker exec agri-app wget -qO- http://localhost:8080/api/v1/actuator/health 2>/dev/null | grep -q '"status":"UP"'; then
+  # APP_IMAGE is passed like every other compose call here: the file interpolates it, and an unset
+  # variable makes compose warn and resolve `image:` to empty.
+  if sudo APP_IMAGE="$IMAGE" docker compose -f docker-compose.prod.yml exec -T nginx \
+       wget -qO- http://app:8080/api/v1/actuator/health 2>/dev/null | grep -q '"status":"UP"'; then
     echo "app healthy after $((i * 5))s"
     exit 0
   fi

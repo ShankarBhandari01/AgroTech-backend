@@ -17,12 +17,27 @@
 # own. nginx does not, so the TLS block below stays commented until certificates exist on the host
 # — see README for the certbot step.
 
-upstream app_upstream {
-    # One server today. A second is now safe for realtime: notifications fan out through a Redis
-    # topic rather than an in-process sink, so every instance sees every message.
-    server app:8080;
-    keepalive 32;
-}
+# No `upstream` block, deliberately. `server app:8080` is resolved ONCE, when nginx parses its
+# config: it expands the service's A records into peers and then caches those addresses forever.
+# With replicas that is wrong in a way that only shows up later — a replica restarts, Docker gives
+# it a new IP, and nginx keeps proxying to the dead one until someone reloads it.
+#
+# So the address is a variable instead, which forces a per-request lookup against Docker's embedded
+# DNS at 127.0.0.11, honouring the 10s cache below. Round-robin across the replicas comes from the
+# resolver returning them in rotation.
+#
+# Load balancing comes from that same lookup: Docker's DNS returns every healthy replica's address
+# for `app`, rotating the order per query, and nginx treats a name that resolves to several
+# addresses as an implicit upstream group. So requests spread across the replicas without an
+# upstream block — and `proxy_next_upstream` below turns that group into real failover, so one
+# dead replica costs a retry rather than a 502.
+#
+# The cost is the connection pool: `keepalive` lives on an upstream block, so it is gone and each
+# proxied request opens a connection to the app. That is the accepted trade for not serving 502s
+# after a routine restart. It is also why there is no `least_conn` — weighting policies need the
+# upstream block too. Round-robin is the right default here anyway: these are identical replicas
+# behind mostly-uniform requests.
+resolver 127.0.0.11 valid=10s ipv6=off;
 
 server {
     listen 80;
@@ -39,7 +54,10 @@ server {
     }
 
     location / {
-        proxy_pass http://app_upstream;
+        # Via a variable on purpose — see the resolver note at the top. Written as $upstream_app
+        # rather than inline so NGINX_ENVSUBST_FILTER's ^DOMAIN$ guard keeps envsubst off it.
+        set $upstream_app http://app:8080;
+        proxy_pass $upstream_app;
         proxy_http_version 1.1;
 
         proxy_set_header Host              $host;
@@ -58,6 +76,17 @@ server {
         proxy_read_timeout  3600s;
         proxy_send_timeout  3600s;
         proxy_connect_timeout 10s;
+
+        # Failover between replicas. `app` resolves to every replica, so on a refused connection,
+        # a timeout, or a 5xx from one of them nginx retries the next address instead of returning
+        # the error. Bounded at 2 tries so a genuinely broken deploy fails fast rather than walking
+        # every replica on every request.
+        #
+        # non_idempotent is deliberately NOT set: retrying a POST that may already have been
+        # processed is how one enqueued prediction becomes two.
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+        proxy_next_upstream_tries 2;
+        proxy_next_upstream_timeout 10s;
 
         # Server-sent progress and streamed responses must not be held back by the proxy.
         proxy_buffering off;
@@ -78,7 +107,8 @@ server {
 #     client_max_body_size 20m;
 #
 #     location / {
-#         proxy_pass http://app_upstream;
+#         set $upstream_app http://app:8080;
+#         proxy_pass $upstream_app;
 #         proxy_http_version 1.1;
 #         proxy_set_header Host              $host;
 #         proxy_set_header X-Real-IP         $remote_addr;
@@ -89,6 +119,9 @@ server {
 #         proxy_set_header Connection $connection_upgrade;
 #         proxy_read_timeout 3600s;
 #         proxy_send_timeout 3600s;
+#         proxy_next_upstream error timeout http_502 http_503 http_504;
+#         proxy_next_upstream_tries 2;
+#         proxy_next_upstream_timeout 10s;
 #         proxy_buffering off;
 #     }
 # }

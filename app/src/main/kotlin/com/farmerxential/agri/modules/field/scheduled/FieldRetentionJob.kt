@@ -3,6 +3,7 @@ package com.farmerxential.agri.modules.field.scheduled
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import com.farmerxential.agri.core.security.TenantContext
 import org.slf4j.LoggerFactory
+import com.farmerxential.agri.infra.scheduled.JobLock
 import org.springframework.r2dbc.core.DatabaseClient
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -24,7 +25,8 @@ import java.time.format.DateTimeFormatter
 @Component
 class FieldRetentionJob(
     private val client: DatabaseClient,
-    private val shiftRepository: com.farmerxential.agri.modules.field.domain.port.WorkerShiftRepositoryPort
+    private val shiftRepository: com.farmerxential.agri.modules.field.domain.port.WorkerShiftRepositoryPort,
+    private val jobLock: JobLock
 ) {
     private val logger = LoggerFactory.getLogger(FieldRetentionJob::class.java)
     private val suffix = DateTimeFormatter.ofPattern("yyyy_MM")
@@ -51,10 +53,14 @@ class FieldRetentionJob(
     @Scheduled(cron = "0 30 3 * * *")
     fun run() {
         kotlinx.coroutines.runBlocking {
-            runCatching { TenantContext.withPlatformScope { ensureFuturePartitions() } }
-                .onFailure { logger.error("Field partition creation failed: ${it.message}", it) }
-            runCatching { TenantContext.withPlatformScope { dropExpiredPartitions() } }
-                .onFailure { logger.error("Field retention drop failed: ${it.message}", it) }
+            // One instance only. Two replicas issuing CREATE/DROP PARTITION against the same table
+            // at 03:30 is concurrent DDL, which deadlocks rather than degrades.
+            jobLock.runExclusively(JOB_NAME) {
+                runCatching { TenantContext.withPlatformScope { ensureFuturePartitions() } }
+                    .onFailure { logger.error("Field partition creation failed: ${it.message}", it) }
+                runCatching { TenantContext.withPlatformScope { dropExpiredPartitions() } }
+                    .onFailure { logger.error("Field retention drop failed: ${it.message}", it) }
+            }
         }
     }
 
@@ -116,5 +122,8 @@ class FieldRetentionJob(
         /** A real shift does not run longer than this; past it the device has stopped reporting
          *  and the worker has moved on without ending it. */
         const val MAX_SHIFT_HOURS = 16L
+
+        /** Advisory-lock name. Stable across instances and releases, or the guard does nothing. */
+        const val JOB_NAME = "field-partition-retention"
     }
 }

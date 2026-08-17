@@ -12,6 +12,7 @@ import java.time.LocalDateTime
 import com.farmerxential.agri.infra.storage.FileStoragePort
 import com.farmerxential.agri.core.config.FileStorageProperties
 import com.farmerxential.agri.modules.media.domain.port.UploadedMediaRepositoryPort
+import com.farmerxential.agri.infra.scheduled.JobLock
 
 /**
  * Sweeps abandoned uploads: a file staged during a form the user never submitted stays un-promoted,
@@ -22,7 +23,8 @@ import com.farmerxential.agri.modules.media.domain.port.UploadedMediaRepositoryP
 class MediaCleanupJob(
     private val mediaRepo: UploadedMediaRepositoryPort,
     private val storage: FileStoragePort,
-    private val props: FileStorageProperties
+    private val props: FileStorageProperties,
+    private val jobLock: JobLock
 ) {
     private val logger = LoggerFactory.getLogger(MediaCleanupJob::class.java)
 
@@ -30,6 +32,9 @@ class MediaCleanupJob(
     fun sweepStaging() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
+              // One instance only. Storage is a shared volume, so two replicas sweeping together
+              // both delete the same key and the loser logs a failure for work that succeeded.
+              jobLock.runExclusively(JOB_NAME) {
               // Abandoned uploads belong to whichever tenant made them; finding them at all means
               // reading across every tenant, which is the whole job.
               TenantContext.withPlatformScope {
@@ -44,9 +49,14 @@ class MediaCleanupJob(
                     logger.info("Swept {} abandoned staging upload(s) older than {}h", swept, props.stagingTtlHours)
                 }
               }
+              }
             } catch (e: Exception) {
                 logger.warn("Media staging sweep failed: ${e.message}")
             }
         }
+    }
+
+    private companion object {
+        const val JOB_NAME = "media-staging-sweep"
     }
 }

@@ -1,5 +1,6 @@
 package com.farmerxential.agri.core.filter
 
+import com.farmerxential.agri.core.http.ClientIpResolver
 import com.farmerxential.agri.shared.constants.HttpConstants
 import org.redisson.api.RateType
 import org.redisson.api.RedissonClient
@@ -43,7 +44,10 @@ class RateLimitingWebFilter(
 
     override fun filter(exchange: ServerWebExchange, chain: WebFilterChain): Mono<Void> {
         val path = exchange.request.path.value()
-        val clientIp = exchange.request.remoteAddress?.address?.hostAddress ?: "unknown"
+        // Keyed on the socket peer, every caller shared ONE bucket, because every request
+        // arrives from the same proxy hop — so the 10-per-minute budget on login/register/refresh
+        // was the whole platform's, and ten attempts by anybody locked out everybody.
+        val clientIp = ClientIpResolver.resolve(exchange.request) ?: "unknown"
 
         // Map tiles have a fundamentally different rate profile: a single globe viewport fires
         // 100+ independent tile GETs in a burst. They must NOT share the general API budget, or one

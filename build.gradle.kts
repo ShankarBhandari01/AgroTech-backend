@@ -101,6 +101,10 @@ subprojects {
         "testImplementation"("io.projectreactor:reactor-test")
         "testImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
         "testImplementation"("io.mockk:mockk:1.13.11")
+        // The migration tests drive Flyway over JDBC against a real Postgres (see
+        // MigrationTestSupport). The driver is runtimeOnly for the application, which does its own
+        // work over R2DBC, so tests need it on their compile classpath explicitly.
+        "testImplementation"("org.postgresql:postgresql")
 
         // dev tools
 

@@ -213,11 +213,30 @@ field, say), it should be named — it is very likely already covered.
 - End to end: approve a farmer, assert one row with `action_type = APPROVE`, the correct
   `entity_label`, and `changes.status = {from: PENDING, to: APPROVED}` — and exactly one, not two.
 
-## Open questions
+## Resolved
 
-1. Geolocation provider: ipinfo.io (free tier 50k/month, needs a token) or ip-api.com (free tier
-   45 req/min, no token, non-commercial terms). The second's licence likely does not fit a
-   commercial platform.
-2. Does "everything since they land on the system" include unauthenticated visits — a login page
-   view by someone who never signs in? Currently no row is written without a tenant, and that rule
-   exists so outsiders cannot write into a tenant's audit trail.
+**Unauthenticated visits are not recorded.** Logging starts at login. The existing rule stands —
+no row without a tenant read from a signed token — so an outsider still cannot write into an
+organisation's audit trail, and a login page viewed by someone who never signs in leaves no row.
+
+**Provider.** ip-api.com was chosen for being free and needing no token. Its free tier is licensed
+for non-commercial use only, which does not fit a commercial platform, so it is recorded here as a
+stopgap rather than the answer.
+
+The volume reframes that choice. Because lookups are cached per address, call volume tracks
+**unique IPs, not requests** — fifty staff on office and mobile connections produce tens to low
+hundreds of distinct addresses a month, not tens of thousands. Any free tier is therefore
+sufficient, and the deciding factor is licence terms rather than quota.
+
+So the provider is a swappable detail: it sits behind one adapter with the endpoint and token in
+configuration. Verify current terms before committing to any of these, as they change:
+
+| Option | Shape | Note |
+| --- | --- | --- |
+| **ipinfo.io** | free tier, token | Commercial use permitted on the free plan — the recommendation |
+| MaxMind GeoLite2 | offline file, no calls at all | Free with attribution; no IP leaves the VM. Originally chosen, then changed |
+| ipwho.is / freeipapi.com | free, no token | Commercial-friendly, smaller operations — usable fallback, thinner guarantees |
+| ip-api.com | free, no token | **Non-commercial licence.** Current choice, to be replaced |
+
+Starting on ip-api.com and swapping later costs one class and no data migration: geolocation is
+derived, so re-resolution can backfill rows written while a provider was unavailable or wrong.

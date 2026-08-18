@@ -1,5 +1,9 @@
 package com.farmerxential.agri.modules.roles.domain.usecase
 
+import com.farmerxential.agri.core.cache.CacheService
+import com.farmerxential.agri.core.cache.TenantScopedCache
+import com.farmerxential.agri.core.cache.getOrLoad
+import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.roles.domain.model.PlatformModule
 import com.farmerxential.agri.modules.roles.domain.model.Permission
@@ -24,13 +28,28 @@ class RolesServiceImpl(
     private val roleRepository: RoleRepositoryPort,
     private val permissionRepository: PermissionRepositoryPort,
     private val moduleRepository: ModuleRepositoryPort,
-    private val tenantResolver: TenantResolver
+    private val tenantResolver: TenantResolver,
+    private val tenantCache: TenantScopedCache,
+    private val globalCache: CacheService,
+    private val cacheProperties: CacheProperties
 ) : RolesService {
     override fun getAllRoles(): Flow<Role> {
         return roleRepository.findAll()
     }
 
-    override suspend fun getAllRolesWithPermissions(): List<AdminRoleResponse> {
+    /**
+     * Tenant-scoped, unlike the permission and module lists below, and the difference is not
+     * cosmetic: `roleRepository.findAll()` returns every role the CONNECTION can see, and what it
+     * can see is decided by the row-level-security policy stamped from app.tenant_id. The filtering
+     * happens inside the query; a cache sits outside it. Stored globally, this list would hand one
+     * organisation's roles to the next caller.
+     */
+    override suspend fun getAllRolesWithPermissions(): List<AdminRoleResponse> =
+        tenantCache.getOrLoad(ROLES_CACHE, CACHE_KEY, cacheProperties.referenceData) {
+            buildRolesWithPermissions()
+        }
+
+    private suspend fun buildRolesWithPermissions(): List<AdminRoleResponse> {
         val roles = roleRepository.findAll().toList()
         val roleIds = roles.mapNotNull { it.id }
         val permsByRole: Map<UUID, List<RolePermissionBrief>> = if (roleIds.isNotEmpty()) {
@@ -55,6 +74,7 @@ class RolesServiceImpl(
         // platform tenant, which is why one tenant ended up owning all of them — and, under the old
         // global unique-on-name index, why no other tenant could create a role at all.
         return roleRepository.save(Role(tenantId = tenantUuid, name = name, description = description))
+            .also { tenantCache.evict(ROLES_CACHE, CACHE_KEY) }
     }
 
     override suspend fun getRoleById(id: UUID): Role {
@@ -62,7 +82,21 @@ class RolesServiceImpl(
             ?: throw IllegalArgumentException("Role not found with ID $id")
     }
 
-    override fun getAllPermissions(): Flow<Permission> = flow {
+    /**
+     * Cached globally: permissions carry no tenant column and the catalogue is identical for
+     * everyone.
+     *
+     * Note this is a read that WRITES — it backfills any `resource:action` row that does not exist
+     * yet, including for modules added at runtime. Caching it means that backfill no longer runs on
+     * every single call, which is the point; the cost is that a new module's permissions would not
+     * appear until the entry expired, so [createModule] evicts this list as well as its own.
+     */
+    override suspend fun getAllPermissions(): List<Permission> =
+        globalCache.getOrLoad(PERMISSIONS_CACHE, CACHE_KEY, cacheProperties.referenceData) {
+            seedAndListPermissions()
+        }
+
+    private suspend fun seedAndListPermissions(): List<Permission> {
         val dynamicResources = moduleRepository.findAll().toList().map { it.name.lowercase() }
         val allResources = (PermissionConstants.RESOURCES + dynamicResources).distinct()
 
@@ -80,7 +114,7 @@ class RolesServiceImpl(
             permissionRepository.saveAll(missing)
         }
 
-        emitAll(permissionRepository.findAll())
+        return permissionRepository.findAll().toList()
     }
 
     override suspend fun createPermission(name: String, description: String?): Permission {
@@ -89,6 +123,7 @@ class RolesServiceImpl(
             throw IllegalArgumentException("Permission $name already exists")
         }
         return permissionRepository.save(Permission(name = name, description = description))
+            .also { globalCache.evict(PERMISSIONS_CACHE, CACHE_KEY) }
     }
 
     override fun getPermissionsForRole(roleId: UUID): Flow<Permission> =
@@ -112,13 +147,21 @@ class RolesServiceImpl(
         permissionIds.forEach { permissionId ->
             permissionRepository.assignPermissionToRole(roleId, permissionId)
         }
+        tenantCache.evict(ROLES_CACHE, CACHE_KEY)
     }
 
     override suspend fun revokePermissionFromRole(roleId: UUID, permissionId: UUID) {
         permissionRepository.removePermissionFromRole(roleId, permissionId)
+        tenantCache.evict(ROLES_CACHE, CACHE_KEY)
     }
 
-    override fun getModules(): Flow<PlatformModule> = flow {
+    /** Global, and seeds the default set on first read the same way permissions do. */
+    override suspend fun getModules(): List<PlatformModule> =
+        globalCache.getOrLoad(MODULES_CACHE, CACHE_KEY, cacheProperties.referenceData) {
+            seedAndListModules()
+        }
+
+    private suspend fun seedAndListModules(): List<PlatformModule> {
         val existing = moduleRepository.findAll().toList()
         val existingNames = existing.map { it.name.lowercase() }.toSet()
 
@@ -144,11 +187,24 @@ class RolesServiceImpl(
             } catch (_: Exception) { }
         }
 
-        val allModules = moduleRepository.findAll().toList()
-        emitAll(allModules.asFlow())
+        return moduleRepository.findAll().toList()
     }
 
-    override suspend fun createModule(name: String, description: String?): PlatformModule {
-        return moduleRepository.save(PlatformModule(name = name, description = description))
+    /**
+     * Evicts the PERMISSION list as well as the module list. A module name is what generates
+     * `<module>:read`, `<module>:write` and the rest in [getAllPermissions], so a new module whose
+     * permissions are still cached would be invisible to the role editor until the TTL expired.
+     */
+    override suspend fun createModule(name: String, description: String?): PlatformModule =
+        moduleRepository.save(PlatformModule(name = name, description = description)).also {
+            globalCache.evict(MODULES_CACHE, CACHE_KEY)
+            globalCache.evict(PERMISSIONS_CACHE, CACHE_KEY)
+        }
+
+    private companion object {
+        const val ROLES_CACHE = "roles"
+        const val PERMISSIONS_CACHE = "permissions"
+        const val MODULES_CACHE = "platform_modules"
+        const val CACHE_KEY = "all"
     }
 }

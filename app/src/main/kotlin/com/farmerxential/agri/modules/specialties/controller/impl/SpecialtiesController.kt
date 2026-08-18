@@ -7,7 +7,6 @@ import com.farmerxential.agri.modules.specialties.domain.usecase.SpecialtyServic
 import com.farmerxential.agri.modules.specialties.dto.request.CreateSpecialtyRequest
 import com.farmerxential.agri.modules.specialties.dto.request.UpdateSpecialtyRequest
 import jakarta.validation.Valid
-import kotlinx.coroutines.flow.toList
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
@@ -17,7 +16,7 @@ class SpecialtiesController(
 ) : SpecialtiesApi {
 
     override suspend fun getSpecialties(): ApiResponse<List<Specialty>> {
-        val list = specialtyService.getAllSpecialties().toList()
+        val list = specialtyService.getAllSpecialties()
         return ApiResponse(success = true, message = "Specialties fetched successfully.", data = list)
     }
 

@@ -1,5 +1,8 @@
 package com.farmerxential.agri.modules.dashboard.domain.usecase
 
+import com.farmerxential.agri.core.cache.TenantScopedCache
+import com.farmerxential.agri.core.cache.getOrLoad
+import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.dashboard.dto.response.ExtensionWorkerReportItem
@@ -15,9 +18,20 @@ class AdminDashboardExtensionWorkersReportUseCase(
     private val specialtyRepository: SpecialtyRepositoryPort,
     private val userRepository: UserRepositoryPort,
     private val regionRepository: RegionRepositoryPort,
-    private val tenantResolver: TenantResolver
+    private val tenantResolver: TenantResolver,
+    private val cache: TenantScopedCache,
+    private val cacheProperties: CacheProperties
 ) {
-    suspend fun execute(tenantId: String): List<ExtensionWorkerReportItem> {
+    /**
+     * Cached: this is the one dashboard read with a per-row query still in it — specialties are
+     * fetched inside the `workers.map`, so the cost grows with the size of the directory while the
+     * other lookups are batched. A directory of people changes on the timescale of hiring, not
+     * page loads.
+     */
+    suspend fun execute(tenantId: String): List<ExtensionWorkerReportItem> =
+        cache.getOrLoad(CACHE_NAME, CACHE_KEY, cacheProperties.dashboardReports) { build(tenantId) }
+
+    private suspend fun build(tenantId: String): List<ExtensionWorkerReportItem> {
         val tenantUuid = tenantResolver.resolve(tenantId) ?: return emptyList()
         val workers = extensionWorkerRepository.findAllByTenantId(tenantUuid).toList()
         if (workers.isEmpty()) return emptyList()
@@ -48,5 +62,10 @@ class AdminDashboardExtensionWorkersReportUseCase(
                 specialties = specialtyNames.ifEmpty { listOf("Agronomy") }
             )
         }
+    }
+
+    private companion object {
+        const val CACHE_NAME = "dashboard_extension_workers"
+        const val CACHE_KEY = "report"
     }
 }

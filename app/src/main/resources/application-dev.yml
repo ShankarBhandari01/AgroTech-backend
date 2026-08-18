@@ -13,3 +13,8 @@ logging:
     root: INFO
     com.farmerxential.agri: DEBUG
     org.springframework.r2dbc: DEBUG
+
+management:
+  metrics:
+    tags:
+      environment: dev

@@ -7,7 +7,6 @@ import com.farmerxential.agri.modules.regions.domain.usecase.RegionService
 import com.farmerxential.agri.modules.regions.dto.request.CreateRegionRequest
 import com.farmerxential.agri.modules.regions.dto.request.UpdateRegionRequest
 import jakarta.validation.Valid
-import kotlinx.coroutines.flow.toList
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
@@ -17,7 +16,7 @@ class RegionsController(
 ) : RegionsApi {
 
     override suspend fun getRegions(): ApiResponse<List<Region>> {
-        val list = regionService.getAllRegions().toList()
+        val list = regionService.getAllRegions()
         return ApiResponse(success = true, message = "Regions fetched successfully.", data = list)
     }
 

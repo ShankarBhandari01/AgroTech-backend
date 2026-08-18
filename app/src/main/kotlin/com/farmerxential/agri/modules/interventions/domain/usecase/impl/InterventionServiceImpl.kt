@@ -1,7 +1,9 @@
 package com.farmerxential.agri.modules.interventions.domain.usecase.impl
 
+import com.farmerxential.agri.core.cache.TenantScopedCache
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.utils.TenantResolver
+import com.farmerxential.agri.modules.interventions.domain.InterventionCaches
 import com.farmerxential.agri.modules.interventions.domain.model.Intervention
 import com.farmerxential.agri.modules.interventions.domain.model.InterventionFilters
 import com.farmerxential.agri.modules.interventions.domain.model.InterventionStatus
@@ -21,10 +23,29 @@ import java.util.UUID
 @Service
 class InterventionServiceImpl(
     private val repository: InterventionRepositoryPort,
-    private val tenantResolver: TenantResolver
+    private val tenantResolver: TenantResolver,
+    private val cache: TenantScopedCache
 ) : InterventionService {
 
     private val logger = LoggerFactory.getLogger(InterventionServiceImpl::class.java)
+
+    /**
+     * Every write goes through here, so the dashboard's cached intervention list is dropped once,
+     * in one place, rather than at each of the four call sites that mutate — create, update,
+     * changeStatus and assign. A fifth mutation added later gets the eviction by using this instead
+     * of the repository directly.
+     *
+     * Without it the dashboard would keep serving the pre-write list for up to the TTL, which the
+     * person who just logged an intervention reads as their work having been lost.
+     *
+     * The eviction is tenant-scoped and therefore a no-op when nothing has declared a tenant — a
+     * background job writing outside a request, say. The TTL is what covers that case; it is a
+     * backstop, not the mechanism.
+     */
+    private suspend fun saveAndEvict(intervention: Intervention): Intervention =
+        repository.save(intervention).also {
+            cache.evict(InterventionCaches.DASHBOARD_LIST, InterventionCaches.DASHBOARD_LIST_KEY)
+        }
 
     override suspend fun list(
         tenantId: String,
@@ -53,7 +74,7 @@ class InterventionServiceImpl(
 
     override suspend fun create(tenantId: String, request: CreateInterventionRequest): Intervention {
         val tenant = resolveTenant(tenantId)
-        return repository.save(
+        return saveAndEvict(
             Intervention(
                 tenantId = tenant,
                 title = request.title,
@@ -79,7 +100,7 @@ class InterventionServiceImpl(
                 "Intervention $id is ${existing.status.wire} and can no longer be edited"
             )
         }
-        return repository.save(
+        return saveAndEvict(
             existing.copy(
                 title = request.title?.takeIf { it.isNotBlank() } ?: existing.title,
                 type = request.type?.takeIf { it.isNotBlank() } ?: existing.type,
@@ -108,7 +129,7 @@ class InterventionServiceImpl(
         if (existing.status == status && outcome == null) return existing
 
         logger.info("Intervention {} {} -> {}", id, existing.status.wire, status.wire)
-        return repository.save(
+        return saveAndEvict(
             existing.copy(
                 status = status,
                 outcome = outcome ?: existing.outcome,
@@ -125,7 +146,7 @@ class InterventionServiceImpl(
                 "Intervention $id is ${existing.status.wire} and can no longer be reassigned"
             )
         }
-        return repository.save(existing.copy(extensionWorkerId = extensionWorkerId, updatedAt = LocalDateTime.now()))
+        return saveAndEvict(existing.copy(extensionWorkerId = extensionWorkerId, updatedAt = LocalDateTime.now()))
     }
 
     private suspend fun resolveTenant(tenantId: String): UUID =

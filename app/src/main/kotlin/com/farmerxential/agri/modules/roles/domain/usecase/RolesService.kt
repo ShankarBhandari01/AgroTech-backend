@@ -12,11 +12,11 @@ interface RolesService {
     suspend fun getAllRolesWithPermissions(): List<AdminRoleResponse>
     suspend fun createRole(tenantIdStr: String, name: String, description: String? = null): Role
     suspend fun getRoleById(id: UUID): Role
-    fun getAllPermissions(): Flow<Permission>
+    suspend fun getAllPermissions(): List<Permission>
     suspend fun createPermission(name: String, description: String? = null): Permission
     fun getPermissionsForRole(roleId: UUID): Flow<Permission>
     suspend fun assignPermissionsToRole(roleId: UUID, permissionIds: List<UUID>)
     suspend fun revokePermissionFromRole(roleId: UUID, permissionId: UUID)
-    fun getModules(): Flow<PlatformModule>
+    suspend fun getModules(): List<PlatformModule>
     suspend fun createModule(name: String, description: String? = null): PlatformModule
 }

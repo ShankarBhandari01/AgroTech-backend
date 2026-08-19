@@ -19,11 +19,11 @@ class AuditLogRepositoryAdapter(
 
     override suspend fun save(log: UserActivityLog): UserActivityLog = repository.save(log.toEntity()).toDomain()
 
-    override fun findAllFiltered(userId: String?, action: String?, resource: String?, limit: Int, offset: Int): Flow<UserActivityLog> =
-        repository.findAllFiltered(userId, action, resource, limit, offset).map { it.toDomain() }
+    override fun findAllFiltered(userId: String?, actionType: String?, entityType: String?, limit: Int, offset: Int): Flow<UserActivityLog> =
+        repository.findAllFiltered(userId, actionType, entityType, limit, offset).map { it.toDomain() }
 
-    override suspend fun countAllFiltered(userId: String?, action: String?, resource: String?): Long =
-        repository.countAllFiltered(userId, action, resource)
+    override suspend fun countAllFiltered(userId: String?, actionType: String?, entityType: String?): Long =
+        repository.countAllFiltered(userId, actionType, entityType)
 
     override fun findAllByUserIdOrderByCreatedAtDesc(userId: UUID, limit: Int): Flow<UserActivityLog> =
         repository.findAllByUserIdOrderByCreatedAtDesc(userId, limit).map { it.toDomain() }

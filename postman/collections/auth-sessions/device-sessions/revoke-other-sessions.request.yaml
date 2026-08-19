@@ -1,0 +1,5 @@
+$kind: http-request
+name: revoke-other-sessions
+method: DELETE
+url: '{{baseUrl}}/api/v1/auth/sessions'
+order: 3000

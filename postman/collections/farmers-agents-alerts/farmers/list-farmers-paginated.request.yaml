@@ -1,0 +1,10 @@
+$kind: http-request
+name: list-farmers-paginated
+method: GET
+url: '{{baseUrl}}/api/v1/farmers/pagination'
+order: 2000
+queryParams:
+  - key: page
+    value: '1'
+  - key: limit
+    value: '20'

@@ -1,0 +1,16 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/v1/admin-dashboard/regions/{{regionId}}'
+order: 3000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "",
+      "district": "",
+      "latitude": 0,
+      "longitude": 0
+    }

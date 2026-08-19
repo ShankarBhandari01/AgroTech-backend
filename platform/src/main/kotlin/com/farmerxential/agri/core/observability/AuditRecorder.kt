@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.web.server.ServerWebExchange
 import kotlin.coroutines.coroutineContext
+import java.util.UUID
 
 private val DIFF_MAPPER = ObjectMapper()
 
@@ -118,6 +119,57 @@ class AuditRecorder(
         )
     }
 
+    /**
+     * Records a sign-in, sign-out or token refresh with the same enrichment every other row gets.
+     *
+     * These rows do not come through [AuditLogWebFilter] — it skips the auth routes deliberately,
+     * because a login has no tenant to attribute until the credentials are checked. The auth
+     * services therefore wrote their own rows, and wrote them bare: no action type, no device and
+     * no location, on what turned out to be half of every row in the table. Sign-in history is
+     * exactly where "which device, from where" is the question being asked, so it is the worst
+     * place to have been missing it.
+     *
+     * Separate from [recordChange] rather than folded into it: there is no entity, no diff and no
+     * CurrentUserContext yet (this runs while establishing who the user is), and no exchange to
+     * mark — the three things recordChange exists to handle.
+     */
+    suspend fun recordAuthEvent(
+        tenantId: String,
+        userId: UUID?,
+        actionType: String,
+        resource: String,
+        status: String,
+        ipAddress: String?,
+        userAgent: String?,
+    ) {
+        mono {
+            val client = observationPolicy.describeClient(userAgent)
+            val geo = geoLocator.locate(ipAddress)
+
+            activityRecorder.record(
+                tenantId = tenantId,
+                userId = userId,
+                action = actionType,
+                resource = resource,
+                resourceId = userId?.toString(),
+                status = status,
+                ipAddress = ipAddress,
+                userAgent = userAgent,
+                actionType = actionType,
+                entityType = AUTH_ENTITY_TYPE,
+                deviceType = client.deviceType,
+                osName = client.osName,
+                browserName = client.browserName,
+                geoCountry = geo.country,
+                geoRegion = geo.region,
+                geoCity = geo.city,
+            )
+        }.subscribe(
+            {},
+            { e -> logger.warn("Failed to record $actionType for user $userId: ${e.message}") }
+        )
+    }
+
     private suspend fun markHandled() {
         currentExchange()?.attributes?.put(ActivityRecorder.HANDLED_ATTRIBUTE, true)
     }
@@ -129,5 +181,8 @@ class AuditRecorder(
 
     companion object {
         private const val MAX_LABEL_LENGTH = 200
+
+        /** Entity type for sign-in/out and refresh rows, so the audit filter can select them. */
+        const val AUTH_ENTITY_TYPE = "auth"
     }
 }

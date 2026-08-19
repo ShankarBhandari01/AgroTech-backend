@@ -1,0 +1,5 @@
+$kind: http-request
+name: get-agent
+method: GET
+url: '{{baseUrl}}/api/v1/agents/{{userId}}'
+order: 3000

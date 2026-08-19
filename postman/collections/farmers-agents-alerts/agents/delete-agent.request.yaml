@@ -1,0 +1,5 @@
+$kind: http-request
+name: delete-agent
+method: DELETE
+url: '{{baseUrl}}/api/v1/agents/{{userId}}'
+order: 5000

@@ -1,0 +1,12 @@
+$kind: http-request
+name: get-sentinel-tile
+method: GET
+url: '{{baseUrl}}/api/v1/gis/sentinel/tiles/{{z}}/{{x}}/{{y}}.png'
+order: 1000
+queryParams:
+  - key: layer
+    value: truecolor
+  - key: date
+    value: ''
+  - key: access_token
+    value: '{{accessToken}}'

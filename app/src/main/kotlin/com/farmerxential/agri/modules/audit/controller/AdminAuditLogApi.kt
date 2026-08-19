@@ -16,14 +16,22 @@ import java.util.UUID
 @PreAuthorize(Authz.AUDIT_READ)
 interface AdminAuditLogApi {
 
-    @Operation(summary = "Get paginated system-wide audit logs with filters")
+    /**
+     * [actionType] filters on what happened — APPROVE, REJECT, CREATE, UPDATE, DELETE, VIEW, LOGIN,
+     * LOGOUT — and [entityType] on what it happened to — farmer, user, role, intervention, auth.
+     *
+     * These replace the previous `action` and `resource` parameters, which matched the HTTP verb and
+     * the full request path. No caller ever sent a value either column contained, so both filters
+     * returned nothing at all.
+     */
+    @Operation(summary = "Get paginated system-wide audit logs, filtered by what happened and to what")
     @GetMapping("/audit-logs")
     suspend fun getAuditLogs(
         @RequestParam(defaultValue = "1") page: Int,
         @RequestParam(defaultValue = "15") limit: Int,
         @RequestParam(required = false) userId: String?,
-        @RequestParam(required = false) action: String?,
-        @RequestParam(required = false) resource: String?
+        @RequestParam(required = false) actionType: String?,
+        @RequestParam(required = false) entityType: String?
     ): ApiResponse<PagedResponse<AuditLogResponse>>
 
     @Operation(summary = "Get activity log timeline for specific user")

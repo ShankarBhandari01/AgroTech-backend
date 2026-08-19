@@ -1,0 +1,11 @@
+$kind: collection
+name: ML, Weather, GIS & System
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{accessToken}}'
+variables:
+  - key: baseUrl
+    value: 'http://localhost:8080'
+    description: Base URL for the AgriTech (FarmerXential) backend

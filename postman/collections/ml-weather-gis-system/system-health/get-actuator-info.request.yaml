@@ -1,0 +1,7 @@
+$kind: http-request
+name: get-actuator-info
+method: GET
+url: '{{baseUrl}}/actuator/info'
+order: 3000
+auth:
+  type: noauth

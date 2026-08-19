@@ -1,0 +1,14 @@
+$kind: http-request
+name: update-alert-status
+method: PATCH
+url: '{{baseUrl}}/api/v1/alerts/{{alertId}}/status'
+order: 4000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "status": "acknowledged"
+    }

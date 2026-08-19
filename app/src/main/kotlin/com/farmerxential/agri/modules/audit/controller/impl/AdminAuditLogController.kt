@@ -18,10 +18,10 @@ class AdminAuditLogController(
         @RequestParam(defaultValue = "1") page: Int,
         @RequestParam(defaultValue = "15") limit: Int,
         @RequestParam(required = false) userId: String?,
-        @RequestParam(required = false) action: String?,
-        @RequestParam(required = false) resource: String?
+        @RequestParam(required = false) actionType: String?,
+        @RequestParam(required = false) entityType: String?
     ): ApiResponse<PagedResponse<AuditLogResponse>> {
-        val result = auditLogService.getAuditLogs(page, limit, userId, action, resource)
+        val result = auditLogService.getAuditLogs(page, limit, userId, actionType, entityType)
         return ApiResponse(success = true, message = "Audit logs fetched successfully.", data = result)
     }
 

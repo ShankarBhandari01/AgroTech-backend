@@ -1,0 +1,7 @@
+$kind: http-request
+name: get-actuator-health
+method: GET
+url: '{{baseUrl}}/actuator/health'
+order: 2000
+auth:
+  type: noauth

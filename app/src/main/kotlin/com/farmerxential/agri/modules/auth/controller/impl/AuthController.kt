@@ -1,6 +1,8 @@
 package com.farmerxential.agri.modules.auth.controller.impl
 
 import com.farmerxential.agri.core.http.ClientIpResolver
+import com.farmerxential.agri.core.observability.AuditRecorder
+import org.springframework.http.HttpHeaders
 import com.farmerxential.agri.contracts.tenant.TenantSignup
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.CurrentTenant
@@ -46,6 +48,7 @@ class AuthController(
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
     private val jwtTokenProvider: JwtTokenProvider,
     private val auditLogService: AuditLogService,
+    private val auditRecorder: AuditRecorder,
     @Value("\${app.security.cookie-secure:true}") private val cookieSecure: Boolean
 ) : AuthApi {
 
@@ -70,11 +73,13 @@ class AuthController(
         @Valid @RequestBody request: LoginRequest,
         exchange: ServerWebExchange
     ): ApiResponse<LoginResponse> {
+        // Both left null when unknown. The old "Unknown Device" / "Unknown IP" placeholders were
+        // stored verbatim in columns that mean the caller's user agent and the caller's address —
+        // a sign-in record asserting something specific and untrue. See ClientIpResolver: the
+        // address was never a missing header, it was the loopback socket the proxy connects from.
         val meta = LoginMeta(
-            userAgent = exchange.request.headers.getFirst("User-Agent") ?: "Unknown Device",
-            // "Unknown IP" was not a missing header — it was the loopback socket the proxy
-            // connects from, resolving to null. See ClientIpResolver.
-            ipAddress = ClientIpResolver.resolve(exchange.request) ?: "Unknown IP"
+            userAgent = exchange.request.headers.getFirst(HttpHeaders.USER_AGENT),
+            ipAddress = ClientIpResolver.resolve(exchange.request)
         )
         val result = authUseCase.execute(request, tenantId, meta)
         val sessionId = jwtTokenProvider.getSessionIdFromToken(result.token)
@@ -168,15 +173,14 @@ class AuthController(
     // identifies the user regardless of access-token state. Best-effort: never fail a logout.
     private suspend fun recordLogout(tenantId: String, userId: String, exchange: ServerWebExchange) {
         try {
-            auditLogService.recordLog(
-                tenantId,
-                CreateAuditLogRequest(
-                    userId = UUID.fromString(userId),
-                    action = "LOGOUT",
-                    resource = "auth/logout",
-                    status = "SUCCESS",
-                    ipAddress = ClientIpResolver.resolve(exchange.request)
-                )
+            auditRecorder.recordAuthEvent(
+                tenantId = tenantId,
+                userId = UUID.fromString(userId),
+                actionType = "LOGOUT",
+                resource = "auth/logout",
+                status = "SUCCESS",
+                ipAddress = ClientIpResolver.resolve(exchange.request),
+                userAgent = exchange.request.headers.getFirst(HttpHeaders.USER_AGENT),
             )
         } catch (e: Exception) {
             logger.warn("Failed to record logout for user $userId: ${e.message}")

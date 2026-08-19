@@ -1,0 +1,5 @@
+$kind: http-request
+name: list-agents
+method: GET
+url: '{{baseUrl}}/api/v1/agents'
+order: 1000

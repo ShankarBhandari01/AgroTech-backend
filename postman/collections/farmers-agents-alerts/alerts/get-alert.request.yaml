@@ -1,0 +1,5 @@
+$kind: http-request
+name: get-alert
+method: GET
+url: '{{baseUrl}}/api/v1/alerts/{{alertId}}'
+order: 2000

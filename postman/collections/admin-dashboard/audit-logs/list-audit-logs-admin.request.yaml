@@ -1,0 +1,15 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/admin-dashboard/audit-logs'
+order: 3000
+queryParams:
+  - key: page
+    value: '1'
+  - key: limit
+    value: '20'
+  - key: userId
+    value: ''
+  - key: action
+    value: ''
+  - key: resource
+    value: ''

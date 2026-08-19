@@ -1,0 +1,33 @@
+$kind: http-request
+name: create-farmer
+method: POST
+url: '{{baseUrl}}/api/v1/farmers'
+order: 3000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "firstName": "{{firstName}}",
+      "lastName": "{{lastName}}",
+      "email": "{{email}}",
+      "phone": "{{phone}}",
+      "address": "",
+      "password": "{{password}}",
+      "profile": {
+        "location": "",
+        "farmSize": 0,
+        "state": "",
+        "lga": "",
+        "gender": "",
+        "householdSize": 0,
+        "dependents": 0,
+        "educationLevel": "",
+        "landTenure": "",
+        "incomeBand": "",
+        "marketAccess": "",
+        "distanceToMarket": 0
+      }
+    }

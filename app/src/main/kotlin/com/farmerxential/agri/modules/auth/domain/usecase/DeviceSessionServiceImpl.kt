@@ -77,7 +77,7 @@ class DeviceSessionServiceImpl(
     // (as ReactiveRedisCache/RateLimitingWebFilter do) if session traffic ever makes the pool a cost.
     private suspend fun <T> onRedisThread(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 
-    override suspend fun createSession(sessionId: String, userId: String, tenantId: String, userAgent: String, ipAddress: String): Unit = onRedisThread {
+    override suspend fun createSession(sessionId: String, userId: String, tenantId: String, userAgent: String?, ipAddress: String?): Unit = onRedisThread {
         val blob = DeviceSessionBlob(
             sessionId = sessionId,
             userId = userId,

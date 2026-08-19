@@ -1,0 +1,10 @@
+$kind: http-request
+name: get-soil-data
+method: GET
+url: '{{baseUrl}}/api/v1/weather/soil'
+order: 2000
+queryParams:
+  - key: lat
+    value: '{{lat}}'
+  - key: lon
+    value: '{{lon}}'

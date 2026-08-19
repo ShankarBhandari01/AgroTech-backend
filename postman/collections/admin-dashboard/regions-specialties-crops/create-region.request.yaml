@@ -1,0 +1,18 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/admin-dashboard/regions'
+order: 2000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "",
+      "district": "",
+      "latitude": 0,
+      "longitude": 0,
+      "areaHectares": 0,
+      "farmersCount": 0
+    }

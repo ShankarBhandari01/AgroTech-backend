@@ -24,5 +24,8 @@ data class CreateAuditLogRequest(
     val changes: String? = null,
     val deviceType: String? = null,
     val osName: String? = null,
-    val browserName: String? = null
+    val browserName: String? = null,
+    val geoCountry: String? = null,
+    val geoRegion: String? = null,
+    val geoCity: String? = null
 )

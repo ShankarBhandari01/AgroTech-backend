@@ -26,5 +26,8 @@ data class UserActivityLog(
     val deviceType: String? = null,
     val osName: String? = null,
     val browserName: String? = null,
+    val geoCountry: String? = null,
+    val geoRegion: String? = null,
+    val geoCity: String? = null,
     val createdAt: OffsetDateTime = OffsetDateTime.now()
 )

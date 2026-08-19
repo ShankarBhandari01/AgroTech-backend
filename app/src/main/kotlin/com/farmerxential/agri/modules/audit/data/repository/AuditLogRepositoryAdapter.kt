@@ -36,6 +36,7 @@ class AuditLogRepositoryAdapter(
         ipAddress = ipAddress, userAgent = userAgent,
         actionType = actionType, entityType = entityType, entityLabel = entityLabel,
         changes = changes?.asString(), deviceType = deviceType, osName = osName, browserName = browserName,
+        geoCountry = geoCountry, geoRegion = geoRegion, geoCity = geoCity,
         createdAt = createdAt
     )
 
@@ -45,6 +46,7 @@ class AuditLogRepositoryAdapter(
         ipAddress = ipAddress, userAgent = userAgent,
         actionType = actionType, entityType = entityType, entityLabel = entityLabel,
         changes = changes?.let { Json.of(it) }, deviceType = deviceType, osName = osName, browserName = browserName,
+        geoCountry = geoCountry, geoRegion = geoRegion, geoCity = geoCity,
         createdAt = createdAt
     )
 }

@@ -43,6 +43,9 @@ interface ActivityRecorder {
         deviceType: String? = null,
         osName: String? = null,
         browserName: String? = null,
+        geoCountry: String? = null,
+        geoRegion: String? = null,
+        geoCity: String? = null,
     )
 
     companion object {

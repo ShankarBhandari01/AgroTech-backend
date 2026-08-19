@@ -5,6 +5,8 @@ import com.farmerxential.agri.core.observability.AuditLogWebFilter
 import com.farmerxential.agri.core.observability.ViewLogDeduper
 import com.farmerxential.agri.core.security.JwtTokenProvider
 import com.farmerxential.agri.contracts.observability.ActivityRecorder
+import com.farmerxential.agri.contracts.observability.GeoLocation
+import com.farmerxential.agri.contracts.observability.GeoLocator
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -35,7 +37,7 @@ class AuditLogWebFilterTest {
         // Always admits: these tests are about the filter's own rules, not the dedupe window.
         viewLogDeduper = mockk()
         coEvery { viewLogDeduper.shouldRecord(any(), any(), any()) } returns true
-        filter = AuditLogWebFilter(activityRecorder, jwtTokenProvider, viewLogDeduper, DefaultObservationPolicy())
+        filter = AuditLogWebFilter(activityRecorder, jwtTokenProvider, viewLogDeduper, DefaultObservationPolicy(), object : GeoLocator { override suspend fun locate(ipAddress: String?) = GeoLocation.UNKNOWN })
         chain = mockk()
         every { chain.filter(any()) } returns Mono.empty()
         coEvery { activityRecorder.record(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns Unit

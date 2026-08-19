@@ -1,6 +1,10 @@
 package com.farmerxential.agri.core.observability
 
 import com.farmerxential.agri.contracts.observability.ActivityRecorder
+import com.farmerxential.agri.contracts.observability.GeoLocator
+import com.farmerxential.agri.contracts.observability.ObservationPolicy
+import com.farmerxential.agri.core.http.ClientIpResolver
+import org.springframework.http.HttpHeaders
 import com.farmerxential.agri.core.security.CurrentUserContext
 import com.fasterxml.jackson.databind.ObjectMapper
 import kotlinx.coroutines.currentCoroutineContext
@@ -53,7 +57,11 @@ fun <T> auditDiff(before: T, after: T, fields: Map<String, (T) -> Any?>): String
  * a slow or failing audit insert can never slow down or fail the caller's request.
  */
 @Component
-class AuditRecorder(private val activityRecorder: ActivityRecorder) {
+class AuditRecorder(
+    private val activityRecorder: ActivityRecorder,
+    private val geoLocator: GeoLocator,
+    private val observationPolicy: ObservationPolicy,
+) {
 
     private val logger = LoggerFactory.getLogger(AuditRecorder::class.java)
 
@@ -74,6 +82,16 @@ class AuditRecorder(private val activityRecorder: ActivityRecorder) {
         markHandled()
 
         mono {
+            // Read from the exchange this recorder already reaches through the Reactor context.
+            // These were null before, which meant the rows that matter most — an approval, a
+            // rejection, a status change — were the only ones with no address, no device and no
+            // location, while a routine list request had all three.
+            val request = currentExchange()?.request
+            val ipAddress = request?.let { ClientIpResolver.resolve(it) }
+            val userAgent = request?.headers?.getFirst(HttpHeaders.USER_AGENT)
+            val client = observationPolicy.describeClient(userAgent)
+            val geo = geoLocator.locate(ipAddress)
+
             activityRecorder.record(
                 tenantId = user.tenantId,
                 userId = user.userId,
@@ -81,12 +99,18 @@ class AuditRecorder(private val activityRecorder: ActivityRecorder) {
                 resource = entityType,
                 resourceId = resourceId,
                 status = "SUCCESS",
-                ipAddress = null,
-                userAgent = null,
+                ipAddress = ipAddress,
+                userAgent = userAgent,
                 actionType = actionType,
                 entityType = entityType,
                 entityLabel = entityLabel.take(MAX_LABEL_LENGTH),
                 changes = changes,
+                deviceType = client.deviceType,
+                osName = client.osName,
+                browserName = client.browserName,
+                geoCountry = geo.country,
+                geoRegion = geo.region,
+                geoCity = geo.city,
             )
         }.subscribe(
             {},

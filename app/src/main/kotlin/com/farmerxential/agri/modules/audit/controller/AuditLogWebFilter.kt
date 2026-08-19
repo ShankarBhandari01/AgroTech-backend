@@ -1,5 +1,6 @@
 package com.farmerxential.agri.modules.audit.controller
 
+import com.farmerxential.agri.core.http.ClientIpResolver
 import com.farmerxential.agri.core.security.JwtRequestExtractor
 import com.farmerxential.agri.core.security.JwtTokenProvider
 import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
@@ -94,7 +95,14 @@ class AuditLogWebFilter(
                 resource = resource,
                 resourceId = resourceId,
                 status = if (statusCode in 200..399) "SUCCESS" else "FAILED",
-                ipAddress = request.remoteAddress?.address?.hostAddress
+                // The socket peer is always the local proxy hop, which is why every row in the
+                // activity log read 127.0.0.1. See ClientIpResolver.
+                //
+                // The user_agent column exists on the table and nothing populates it — that, and
+                // the action being an HTTP verb rather than what happened, are the other two
+                // defects behind rows reading "POST / 127.0.0.1". Both are enrichment work rather
+                // than this fix: see docs/superpowers/specs/2026-08-18-activity-audit-enrichment-design.md
+                ipAddress = ClientIpResolver.resolve(request)
             )
         )
     }

@@ -1,5 +1,6 @@
 package com.farmerxential.agri.modules.auth.controller.impl
 
+import com.farmerxential.agri.core.http.ClientIpResolver
 import com.farmerxential.agri.contracts.tenant.TenantSignup
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.CurrentTenant
@@ -71,7 +72,9 @@ class AuthController(
     ): ApiResponse<LoginResponse> {
         val meta = LoginMeta(
             userAgent = exchange.request.headers.getFirst("User-Agent") ?: "Unknown Device",
-            ipAddress = exchange.request.remoteAddress?.address?.hostAddress ?: "Unknown IP"
+            // "Unknown IP" was not a missing header — it was the loopback socket the proxy
+            // connects from, resolving to null. See ClientIpResolver.
+            ipAddress = ClientIpResolver.resolve(exchange.request) ?: "Unknown IP"
         )
         val result = authUseCase.execute(request, tenantId, meta)
         val sessionId = jwtTokenProvider.getSessionIdFromToken(result.token)
@@ -172,7 +175,7 @@ class AuthController(
                     action = "LOGOUT",
                     resource = "auth/logout",
                     status = "SUCCESS",
-                    ipAddress = exchange.request.remoteAddress?.address?.hostAddress
+                    ipAddress = ClientIpResolver.resolve(exchange.request)
                 )
             )
         } catch (e: Exception) {

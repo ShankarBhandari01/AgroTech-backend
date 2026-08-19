@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import java.util.UUID
+import com.farmerxential.agri.modules.auth.domain.usecase.LoginMeta
 
 class AuthServiceTest {
 
@@ -33,6 +34,7 @@ class AuthServiceTest {
     private lateinit var tenantDirectory: com.farmerxential.agri.contracts.tenant.TenantDirectory
     private lateinit var auditLogService: com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
     private lateinit var authService: AuthService
+    private lateinit var auditRecorder: com.farmerxential.agri.core.observability.AuditRecorder
     private val passwordEncoder = BCryptPasswordEncoder()
 
     @BeforeEach
@@ -52,9 +54,10 @@ class AuthServiceTest {
                 id = UUID.randomUUID(), code = "TTTTTT",
                 status = com.farmerxential.agri.contracts.tenant.TenantStatus.ACTIVE,
             )
+        auditRecorder = mockk(relaxed = true)
         authService = AuthServiceImpl(
             userRepository, roleRepository, jwtTokenProvider, deviceSessionService, tenantResolver,
-            tenantDirectory, auditLogService
+            tenantDirectory, auditLogService, auditRecorder
         )
 
         coEvery { roleRepository.findRoleNamesByUserId(any()) } returns emptyFlow()
@@ -115,14 +118,27 @@ class AuthServiceTest {
         coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
         coEvery { userRepository.authenticateUser(tenantId, email) } returns authUser
         coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any(), any()) } returns "mock-jwt-token-string"
-        val logged = slot<com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest>()
-        coEvery { auditLogService.recordLog(any(), capture(logged)) } returns mockk()
+        val loggedUserId = slot<UUID>()
+        val loggedAction = slot<String>()
+        val loggedStatus = slot<String>()
+        val loggedUserAgent = slot<String>()
+        coEvery {
+            auditRecorder.recordAuthEvent(any(), capture(loggedUserId), capture(loggedAction), any(), capture(loggedStatus), any(), capture(loggedUserAgent))
+        } returns Unit
 
-        authService.login(LoginRequest(email, rawPassword), tenantId.toString())
+        authService.login(
+            LoginRequest(email, rawPassword),
+            tenantId.toString(),
+            LoginMeta(userAgent = "Mozilla/5.0 (Linux; Android 14) Chrome/120", ipAddress = "41.58.120.9"),
+        )
 
-        assertEquals(userId, logged.captured.userId, "login must be attributed to the user")
-        assertEquals("LOGIN", logged.captured.action)
-        assertEquals("SUCCESS", logged.captured.status)
+        assertEquals(userId, loggedUserId.captured, "login must be attributed to the user")
+        assertEquals("LOGIN", loggedAction.captured)
+        assertEquals("SUCCESS", loggedStatus.captured)
+        // The point of routing this through AuditRecorder: sign-in rows were the only ones with no
+        // device and no location, on the one screen where those are the question being asked. The
+        // user agent was already in LoginMeta and was simply not being passed on.
+        assertEquals("Mozilla/5.0 (Linux; Android 14) Chrome/120", loggedUserAgent.captured)
     }
 
     @Test
@@ -139,15 +155,18 @@ class AuthServiceTest {
         )
         coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
         coEvery { userRepository.authenticateUser(tenantId, email) } returns authUser
-        val logged = slot<com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest>()
-        coEvery { auditLogService.recordLog(any(), capture(logged)) } returns mockk()
+        val loggedUserId = slot<UUID>()
+        val loggedStatus = slot<String>()
+        coEvery {
+            auditRecorder.recordAuthEvent(any(), capture(loggedUserId), any(), any(), capture(loggedStatus), any(), any())
+        } returns Unit
 
         assertThrows<IllegalArgumentException> {
             authService.login(LoginRequest(email, "wrongPassword"), tenantId.toString())
         }
 
-        assertEquals(userId, logged.captured.userId)
-        assertEquals("FAILED", logged.captured.status)
+        assertEquals(userId, loggedUserId.captured)
+        assertEquals("FAILED", loggedStatus.captured)
     }
 
     @Test

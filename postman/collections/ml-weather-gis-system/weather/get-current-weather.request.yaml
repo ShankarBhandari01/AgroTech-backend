@@ -1,0 +1,10 @@
+$kind: http-request
+name: get-current-weather
+method: GET
+url: '{{baseUrl}}/api/v1/weather/current'
+order: 1000
+queryParams:
+  - key: lat
+    value: '{{lat}}'
+  - key: lon
+    value: '{{lon}}'

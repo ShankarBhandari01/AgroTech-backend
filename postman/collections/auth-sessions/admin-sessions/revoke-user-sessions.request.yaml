@@ -1,0 +1,8 @@
+$kind: http-request
+name: revoke-user-sessions
+method: DELETE
+url: '{{baseUrl}}/api/v1/admin-dashboard/sessions/{{userId}}'
+order: 2000
+pathVariables:
+  - key: userId
+    value: '{{userId}}'

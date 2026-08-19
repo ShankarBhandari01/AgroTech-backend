@@ -80,12 +80,12 @@ class AuditLogServiceImpl(
         page: Int,
         limit: Int,
         userId: String?,
-        action: String?,
-        resource: String?
+        actionType: String?,
+        entityType: String?
     ): PagedResponse<AuditLogResponse> {
         val offset = (page - 1) * limit
-        val logs = repository.findAllFiltered(userId, action, resource, limit, offset).toList()
-        val total = repository.countAllFiltered(userId, action, resource)
+        val logs = repository.findAllFiltered(userId, actionType, entityType, limit, offset).toList()
+        val total = repository.countAllFiltered(userId, actionType, entityType)
 
         // One batched lookup for the whole page, not a findById per row.
         val actorIds = logs.mapNotNull { it.userId }.distinct()

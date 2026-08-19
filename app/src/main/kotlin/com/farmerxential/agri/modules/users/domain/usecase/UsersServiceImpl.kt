@@ -45,6 +45,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 import com.farmerxential.agri.modules.media.domain.usecase.MediaService
+import com.farmerxential.agri.core.observability.auditDiff
 
 /**
  * Mirrors Nest's UsersService — bundles both admin user-management and the admin-side
@@ -72,7 +73,8 @@ class UsersServiceImpl(
     private val inviteTokenService: com.farmerxential.agri.modules.auth.domain.usecase.InviteTokenService,
     private val tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort,
     private val notificationDispatcher: com.farmerxential.agri.core.notifications.NotificationDispatcher,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val auditRecorder: com.farmerxential.agri.core.observability.AuditRecorder
 ) : UsersService {
 
     private val logger = org.slf4j.LoggerFactory.getLogger(UsersServiceImpl::class.java)
@@ -265,6 +267,7 @@ class UsersServiceImpl(
         runCatching { inviteNewUser(user, request.roles) }
             .onFailure { logger.error("Could not issue invite for user ${user.id}: ${it.message}", it) }
 
+        auditUser(user, "CREATE", null)
         return user
     }
 
@@ -342,6 +345,11 @@ class UsersServiceImpl(
         // why the copy above no longer sets it). A null in the request means "unchanged", so an edit
         // to one field no longer rewrites — and cannot clobber — the ten the user never touched.
         val saved = userRepository.saveChanged(user, updated)
+        // The diff is built from an explicit field map, never from the repository's MUTABLE_COLUMNS
+        // — that map contains passwordHash, and reusing it here would write password hashes into a
+        // 90-day audit table while looking like careful reuse. auditDiff drops such fields anyway;
+        // this is the second lock on the same door.
+        auditUser(saved, "UPDATE", auditDiff(user, saved, DIFFED_USER_FIELDS))
 
         // Role reconciliation: assign any newly-selected roles. Roles left out are intentionally NOT
         // revoked here — removing a role keeps its profile + data; access revocation is a separate action.
@@ -499,7 +507,11 @@ class UsersServiceImpl(
 
     override suspend fun updateUserStatus(tenantIdStr: String, userId: UUID, request: UpdateUserStatusRequest): User {
         val user = getUserById(tenantIdStr, userId)
-        return userRepository.saveChanged(user, user.copy(status = request.status))
+        return userRepository.saveChanged(user, user.copy(status = request.status)).also { saved ->
+            // Disabling an account is one of the few actions someone comes to the audit log
+            // specifically to find, so it gets its own verb rather than reading as a generic update.
+            auditUser(saved, "STATUS_CHANGE", auditDiff(user, saved, mapOf("status" to { u: User -> u.status })))
+        }
     }
     @Transactional
     override suspend fun resetUserPassword(tenantIdStr: String, userId: UUID, request: ResetUserPasswordRequest) {
@@ -509,6 +521,10 @@ class UsersServiceImpl(
         // Writes password_hash alone — a reset can no longer resurrect stale values for the profile
         // fields that happened to be in the row when it was read.
         userRepository.saveChanged(user, user.copy(passwordHash = PasswordUtils.hashPassword(request.newPassword)))
+
+        // That a reset happened, never any part of what it set. There is no diff here on purpose:
+        // the only field that changed is one that must never reach an audit row in any form.
+        auditUser(user, "PASSWORD_RESET", null)
 
         // The old credential's sessions must not survive the reset — otherwise anyone already
         // logged in with the compromised password keeps their access, which is usually the exact
@@ -539,7 +555,43 @@ class UsersServiceImpl(
         }
 
         userRepository.delete(user)
+        // After this returns there is no row left to resolve a name from, which is exactly when
+        // somebody asks who was deleted.
+        auditUser(user, "DELETE", null)
     }
 
+    /**
+     * Best-effort by contract: an account change must not fail because the record of it could not
+     * be written. The label is the person's name and email, captured now — a deleted user's row is
+     * gone, and an audit entry reading "Deleted user 7830aa3f-…" answers nobody's question.
+     */
+    private suspend fun auditUser(user: User, actionType: String, changes: String?) {
+        runCatching {
+            auditRecorder.recordChange(
+                entityType = "user",
+                entityLabel = listOfNotNull(
+                    "${user.firstName.orEmpty()} ${user.lastName.orEmpty()}".trim().ifBlank { null },
+                    user.email,
+                ).joinToString(" · "),
+                actionType = actionType,
+                resourceId = user.id?.toString(),
+                changes = changes,
+            )
+        }.onFailure { logger.warn("Failed to audit $actionType for user ${user.id}: ${it.message}") }
+    }
 
+    private companion object {
+        /**
+         * Named explicitly rather than derived, and deliberately excludes anything credential-shaped.
+         * auditDiff drops password/token/secret fields regardless of what is passed, so this is
+         * defence in depth rather than the only guard.
+         */
+        val DIFFED_USER_FIELDS = mapOf<String, (User) -> Any?>(
+            "firstName" to { u -> u.firstName },
+            "lastName" to { u -> u.lastName },
+            "email" to { u -> u.email },
+            "phone" to { u -> u.phone },
+            "status" to { u -> u.status },
+        )
+    }
 }

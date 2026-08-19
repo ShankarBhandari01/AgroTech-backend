@@ -11,7 +11,13 @@ import com.farmerxential.agri.contracts.identity.UserPresence
  * views (AdminSessionController `/admin-dashboard/sessions`, `/online`) read from here.
  */
 interface DeviceSessionService : UserPresence {
-    suspend fun createSession(sessionId: String, userId: String, tenantId: String, userAgent: String, ipAddress: String)
+    /**
+     * [userAgent] and [ipAddress] are nullable because they genuinely may not be known, and the
+     * columns behind them have always been nullable. They previously arrived as the strings
+     * "Unknown Device" and "Unknown IP", which stored a specific untrue value where the honest
+     * answer was "not recorded".
+     */
+    suspend fun createSession(sessionId: String, userId: String, tenantId: String, userAgent: String?, ipAddress: String?)
     suspend fun getUserSessions(userId: String, currentSessionId: String?): List<DeviceSessionInfo>
     suspend fun revokeSessionForUser(userId: String, targetSessionId: String): Boolean
     suspend fun revokeAllOtherSessions(userId: String, currentSessionId: String)

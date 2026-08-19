@@ -1,0 +1,25 @@
+$kind: http-request
+name: update-farmer
+method: PUT
+url: '{{baseUrl}}/api/v1/farmers/{{userId}}'
+order: 5000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "location": "",
+      "farmSize": 0,
+      "state": "",
+      "lga": "",
+      "gender": "",
+      "householdSize": 0,
+      "dependents": 0,
+      "educationLevel": "",
+      "landTenure": "",
+      "incomeBand": "",
+      "marketAccess": "",
+      "distanceToMarket": 0
+    }

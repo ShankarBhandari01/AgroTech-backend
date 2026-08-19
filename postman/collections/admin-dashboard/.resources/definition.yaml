@@ -1,0 +1,36 @@
+$kind: collection
+name: Admin Dashboard
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{accessToken}}'
+variables:
+  - key: baseUrl
+    value: 'http://localhost:8080'
+  - key: accessToken
+    value: ''
+  - key: userId
+    value: ''
+  - key: farmerId
+    value: ''
+  - key: roleId
+    value: ''
+  - key: permissionId
+    value: ''
+  - key: tenantId
+    value: ''
+  - key: regionId
+    value: ''
+  - key: specialtyId
+    value: ''
+  - key: firstName
+    value: ''
+  - key: lastName
+    value: ''
+  - key: email
+    value: ''
+  - key: phone
+    value: ''
+  - key: password
+    value: ''

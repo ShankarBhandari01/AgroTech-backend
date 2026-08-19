@@ -1,0 +1,7 @@
+$kind: collection
+name: Auth & Sessions
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{accessToken}}'

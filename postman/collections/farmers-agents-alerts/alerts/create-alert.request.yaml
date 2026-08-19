@@ -1,0 +1,24 @@
+$kind: http-request
+name: create-alert
+method: POST
+url: '{{baseUrl}}/api/v1/alerts'
+order: 3000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "regionId": "",
+      "level": "medium",
+      "type": "",
+      "title": "",
+      "description": "",
+      "affectedFarmers": 0,
+      "affectedHectares": 0,
+      "crop": "",
+      "expiresAt": "",
+      "assignedTo": "",
+      "riskScore": 0
+    }

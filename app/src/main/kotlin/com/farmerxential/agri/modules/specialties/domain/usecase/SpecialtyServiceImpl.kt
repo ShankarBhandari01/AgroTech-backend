@@ -3,6 +3,8 @@ package com.farmerxential.agri.modules.specialties.domain.usecase
 import com.farmerxential.agri.core.cache.CacheService
 import com.farmerxential.agri.core.cache.getOrLoad
 import com.farmerxential.agri.core.config.CacheProperties
+import com.farmerxential.agri.core.observability.AuditRecorder
+import com.farmerxential.agri.core.observability.auditDiff
 import com.farmerxential.agri.modules.specialties.domain.model.Specialty
 import com.farmerxential.agri.modules.specialties.domain.port.SpecialtyRepositoryPort
 import com.farmerxential.agri.modules.specialties.dto.request.CreateSpecialtyRequest
@@ -17,7 +19,8 @@ import java.util.UUID
 class SpecialtyServiceImpl(
     private val specialtyRepository: SpecialtyRepositoryPort,
     private val cache: CacheService,
-    private val cacheProperties: CacheProperties
+    private val cacheProperties: CacheProperties,
+    private val auditRecorder: AuditRecorder
 ) : SpecialtyService {
 
     /**
@@ -33,7 +36,10 @@ class SpecialtyServiceImpl(
     override suspend fun createSpecialty(request: CreateSpecialtyRequest): Specialty =
         specialtyRepository.save(
             Specialty(id = null, name = request.name, description = request.description ?: "", createdAt = LocalDateTime.now())
-        ).also { evict() }
+        ).also { saved ->
+            evict()
+            audit(saved, "CREATE", null)
+        }
 
     override suspend fun updateSpecialty(id: UUID, request: UpdateSpecialtyRequest): Specialty {
         val existing = specialtyRepository.findById(id) ?: throw IllegalArgumentException("Specialty not found: $id")
@@ -41,18 +47,41 @@ class SpecialtyServiceImpl(
             name = request.name ?: existing.name,
             description = request.description ?: existing.description
         )
-        return specialtyRepository.save(updated).also { evict() }
+        return specialtyRepository.save(updated).also { saved ->
+            evict()
+            audit(saved, "UPDATE", auditDiff(existing, saved, DIFFED_FIELDS))
+        }
     }
 
     override suspend fun deleteSpecialty(id: UUID) {
-        specialtyRepository.findById(id) ?: throw IllegalArgumentException("Specialty not found: $id")
+        val existing = specialtyRepository.findById(id) ?: throw IllegalArgumentException("Specialty not found: $id")
         specialtyRepository.deleteById(id)
         evict()
+        // Captured before the row is gone: afterwards there is nothing left to resolve the name from.
+        audit(existing, "DELETE", null)
+    }
+
+    /** Best-effort: a specialty edit must not fail because the record of it could not be written. */
+    private suspend fun audit(specialty: Specialty, actionType: String, changes: String?) {
+        runCatching {
+            auditRecorder.recordChange(
+                entityType = "specialty",
+                entityLabel = specialty.name,
+                actionType = actionType,
+                resourceId = specialty.id?.toString(),
+                changes = changes,
+            )
+        }
     }
 
     private suspend fun evict() = cache.evict(CACHE_NAME, CACHE_KEY)
 
     private companion object {
+        val DIFFED_FIELDS = mapOf<String, (Specialty) -> Any?>(
+            "name" to { s -> s.name },
+            "description" to { s -> s.description },
+        )
+
         const val CACHE_NAME = "specialties"
         const val CACHE_KEY = "all"
     }

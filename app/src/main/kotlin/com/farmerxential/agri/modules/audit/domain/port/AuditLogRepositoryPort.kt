@@ -7,8 +7,8 @@ import java.util.UUID
 interface AuditLogRepositoryPort {
     fun findAllByTenantIdOrderByCreatedAtDesc(tenantId: UUID): Flow<UserActivityLog>
     suspend fun save(log: UserActivityLog): UserActivityLog
-    fun findAllFiltered(userId: String?, action: String?, resource: String?, limit: Int, offset: Int): Flow<UserActivityLog>
-    suspend fun countAllFiltered(userId: String?, action: String?, resource: String?): Long
+    fun findAllFiltered(userId: String?, actionType: String?, entityType: String?, limit: Int, offset: Int): Flow<UserActivityLog>
+    suspend fun countAllFiltered(userId: String?, actionType: String?, entityType: String?): Long
     fun findAllByUserIdOrderByCreatedAtDesc(userId: UUID, limit: Int): Flow<UserActivityLog>
     suspend fun deleteAllByTenantId(tenantId: UUID)
 }

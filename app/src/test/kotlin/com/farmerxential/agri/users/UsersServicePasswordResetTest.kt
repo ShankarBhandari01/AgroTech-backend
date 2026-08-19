@@ -69,7 +69,8 @@ class UsersServicePasswordResetTest {
             inviteTokenService = mockk(relaxed = true),
             tenantRepository = mockk(relaxed = true),
             notificationDispatcher = mockk(relaxed = true),
-            objectMapper = mockk(relaxed = true)
+            objectMapper = mockk(relaxed = true),
+            auditRecorder = mockk(relaxed = true)
         )
     }
 

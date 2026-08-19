@@ -1,0 +1,5 @@
+$kind: http-request
+name: get-online-users
+method: GET
+url: '{{baseUrl}}/api/v1/admin-dashboard/online'
+order: 3000

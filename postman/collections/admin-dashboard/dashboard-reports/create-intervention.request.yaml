@@ -1,0 +1,20 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/admin-dashboard/interventions'
+order: 5000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "",
+      "regionId": "",
+      "extensionWorkerId": "",
+      "type": "",
+      "status": "scheduled",
+      "scheduledDate": "",
+      "notes": "",
+      "outcome": ""
+    }

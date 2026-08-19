@@ -1,0 +1,24 @@
+$kind: http-request
+name: create-agent
+method: POST
+url: '{{baseUrl}}/api/v1/agents/create-agent'
+order: 2000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "firstName": "{{firstName}}",
+      "lastName": "{{lastName}}",
+      "email": "{{email}}",
+      "phone": "{{phone}}",
+      "address": "",
+      "password": "{{password}}",
+      "userProfile": {
+        "regionId": "{{regionId}}",
+        "activeCases": 0,
+        "specialtyIds": []
+      }
+    }

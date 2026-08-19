@@ -1,0 +1,15 @@
+$kind: http-request
+name: update-agent
+method: PUT
+url: '{{baseUrl}}/api/v1/agents/{{userId}}'
+order: 4000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "regionId": "{{regionId}}",
+      "activeCases": 0
+    }

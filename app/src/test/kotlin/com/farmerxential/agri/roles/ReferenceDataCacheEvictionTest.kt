@@ -37,6 +37,7 @@ class ReferenceDataCacheEvictionTest {
         TenantScopedCache(PassthroughCacheService()),
         globalCache,
         CacheProperties(),
+        mockk<com.farmerxential.agri.core.observability.AuditRecorder>(relaxed = true),
     )
 
     /**

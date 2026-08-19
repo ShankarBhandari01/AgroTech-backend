@@ -1,0 +1,7 @@
+$kind: http-request
+name: get-health
+method: GET
+url: '{{baseUrl}}/api/v1/health'
+order: 1000
+auth:
+  type: noauth

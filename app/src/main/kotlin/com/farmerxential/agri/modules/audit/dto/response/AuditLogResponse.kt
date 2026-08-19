@@ -17,6 +17,13 @@ data class AuditLogResponse(
     val status: String,
     val ipAddress: String?,
     val userAgent: String?,
+    val actionType: String?,
+    val entityType: String?,
+    val entityLabel: String?,
+    val changes: String?,
+    val deviceType: String?,
+    val osName: String?,
+    val browserName: String?,
     val createdAt: OffsetDateTime
 ) {
     companion object {
@@ -33,6 +40,13 @@ data class AuditLogResponse(
             status = log.status,
             ipAddress = log.ipAddress,
             userAgent = log.userAgent,
+            actionType = log.actionType,
+            entityType = log.entityType,
+            entityLabel = log.entityLabel,
+            changes = log.changes,
+            deviceType = log.deviceType,
+            osName = log.osName,
+            browserName = log.browserName,
             createdAt = log.createdAt
         )
     }

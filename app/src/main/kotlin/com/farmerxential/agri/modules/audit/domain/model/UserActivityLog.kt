@@ -3,7 +3,10 @@ package com.farmerxential.agri.modules.audit.domain.model
 import java.time.OffsetDateTime
 import java.util.UUID
 
-/** [details] is the raw JSON payload text — the R2DBC-specific [io.r2dbc.postgresql.codec.Json] wrapper stays in the data layer. */
+/**
+ * [details] and [changes] are raw JSON payload text — the R2DBC-specific
+ * [io.r2dbc.postgresql.codec.Json] wrapper stays in the data layer.
+ */
 data class UserActivityLog(
     val id: UUID? = null,
     val userId: UUID? = null,
@@ -16,5 +19,12 @@ data class UserActivityLog(
     val status: String = "SUCCESS",
     val ipAddress: String? = null,
     val userAgent: String? = null,
+    val actionType: String? = null,
+    val entityType: String? = null,
+    val entityLabel: String? = null,
+    val changes: String? = null,
+    val deviceType: String? = null,
+    val osName: String? = null,
+    val browserName: String? = null,
     val createdAt: OffsetDateTime = OffsetDateTime.now()
 )

@@ -60,7 +60,15 @@ class AuditLogServiceImpl(
                 resourceId = request.resourceId,
                 status = request.status,
                 details = request.details,
-                ipAddress = request.ipAddress
+                ipAddress = request.ipAddress,
+                userAgent = request.userAgent,
+                actionType = request.actionType,
+                entityType = request.entityType,
+                entityLabel = request.entityLabel,
+                changes = request.changes,
+                deviceType = request.deviceType,
+                osName = request.osName,
+                browserName = request.browserName
             )
         )
     }

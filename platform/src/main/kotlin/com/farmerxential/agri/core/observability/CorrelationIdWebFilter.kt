@@ -1,4 +1,4 @@
-package com.farmerxential.agri.core.filter
+package com.farmerxential.agri.core.observability
 
 import com.farmerxential.agri.core.utils.TraceIdSanitizer
 import com.farmerxential.agri.shared.constants.HttpConstants

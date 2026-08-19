@@ -1,5 +1,6 @@
 package com.farmerxential.agri.core.observability
 
+import com.farmerxential.agri.core.http.ClientIpResolver
 import com.farmerxential.agri.core.security.JwtRequestExtractor
 import com.farmerxential.agri.core.security.JwtTokenProvider
 import com.farmerxential.agri.contracts.observability.ActivityRecorder
@@ -130,14 +131,16 @@ class AuditLogWebFilter(
             resource = resource,
             resourceId = resourceId,
             status = if (statusCode in 200..399) "SUCCESS" else "FAILED",
-            ipAddress = request.remoteAddress?.address?.hostAddress,
+            // ClientIpResolver, not remoteAddress: the socket peer is always the local proxy hop,
+            // which is why every row in this table used to read 127.0.0.1. Merged in from the
+            // client-IP fix, which changed this same line while this branch was moving the file.
+            ipAddress = ClientIpResolver.resolve(request),
             userAgent = userAgent,
             actionType = actionType,
             entityType = entityType,
             deviceType = uaInfo.deviceType,
             osName = uaInfo.osName,
-            browserName = uaInfo.browserName,
-        )
+            browserName = uaInfo.browserName,        )
     }
 
     /** e.g. /api/v1/farmers/{id} -> "farmers/{id}" — strips the configured webflux base-path. */

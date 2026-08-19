@@ -1,6 +1,8 @@
 package com.farmerxential.agri.modules.interventions.domain.usecase.impl
 
 import com.farmerxential.agri.core.cache.TenantScopedCache
+import com.farmerxential.agri.core.observability.AuditRecorder
+import com.farmerxential.agri.core.observability.auditDiff
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.interventions.domain.InterventionCaches
@@ -24,7 +26,8 @@ import java.util.UUID
 class InterventionServiceImpl(
     private val repository: InterventionRepositoryPort,
     private val tenantResolver: TenantResolver,
-    private val cache: TenantScopedCache
+    private val cache: TenantScopedCache,
+    private val auditRecorder: AuditRecorder
 ) : InterventionService {
 
     private val logger = LoggerFactory.getLogger(InterventionServiceImpl::class.java)
@@ -43,9 +46,43 @@ class InterventionServiceImpl(
      * backstop, not the mechanism.
      */
     private suspend fun saveAndEvict(intervention: Intervention): Intervention =
-        repository.save(intervention).also {
+        repository.save(intervention).also { saved ->
             cache.evict(InterventionCaches.DASHBOARD_LIST, InterventionCaches.DASHBOARD_LIST_KEY)
+            recordAudit(intervention, saved)
         }
+
+    /**
+     * One audit row per mutation, recorded where the record's title and the changed fields are both
+     * known. AuditLogWebFilter would otherwise write "PATCH interventions/<uuid>", which cannot say
+     * which intervention or what moved.
+     *
+     * [before] is the intervention as the caller assembled it and [after] is what the repository
+     * returned, so a create shows no diff (nothing changed — the row is new) while an update shows
+     * only the fields that actually moved. Failure is swallowed: the audit trail is fire-and-forget
+     * by contract, and an intervention must not fail to save because its record could not be written.
+     */
+    private suspend fun recordAudit(before: Intervention, after: Intervention) {
+        runCatching {
+            auditRecorder.recordChange(
+                entityType = "intervention",
+                entityLabel = after.title,
+                actionType = if (before.id == null) "CREATE" else "UPDATE",
+                resourceId = after.id?.toString(),
+                changes = auditDiff(
+                    before,
+                    after,
+                    mapOf(
+                        "title" to { i: Intervention -> i.title },
+                        "status" to { i: Intervention -> i.status.wire },
+                        "type" to { i: Intervention -> i.type },
+                        "outcome" to { i: Intervention -> i.outcome },
+                        "extensionWorkerId" to { i: Intervention -> i.extensionWorkerId?.toString() },
+                        "scheduledDate" to { i: Intervention -> i.scheduledDate?.toString() },
+                    ),
+                ),
+            )
+        }.onFailure { logger.warn("Failed to record the audit entry for intervention ${after.id}: ${it.message}") }
+    }
 
     override suspend fun list(
         tenantId: String,

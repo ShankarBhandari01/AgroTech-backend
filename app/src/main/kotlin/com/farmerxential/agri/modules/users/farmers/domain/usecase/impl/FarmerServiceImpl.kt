@@ -23,6 +23,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.toList
+import com.farmerxential.agri.core.observability.AuditRecorder
+import com.farmerxential.agri.core.observability.auditDiff
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
@@ -35,8 +38,11 @@ class FarmerServiceImpl(
     private val registerUserUseCase: RegisterUserUseCase,
     private val userRepository: UserRepositoryPort,
     private val farmService: FarmService,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val auditRecorder: AuditRecorder
 ) : FarmerService {
+
+    private val logger = LoggerFactory.getLogger(FarmerServiceImpl::class.java)
 
     override suspend fun getRankedFarmers(tenantIdStr: String, page: Int, limit: Int): Flow<Farmer> {
         val tenantUuid = tenantResolver.resolve(tenantIdStr) ?: return emptyFlow()
@@ -141,6 +147,37 @@ class FarmerServiceImpl(
         if (newUserStatus != null) {
             userRepository.findById(profile.userId)?.let { userRepository.saveChanged(it, it.copy(status = newUserStatus)) }
         }
+
+        // The row this whole feature exists for. AuditLogWebFilter would otherwise record
+        // "PATCH farmers/<uuid>", which answers none of the questions anyone asks of an audit
+        // trail: who was approved, by whom, and from what state.
+        //
+        // The classifier deliberately returns REVIEW for this route, because the outcome is in the
+        // request body and a filter must never read bodies. Here the outcome is simply known.
+        val reviewer = runCatching {
+            val name = userRepository.findById(profile.userId)
+                ?.let { "${it.firstName} ${it.lastName}".trim() }
+                ?.takeIf { it.isNotBlank() }
+            auditRecorder.recordChange(
+                entityType = "farmer",
+                // Captured now, not resolved by join later: this row must still read as evidence
+                // after the farmer is deleted, and a join would return nothing at exactly that point.
+                entityLabel = name ?: "Farmer $farmerId",
+                actionType = if (request.status.equals("REJECTED", ignoreCase = true)) "REJECT" else "APPROVE",
+                resourceId = farmerId.toString(),
+                changes = auditDiff(
+                    profile,
+                    saved,
+                    mapOf(
+                        "verificationStatus" to { f: Farmer -> f.verificationStatus },
+                        "rejectionReason" to { f: Farmer -> f.rejectionReason },
+                    ),
+                ),
+            )
+        }
+        // Audit is fire-and-forget by contract: a farmer's approval must not fail because the
+        // record of it could not be written. The failure is logged, not propagated.
+        reviewer.onFailure { logger.warn("Failed to record the review of farmer $farmerId: ${it.message}") }
 
         return saved
     }

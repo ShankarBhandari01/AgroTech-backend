@@ -117,7 +117,13 @@ Nothing new is captured yet — this makes it *possible* to capture, so later ta
 **Requirements**
 
 1. Record `GET` requests as `action_type = VIEW`, but **only entity reads**: `GET /farmers/{id}` yes, `GET /admin-dashboard/stats` no. A list or dashboard widget poll must not be recorded, or the rows that matter drown in refresh noise. `ViewLogPolicy` is a pure predicate over the resource path — table-testable.
-2. **Deduplicate per user + entity + minute** using the existing `CacheService` (a short-TTL key is enough; do not add infrastructure). A reviewer clicking between tabs, or a polling dashboard, must not write dozens of identical rows a minute.
+2. **Deduplicate per user + entity + minute.** A reviewer clicking between tabs, or a polling dashboard, must not write dozens of identical rows a minute.
+
+   **Correction to an earlier draft, which said to use `CacheService`. It cannot express this.** That interface is `getOrLoad` / `evict` / `clear`: `getOrLoad` returns a value but never reveals whether it was a hit or a miss, and "was this the first view in the window" is exactly a hit-or-miss question.
+
+   Use Redisson's reactive bucket instead — `trySet(value, ttl)` returns true only when the key was absent, which is the semantic required, atomically and across instances. This is not new infrastructure: `RateLimitingWebFilter` already holds `redissonClient.reactive()` and keys per-caller state the same way. Follow its shape.
+
+   The key must include the user id, so one reviewer's view does not suppress another's, and the entity id, so viewing a different record is never suppressed.
 3. Views are still subject to the tenant rule: no token, no row.
 
 **Tests:** the policy admits an entity read and rejects a collection/dashboard path; the deduper suppresses a second identical view inside the window and admits one outside it, and admits a different entity inside the same window.

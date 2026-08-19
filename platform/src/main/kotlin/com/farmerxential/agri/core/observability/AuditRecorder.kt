@@ -1,0 +1,109 @@
+package com.farmerxential.agri.core.observability
+
+import com.farmerxential.agri.contracts.observability.ActivityRecorder
+import com.farmerxential.agri.core.security.CurrentUserContext
+import com.fasterxml.jackson.databind.ObjectMapper
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.reactor.ReactorContext
+import kotlinx.coroutines.reactor.mono
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Component
+import org.springframework.web.server.ServerWebExchange
+import kotlin.coroutines.coroutineContext
+
+private val DIFF_MAPPER = ObjectMapper()
+
+/**
+ * Compares [before] and [after] through the caller-supplied [fields] map (field name -> accessor)
+ * and returns a JSON object of only the fields whose value changed, shaped
+ * `{"field": {"from": ..., "to": ...}}`.
+ *
+ * Redaction happens INSIDE this function, not at the call site: [AuditRedaction.isDropped] fields
+ * never enter the output no matter what a caller passes in [fields] — deny-by-default, so a field
+ * named `passwordHash` cannot leak into an audit row because someone forgot to filter it out first.
+ *
+ * Accessors should already return a JSON-primitive value (String, Number, Boolean, UUID, or null).
+ * This stays a small diff helper, not a general-purpose object serializer — a caller with an enum
+ * or date field converts it first (`.wire`, `.toString()`, ...).
+ */
+fun <T> auditDiff(before: T, after: T, fields: Map<String, (T) -> Any?>): String {
+    val changed = linkedMapOf<String, Any?>()
+    for ((name, accessor) in fields) {
+        if (AuditRedaction.isDropped(name)) continue
+        val from = accessor(before)
+        val to = accessor(after)
+        if (from == to) continue
+        changed[name] = linkedMapOf("from" to AuditRedaction.mask(name, from), "to" to AuditRedaction.mask(name, to))
+    }
+    return DIFF_MAPPER.writeValueAsString(changed)
+}
+
+/**
+ * Layer 2 of the audit trail (see [com.farmerxential.agri.core.observability.AuditLogWebFilter]
+ * for Layer 1): what a service calls once it knows the human label and the diff for a mutation it
+ * just made — entity_label and changes are known only here, never at the filter.
+ *
+ * Marks the request's exchange so the filter skips writing its own generic row for the same
+ * request — without that, a reviewed farmer would produce two rows for one action. The exchange is
+ * read from the coroutine's Reactor context, where [com.farmerxential.agri.core.observability.AuditLogWebFilter]
+ * puts it; marking is a synchronous, in-memory attribute set, so it is guaranteed to have happened
+ * before the filter checks it once the response completes.
+ *
+ * The actual write is fire-and-forget, exactly like the filter's own: subscribed independently, so
+ * a slow or failing audit insert can never slow down or fail the caller's request.
+ */
+@Component
+class AuditRecorder(private val activityRecorder: ActivityRecorder) {
+
+    private val logger = LoggerFactory.getLogger(AuditRecorder::class.java)
+
+    /**
+     * Records one audit row for the current request and marks the exchange so
+     * [com.farmerxential.agri.core.observability.AuditLogWebFilter] does not also write one.
+     * A no-op when there is no authenticated user in context — no row without a tenant from a
+     * signed token.
+     */
+    suspend fun recordChange(
+        entityType: String,
+        entityLabel: String,
+        actionType: String,
+        resourceId: String?,
+        changes: String?
+    ) {
+        val user = CurrentUserContext.getOrNull() ?: return
+        markHandled()
+
+        mono {
+            activityRecorder.record(
+                tenantId = user.tenantId,
+                userId = user.userId,
+                action = actionType,
+                resource = entityType,
+                resourceId = resourceId,
+                status = "SUCCESS",
+                ipAddress = null,
+                userAgent = null,
+                actionType = actionType,
+                entityType = entityType,
+                entityLabel = entityLabel.take(MAX_LABEL_LENGTH),
+                changes = changes,
+            )
+        }.subscribe(
+            {},
+            { e -> logger.warn("Failed to record audit change for $entityType $resourceId: ${e.message}") }
+        )
+    }
+
+    private suspend fun markHandled() {
+        currentExchange()?.attributes?.put(ActivityRecorder.HANDLED_ATTRIBUTE, true)
+    }
+
+    private suspend fun currentExchange(): ServerWebExchange? {
+        val context = coroutineContext[ReactorContext]?.context ?: return null
+        return if (context.hasKey(ActivityRecorder.EXCHANGE_CONTEXT_KEY)) context.get(ActivityRecorder.EXCHANGE_CONTEXT_KEY) else null
+    }
+
+    companion object {
+        private const val MAX_LABEL_LENGTH = 200
+    }
+}

@@ -1,0 +1,5 @@
+$kind: http-request
+name: get-my-sessions
+method: GET
+url: '{{baseUrl}}/api/v1/auth/sessions'
+order: 1000

@@ -1,0 +1,8 @@
+$kind: http-request
+name: revoke-session
+method: DELETE
+url: '{{baseUrl}}/api/v1/auth/sessions/{{sessionId}}'
+order: 2000
+pathVariables:
+  - key: sessionId
+    value: '{{sessionId}}'

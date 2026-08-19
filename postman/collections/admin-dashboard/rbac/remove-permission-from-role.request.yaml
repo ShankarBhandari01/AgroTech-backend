@@ -1,0 +1,4 @@
+$kind: http-request
+method: DELETE
+url: '{{baseUrl}}/api/v1/admin-dashboard/roles/{{roleId}}/permissions/{{permissionId}}'
+order: 6000

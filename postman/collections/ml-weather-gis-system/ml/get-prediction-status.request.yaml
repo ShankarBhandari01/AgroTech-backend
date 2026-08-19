@@ -1,0 +1,5 @@
+$kind: http-request
+name: get-prediction-status
+method: GET
+url: '{{baseUrl}}/api/v1/ml/predict_status/{{jobId}}'
+order: 3000

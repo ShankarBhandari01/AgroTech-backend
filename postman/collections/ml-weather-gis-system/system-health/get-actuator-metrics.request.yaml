@@ -1,0 +1,5 @@
+$kind: http-request
+name: get-actuator-metrics
+method: GET
+url: '{{baseUrl}}/actuator/metrics'
+order: 4000

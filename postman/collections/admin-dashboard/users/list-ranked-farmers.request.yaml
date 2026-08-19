@@ -1,0 +1,15 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/admin-dashboard/farmers/ranked'
+order: 7000
+queryParams:
+  - key: page
+    value: '1'
+  - key: limit
+    value: '20'
+  - key: lga
+    value: ''
+  - key: status
+    value: ''
+  - key: isHighRisk
+    value: ''

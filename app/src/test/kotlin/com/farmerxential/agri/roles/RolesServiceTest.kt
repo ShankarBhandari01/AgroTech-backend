@@ -49,6 +49,7 @@ class RolesServiceTest {
         rolesService = RolesServiceImpl(
             roleRepository, permissionRepository, moduleRepository, tenantResolver,
             TenantScopedCache(PassthroughCacheService()), PassthroughCacheService(), CacheProperties(),
+            mockk<com.farmerxential.agri.core.observability.AuditRecorder>(relaxed = true),
         )
     }
 

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.toList
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
+import com.farmerxential.agri.core.observability.auditDiff
 
 @Service
 class RolesServiceImpl(
@@ -31,7 +32,8 @@ class RolesServiceImpl(
     private val tenantResolver: TenantResolver,
     private val tenantCache: TenantScopedCache,
     private val globalCache: CacheService,
-    private val cacheProperties: CacheProperties
+    private val cacheProperties: CacheProperties,
+    private val auditRecorder: com.farmerxential.agri.core.observability.AuditRecorder
 ) : RolesService {
     override fun getAllRoles(): Flow<Role> {
         return roleRepository.findAll()
@@ -74,7 +76,10 @@ class RolesServiceImpl(
         // platform tenant, which is why one tenant ended up owning all of them — and, under the old
         // global unique-on-name index, why no other tenant could create a role at all.
         return roleRepository.save(Role(tenantId = tenantUuid, name = name, description = description))
-            .also { tenantCache.evict(ROLES_CACHE, CACHE_KEY) }
+            .also { saved ->
+                tenantCache.evict(ROLES_CACHE, CACHE_KEY)
+                audit("role", saved.name, "CREATE", saved.id?.toString(), null)
+            }
     }
 
     override suspend fun getRoleById(id: UUID): Role {
@@ -123,7 +128,10 @@ class RolesServiceImpl(
             throw IllegalArgumentException("Permission $name already exists")
         }
         return permissionRepository.save(Permission(name = name, description = description))
-            .also { globalCache.evict(PERMISSIONS_CACHE, CACHE_KEY) }
+            .also { saved ->
+                globalCache.evict(PERMISSIONS_CACHE, CACHE_KEY)
+                audit("permission", saved.name, "CREATE", saved.id?.toString(), null)
+            }
     }
 
     override fun getPermissionsForRole(roleId: UUID): Flow<Permission> =
@@ -148,11 +156,53 @@ class RolesServiceImpl(
             permissionRepository.assignPermissionToRole(roleId, permissionId)
         }
         tenantCache.evict(ROLES_CACHE, CACHE_KEY)
+
+        // Who can do what is the single most consequential thing an admin changes, and it left no
+        // trace at all before this. The granted names are recorded, not their ids: "role FIELD_LEAD
+        // gained farmers:approve" is readable a year later; a list of UUIDs is not.
+        val role = roleRepository.findById(roleId)
+        val granted = permissionIds.mapNotNull { permissionRepository.findById(it)?.name }
+        audit(
+            entityType = "role",
+            label = role?.name ?: "Role $roleId",
+            actionType = "GRANT",
+            resourceId = roleId.toString(),
+            changes = auditDiff(
+                emptyList<String>(), granted,
+                mapOf("permissions" to { p: List<String> -> p.joinToString(", ").ifBlank { null } }),
+            ),
+        )
     }
 
     override suspend fun revokePermissionFromRole(roleId: UUID, permissionId: UUID) {
+        val role = roleRepository.findById(roleId)
+        val permission = permissionRepository.findById(permissionId)
         permissionRepository.removePermissionFromRole(roleId, permissionId)
         tenantCache.evict(ROLES_CACHE, CACHE_KEY)
+
+        audit(
+            entityType = "role",
+            label = role?.name ?: "Role $roleId",
+            actionType = "REVOKE",
+            resourceId = roleId.toString(),
+            changes = auditDiff(
+                listOf(permission?.name ?: permissionId.toString()), emptyList<String>(),
+                mapOf("permissions" to { p: List<String> -> p.joinToString(", ").ifBlank { null } }),
+            ),
+        )
+    }
+
+    /** Best-effort: a permission change must not fail because the record of it could not be written. */
+    private suspend fun audit(
+        entityType: String,
+        label: String,
+        actionType: String,
+        resourceId: String?,
+        changes: String?,
+    ) {
+        runCatching {
+            auditRecorder.recordChange(entityType, label, actionType, resourceId, changes)
+        }
     }
 
     /** Global, and seeds the default set on first read the same way permissions do. */

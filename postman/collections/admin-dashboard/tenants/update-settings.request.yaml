@@ -1,0 +1,24 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/v1/admin-dashboard/settings'
+order: 5000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "organizationName": "",
+      "supportEmail": "",
+      "timezone": "UTC",
+      "minRiskScore": 0,
+      "smsAlertsEnabled": true,
+      "emailDigestEnabled": true,
+      "criticalPushEnabled": true,
+      "weeklyReportEnabled": false,
+      "require2Fa": false,
+      "sessionTimeoutMins": 60,
+      "auditLoggingEnabled": true,
+      "autoApproveFarmers": false
+    }

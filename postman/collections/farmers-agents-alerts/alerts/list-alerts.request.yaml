@@ -1,0 +1,8 @@
+$kind: http-request
+name: list-alerts
+method: GET
+url: '{{baseUrl}}/api/v1/alerts'
+order: 1000
+queryParams:
+  - key: activeOnly
+    value: 'false'

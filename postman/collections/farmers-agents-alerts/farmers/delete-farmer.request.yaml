@@ -1,0 +1,5 @@
+$kind: http-request
+name: delete-farmer
+method: DELETE
+url: '{{baseUrl}}/api/v1/farmers/{{userId}}'
+order: 6000

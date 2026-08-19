@@ -1,0 +1,5 @@
+$kind: http-request
+name: delete-alert
+method: DELETE
+url: '{{baseUrl}}/api/v1/alerts/{{alertId}}'
+order: 5000

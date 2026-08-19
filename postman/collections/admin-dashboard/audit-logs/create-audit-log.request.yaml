@@ -1,0 +1,19 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/audit-logs'
+order: 2000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "action": "",
+      "resource": "",
+      "featureKey": "",
+      "resourceId": "",
+      "status": "success",
+      "details": "",
+      "ipAddress": ""
+    }

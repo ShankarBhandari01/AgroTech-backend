@@ -1,0 +1,5 @@
+$kind: http-request
+name: list-predictions
+method: GET
+url: '{{baseUrl}}/api/v1/ml/predictions'
+order: 4000

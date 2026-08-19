@@ -1,0 +1,5 @@
+$kind: http-request
+name: get-all-sessions
+method: GET
+url: '{{baseUrl}}/api/v1/admin-dashboard/sessions'
+order: 1000

@@ -10,6 +10,6 @@ import java.util.UUID
 interface AuditLogService {
     suspend fun getLogsByTenant(tenantId: String): Flow<UserActivityLog>
     suspend fun recordLog(tenantId: String, request: CreateAuditLogRequest): UserActivityLog
-    suspend fun getAuditLogs(page: Int, limit: Int, userId: String?, action: String?, resource: String?): PagedResponse<AuditLogResponse>
+    suspend fun getAuditLogs(page: Int, limit: Int, userId: String?, actionType: String?, entityType: String?): PagedResponse<AuditLogResponse>
     suspend fun getUserActivity(userId: UUID, limit: Int): List<UserActivityLog>
 }

@@ -1,0 +1,23 @@
+$kind: http-request
+name: register
+method: POST
+url: '{{baseUrl}}/api/v1/auth/register'
+order: 2000
+auth:
+  type: noauth
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "firstName": "{{firstName}}",
+      "lastName": "{{lastName}}",
+      "email": "{{email}}",
+      "phone": "{{phone}}",
+      "address": "{{address}}",
+      "password": "{{password}}",
+      "roles": ["FARMER"],
+      "userProfile": {}
+    }

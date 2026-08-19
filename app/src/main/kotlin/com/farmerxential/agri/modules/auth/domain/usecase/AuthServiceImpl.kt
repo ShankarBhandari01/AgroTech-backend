@@ -18,6 +18,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.stereotype.Service
 import java.util.Locale.getDefault
 import java.util.UUID
+import com.farmerxential.agri.core.observability.AuditRecorder
 
 @Service
 class AuthServiceImpl(
@@ -27,7 +28,8 @@ class AuthServiceImpl(
     private val deviceSessionService: DeviceSessionService,
     private val tenantResolver: TenantResolver,
     private val tenantDirectory: com.farmerxential.agri.contracts.tenant.TenantDirectory,
-    private val auditLogService: AuditLogService
+    private val auditLogService: AuditLogService,
+    private val auditRecorder: AuditRecorder
 ) : AuthService {
     private val passwordEncoder = BCryptPasswordEncoder()
     private val logger = LoggerFactory.getLogger(AuthServiceImpl::class.java)
@@ -109,15 +111,18 @@ class AuthServiceImpl(
      */
     private suspend fun recordLoginAttempt(tenantId: String, userId: UUID?, status: String, meta: LoginMeta) {
         try {
-            auditLogService.recordLog(
-                tenantId,
-                CreateAuditLogRequest(
-                    userId = userId,
-                    action = "LOGIN",
-                    resource = "auth/login",
-                    status = status,
-                    ipAddress = meta.ipAddress
-                )
+            // Through AuditRecorder rather than straight to the log service: sign-in rows were the
+            // only ones with no device and no location, on the one screen — "Recent Activity &
+            // Sign-in History" — where those are the whole question. The user agent was already
+            // sitting in `meta` and simply was not being passed on.
+            auditRecorder.recordAuthEvent(
+                tenantId = tenantId,
+                userId = userId,
+                actionType = "LOGIN",
+                resource = "auth/login",
+                status = status,
+                ipAddress = meta.ipAddress,
+                userAgent = meta.userAgent,
             )
         } catch (e: Exception) {
             logger.warn("Failed to record $status login for user $userId: ${e.message}")
@@ -127,14 +132,14 @@ class AuthServiceImpl(
     /** Best-effort, like every other audit side-effect: a failed write must never fail the refresh. */
     private suspend fun recordRefresh(tenantId: String, userIdStr: String) {
         try {
-            auditLogService.recordLog(
-                tenantId,
-                CreateAuditLogRequest(
-                    userId = UUID.fromString(userIdStr),
-                    action = "REFRESH",
-                    resource = "auth/refresh",
-                    status = "SUCCESS",
-                )
+            auditRecorder.recordAuthEvent(
+                tenantId = tenantId,
+                userId = UUID.fromString(userIdStr),
+                actionType = "REFRESH",
+                resource = "auth/refresh",
+                status = "SUCCESS",
+                ipAddress = null,
+                userAgent = null,
             )
         } catch (e: Exception) {
             logger.warn("Failed to record refresh for user $userIdStr: ${e.message}")

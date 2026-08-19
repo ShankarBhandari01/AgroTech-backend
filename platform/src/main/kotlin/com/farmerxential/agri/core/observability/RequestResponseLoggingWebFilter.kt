@@ -1,4 +1,4 @@
-package com.farmerxential.agri.core.filter
+package com.farmerxential.agri.core.observability
 
 import com.farmerxential.agri.core.utils.SensitiveDataSanitizer
 import org.slf4j.LoggerFactory

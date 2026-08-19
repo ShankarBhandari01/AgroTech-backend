@@ -46,6 +46,23 @@ jobs:
     runs-on: ubuntu-latest
     # A hung `gcloud compute ssh` (no TTY on a runner) otherwise burns the full 6h default.
     timeout-minutes: 30
+    # 17 to match production (docker-compose.prod.yml); local dev runs 16. Without this, the Test
+    # step below has no database: MigrationTestSupport's tests skip via assumeTrue rather than fail,
+    # so ActivityLogSchemaTest — the only thing that actually verifies V42/V43 do what they claim —
+    # would pass by never running. Exposed on 5432 so MigrationTestSupport's default
+    # jdbc:postgresql://localhost:5432/postgres resolves with no extra env var needed.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgrespassword
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev
     steps:

@@ -1,9 +1,12 @@
 package com.farmerxential.agri.audit
 
-import com.farmerxential.agri.modules.audit.controller.AuditLogWebFilter
+import com.farmerxential.agri.core.observability.DefaultObservationPolicy
+import com.farmerxential.agri.core.observability.AuditLogWebFilter
+import com.farmerxential.agri.core.observability.ViewLogDeduper
 import com.farmerxential.agri.core.security.JwtTokenProvider
-import com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
-import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
+import com.farmerxential.agri.contracts.observability.ActivityRecorder
+import com.farmerxential.agri.contracts.observability.GeoLocation
+import com.farmerxential.agri.contracts.observability.GeoLocator
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -21,19 +24,23 @@ import java.util.UUID
 
 class AuditLogWebFilterTest {
 
-    private lateinit var auditLogService: AuditLogService
+    private lateinit var activityRecorder: ActivityRecorder
     private lateinit var jwtTokenProvider: JwtTokenProvider
+    private lateinit var viewLogDeduper: ViewLogDeduper
     private lateinit var filter: AuditLogWebFilter
     private lateinit var chain: WebFilterChain
 
     @BeforeEach
     fun setUp() {
-        auditLogService = mockk()
+        activityRecorder = mockk()
         jwtTokenProvider = mockk()
-        filter = AuditLogWebFilter(auditLogService, jwtTokenProvider)
+        // Always admits: these tests are about the filter's own rules, not the dedupe window.
+        viewLogDeduper = mockk()
+        coEvery { viewLogDeduper.shouldRecord(any(), any(), any()) } returns true
+        filter = AuditLogWebFilter(activityRecorder, jwtTokenProvider, viewLogDeduper, DefaultObservationPolicy(), object : GeoLocator { override suspend fun locate(ipAddress: String?) = GeoLocation.UNKNOWN })
         chain = mockk()
         every { chain.filter(any()) } returns Mono.empty()
-        coEvery { auditLogService.recordLog(any(), any()) } returns mockk()
+        coEvery { activityRecorder.record(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns Unit
     }
 
     @Test
@@ -53,11 +60,22 @@ class AuditLogWebFilterTest {
         filter.filter(exchange, chain).block()
 
         coVerify(timeout = 2000) {
-            auditLogService.recordLog(
-                tenantId.toString(),
-                match<CreateAuditLogRequest> {
-                    it.userId == userId && it.action == "POST" && it.resource == "farmers/$userId/verify" && it.status == "SUCCESS"
-                }
+            activityRecorder.record(
+                tenantId = tenantId.toString(),
+                userId = userId,
+                action = "POST",
+                resource = "farmers/$userId/verify",
+                resourceId = any(),
+                status = "SUCCESS",
+                ipAddress = any(),
+                userAgent = any(),
+                actionType = any(),
+                entityType = any(),
+                entityLabel = any(),
+                changes = any(),
+                deviceType = any(),
+                osName = any(),
+                browserName = any(),
             )
         }
     }
@@ -69,7 +87,7 @@ class AuditLogWebFilterTest {
 
         filter.filter(exchange, chain).block()
 
-        coVerify(exactly = 0) { auditLogService.recordLog(any(), any()) }
+        coVerify(exactly = 0) { activityRecorder.record(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -83,6 +101,6 @@ class AuditLogWebFilterTest {
 
         filter.filter(exchange, chain).block()
 
-        coVerify(exactly = 0) { auditLogService.recordLog(any(), any()) }
+        coVerify(exactly = 0) { activityRecorder.record(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 }

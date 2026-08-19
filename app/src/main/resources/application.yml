@@ -194,6 +194,10 @@ app:
       # GET /auth/me, per user. Deliberately short and NOT evicted: too many paths change a user's
       # roles or permissions to invalidate reliably, so this is a bounded staleness window instead.
       current-user: ${CACHE_TTL_CURRENT_USER:60s}
+      # An address does not meaningfully move. Long on purpose: lookups are keyed by address, so a
+      # tenant's tens-to-hundreds of distinct addresses a month become that many provider calls
+      # rather than one per audited action, which is what keeps a free tier viable at all.
+      geolocation: ${CACHE_TTL_GEOLOCATION:30d}
   security:
     # Cookies (accessToken/refreshToken) are marked Secure — never sent over plain HTTP — in any
     # profile except local dev, where the app is served over http://localhost. Defaulting to true
@@ -212,6 +216,16 @@ app:
     # JPEG/PNG validate + measure via built-in ImageIO. WebP/HEIC need an extra decoder plugin — follow-up.
     allowed-content-types: ${STORAGE_ALLOWED_TYPES:image/jpeg,image/png}
     staging-ttl-hours: ${STORAGE_STAGING_TTL_HOURS:24}
+  observability:
+    geo:
+      # ip-api.com is free and keyless, and its licence covers NON-COMMERCIAL use only — a stopgap,
+      # not the answer. ipinfo.io's free tier permits commercial use and needs only a token.
+      # Swapping is one class and no data migration: geolocation is derived, so rows written while a
+      # provider was wrong or unavailable can be re-resolved.
+      url: ${GEO_API_URL:http://ip-api.com/json}
+      # A switch that stops all outbound lookups without a deploy. Under NDPR every client address
+      # sent to a third party is a processor relationship; this is how it gets turned off.
+      enabled: ${GEO_API_ENABLED:true}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001,https://app.lalishank.com}
   rate-limit:
@@ -304,6 +318,11 @@ resilience4j:
       # Inference is genuinely slow; 5s would cut off predictions that were going to succeed.
       fastapi-ml:
         timeout-duration: 30s
+        cancel-running-future: true
+      # Nothing waits on an audit row, but the row should not sit unwritten behind a hanging
+      # third-party call either. Short, and it fails soft to an unknown location.
+      geo-api:
+        timeout-duration: 2s
         cancel-running-future: true
 
 logging:

@@ -1,6 +1,7 @@
 package com.farmerxential.agri.interventions
 
 import com.farmerxential.agri.core.cache.TenantScopedCache
+import com.farmerxential.agri.core.observability.AuditRecorder
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.interventions.domain.InterventionCaches
 import com.farmerxential.agri.modules.interventions.domain.model.Intervention
@@ -33,6 +34,7 @@ class InterventionServiceTest {
     private lateinit var repository: InterventionRepositoryPort
     private lateinit var tenantResolver: TenantResolver
     private lateinit var cache: TenantScopedCache
+    private lateinit var auditRecorder: AuditRecorder
     private lateinit var service: InterventionService
 
     private val tenantId = UUID.randomUUID()
@@ -43,7 +45,8 @@ class InterventionServiceTest {
         repository = mockk()
         tenantResolver = mockk()
         cache = mockk(relaxed = true)
-        service = InterventionServiceImpl(repository, tenantResolver, cache)
+        auditRecorder = mockk(relaxed = true)
+        service = InterventionServiceImpl(repository, tenantResolver, cache, auditRecorder)
         coEvery { tenantResolver.resolve("acme") } returns tenantId
         coEvery { tenantResolver.resolve("nobody") } returns null
     }

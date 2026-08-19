@@ -33,12 +33,20 @@ class AuditLogRepositoryAdapter(
     private fun UserActivityLogEntity.toDomain() = UserActivityLog(
         id = id, userId = userId, tenantId = tenantId, action = action, resource = resource,
         featureKey = featureKey, resourceId = resourceId, details = details?.asString(), status = status,
-        ipAddress = ipAddress, userAgent = userAgent, createdAt = createdAt
+        ipAddress = ipAddress, userAgent = userAgent,
+        actionType = actionType, entityType = entityType, entityLabel = entityLabel,
+        changes = changes?.asString(), deviceType = deviceType, osName = osName, browserName = browserName,
+        geoCountry = geoCountry, geoRegion = geoRegion, geoCity = geoCity,
+        createdAt = createdAt
     )
 
     private fun UserActivityLog.toEntity() = UserActivityLogEntity(
         id = id, userId = userId, tenantId = tenantId, action = action, resource = resource,
         featureKey = featureKey, resourceId = resourceId, details = details?.let { Json.of(it) }, status = status,
-        ipAddress = ipAddress, userAgent = userAgent, createdAt = createdAt
+        ipAddress = ipAddress, userAgent = userAgent,
+        actionType = actionType, entityType = entityType, entityLabel = entityLabel,
+        changes = changes?.let { Json.of(it) }, deviceType = deviceType, osName = osName, browserName = browserName,
+        geoCountry = geoCountry, geoRegion = geoRegion, geoCity = geoCity,
+        createdAt = createdAt
     )
 }

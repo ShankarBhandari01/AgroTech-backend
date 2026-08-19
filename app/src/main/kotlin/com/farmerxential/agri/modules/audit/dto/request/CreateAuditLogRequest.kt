@@ -16,5 +16,16 @@ data class CreateAuditLogRequest(
     val resourceId: String? = null,
     val status: String = "SUCCESS",
     val details: String? = null,
-    val ipAddress: String? = null
+    val ipAddress: String? = null,
+    val userAgent: String? = null,
+    val actionType: String? = null,
+    val entityType: String? = null,
+    val entityLabel: String? = null,
+    val changes: String? = null,
+    val deviceType: String? = null,
+    val osName: String? = null,
+    val browserName: String? = null,
+    val geoCountry: String? = null,
+    val geoRegion: String? = null,
+    val geoCity: String? = null
 )

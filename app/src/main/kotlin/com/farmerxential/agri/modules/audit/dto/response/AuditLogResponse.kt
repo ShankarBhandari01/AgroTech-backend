@@ -24,6 +24,9 @@ data class AuditLogResponse(
     val deviceType: String?,
     val osName: String?,
     val browserName: String?,
+    val geoCountry: String?,
+    val geoRegion: String?,
+    val geoCity: String?,
     val createdAt: OffsetDateTime
 ) {
     companion object {
@@ -47,6 +50,9 @@ data class AuditLogResponse(
             deviceType = log.deviceType,
             osName = log.osName,
             browserName = log.browserName,
+            geoCountry = log.geoCountry,
+            geoRegion = log.geoRegion,
+            geoCity = log.geoCity,
             createdAt = log.createdAt
         )
     }

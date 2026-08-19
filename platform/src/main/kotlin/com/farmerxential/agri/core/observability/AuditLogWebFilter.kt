@@ -4,6 +4,7 @@ import com.farmerxential.agri.core.http.ClientIpResolver
 import com.farmerxential.agri.core.security.JwtRequestExtractor
 import com.farmerxential.agri.core.security.JwtTokenProvider
 import com.farmerxential.agri.contracts.observability.ActivityRecorder
+import com.farmerxential.agri.contracts.observability.GeoLocator
 import com.farmerxential.agri.contracts.observability.ObservationPolicy
 import com.farmerxential.agri.core.observability.ViewLogDeduper
 import kotlinx.coroutines.reactor.mono
@@ -31,7 +32,8 @@ class AuditLogWebFilter(
     private val viewLogDeduper: ViewLogDeduper,
     // Injected rather than owned: what a route means, and which reads are worth recording, are
     // judgements that differ between deployments. This filter asks; it does not decide.
-    private val observationPolicy: ObservationPolicy
+    private val observationPolicy: ObservationPolicy,
+    private val geoLocator: GeoLocator
 ) : WebFilter {
 
     private val logger = LoggerFactory.getLogger(AuditLogWebFilter::class.java)
@@ -123,6 +125,10 @@ class AuditLogWebFilter(
         val (actionType, entityType) = observationPolicy.classify(request.method, resource)
         val userAgent = request.headers.getFirst(HttpHeaders.USER_AGENT)
         val uaInfo = observationPolicy.describeClient(userAgent)
+        val clientIp = ClientIpResolver.resolve(request)
+        // Safe here only because this whole method already runs after the response completed. It is
+        // a cached lookup that fails soft, so the row is written either way.
+        val geo = geoLocator.locate(clientIp)
 
         activityRecorder.record(
             tenantId = tenantIdStr,
@@ -134,13 +140,16 @@ class AuditLogWebFilter(
             // ClientIpResolver, not remoteAddress: the socket peer is always the local proxy hop,
             // which is why every row in this table used to read 127.0.0.1. Merged in from the
             // client-IP fix, which changed this same line while this branch was moving the file.
-            ipAddress = ClientIpResolver.resolve(request),
+            ipAddress = clientIp,
             userAgent = userAgent,
             actionType = actionType,
             entityType = entityType,
             deviceType = uaInfo.deviceType,
             osName = uaInfo.osName,
-            browserName = uaInfo.browserName,        )
+            browserName = uaInfo.browserName,
+            geoCountry = geo.country,
+            geoRegion = geo.region,
+            geoCity = geo.city,        )
     }
 
     /** e.g. /api/v1/farmers/{id} -> "farmers/{id}" — strips the configured webflux base-path. */

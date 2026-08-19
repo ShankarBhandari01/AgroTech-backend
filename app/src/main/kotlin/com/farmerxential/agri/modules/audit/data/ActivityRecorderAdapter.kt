@@ -37,6 +37,9 @@ class ActivityRecorderAdapter(private val auditLogService: AuditLogService) : Ac
         deviceType: String?,
         osName: String?,
         browserName: String?,
+        geoCountry: String?,
+        geoRegion: String?,
+        geoCity: String?,
     ) {
         auditLogService.recordLog(
             tenantId,
@@ -55,6 +58,9 @@ class ActivityRecorderAdapter(private val auditLogService: AuditLogService) : Ac
                 deviceType = deviceType,
                 osName = osName,
                 browserName = browserName,
+                geoCountry = geoCountry,
+                geoRegion = geoRegion,
+                geoCity = geoCity,
             ),
         )
     }

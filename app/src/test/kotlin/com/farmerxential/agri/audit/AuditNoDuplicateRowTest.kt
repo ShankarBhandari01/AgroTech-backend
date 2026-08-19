@@ -5,6 +5,8 @@ import com.farmerxential.agri.core.security.JwtTokenProvider
 import com.farmerxential.agri.core.observability.AuditLogWebFilter
 import com.farmerxential.agri.core.observability.ViewLogDeduper
 import com.farmerxential.agri.contracts.observability.ActivityRecorder
+import com.farmerxential.agri.contracts.observability.GeoLocation
+import com.farmerxential.agri.contracts.observability.GeoLocator
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.coEvery
@@ -41,7 +43,7 @@ class AuditNoDuplicateRowTest {
     private val jwtTokenProvider = mockk<JwtTokenProvider>()
     // Always admits: these tests are about the filter, not the dedupe window.
     private val viewLogDeduper = mockk<ViewLogDeduper> { coEvery { shouldRecord(any(), any(), any()) } returns true }
-    private val filter = AuditLogWebFilter(activityRecorder, jwtTokenProvider, viewLogDeduper, DefaultObservationPolicy())
+    private val filter = AuditLogWebFilter(activityRecorder, jwtTokenProvider, viewLogDeduper, DefaultObservationPolicy(), object : GeoLocator { override suspend fun locate(ipAddress: String?) = GeoLocation.UNKNOWN })
 
     private val tenantId = "farmerxential-org"
     private val userId = UUID.randomUUID()

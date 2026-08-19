@@ -68,7 +68,10 @@ class AuditLogServiceImpl(
                 changes = request.changes,
                 deviceType = request.deviceType,
                 osName = request.osName,
-                browserName = request.browserName
+                browserName = request.browserName,
+                geoCountry = request.geoCountry,
+                geoRegion = request.geoRegion,
+                geoCity = request.geoCity
             )
         )
     }

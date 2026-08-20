@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin, Spring WebFlux, R2DBC (Postgres) + `DatabaseClient`, Flyway, JUnit 5 + MockK.
 
-Design source: `docs/superpowers/specs/2026-08-04-user-reference-number-design.md`. **Depends on Plan 1 (`tenants.code`), which is merged.**
+Design source: `docs/plans/2026-08-04-user-reference-number-design.md`. **Depends on Plan 1 (`tenants.code`), which is merged.**
 
 ## Global Constraints
 

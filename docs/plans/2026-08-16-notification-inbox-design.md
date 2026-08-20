@@ -3,7 +3,7 @@
 **Date:** 2026-08-16
 **Status:** Approved (design), pending implementation plan
 **Scope:** Backend (Kotlin / Spring WebFlux) + frontend (`agri-ews`)
-**Supersedes a non-goal of:** `docs/NOTIFICATIONS_PLAN.md` §1, which listed "in-app
+**Supersedes a non-goal of:** `docs/plans/NOTIFICATIONS_PLAN.md` §1, which listed "in-app
 notification history persistence" as explicitly out of scope. This is that deferred half.
 
 ## Problem

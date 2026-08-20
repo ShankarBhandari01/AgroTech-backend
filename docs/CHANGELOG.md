@@ -50,7 +50,7 @@ interface-based cleanup of the queue/notification/GIS layers.
 
 ## Sentinel-2 interactive globe — P1/P2 tile endpoint (2026-07-27)
 
-First slice of the interactive Sentinel globe (design in `SENTINEL_GLOBE_PLAN.md`). Added a Kotlin
+First slice of the interactive Sentinel globe (design in `docs/plans/SENTINEL_GLOBE_PLAN.md`). Added a Kotlin
 XYZ tile endpoint that renders Sentinel-2 imagery on demand by proxying the CDSE Sentinel Hub
 Process API:
 

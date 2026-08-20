@@ -553,7 +553,7 @@ CREATE INDEX IF NOT EXISTS idx_notification_outbox_tenant_status
     ON notification_outbox (tenant_id, status, created_at DESC);
 
 
--- Single-use, time-limited activation / reset tokens. See docs/NOTIFICATIONS_PLAN.md §6 for why
+-- Single-use, time-limited activation / reset tokens. See docs/plans/NOTIFICATIONS_PLAN.md §6 for why
 -- this exists instead of mailing the generated password.
 CREATE TABLE IF NOT EXISTS user_invite_tokens (
     id           UUID PRIMARY KEY,

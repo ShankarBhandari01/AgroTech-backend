@@ -1,6 +1,6 @@
 # Class Diagrams — Backend Modules
 
-Source: read directly from current `.kt` files under `src/main/kotlin/com/farmerxential/agri/modules/`
+Source: read directly from current `.kt` files under `app/src/main/kotlin/com/farmerxential/agri/modules/`
 (2026-07-26). Every module follows the same layering convention established by this session's
 interface-extraction pass: **Controller → Service (interface) ← ServiceImpl → Repository**.
 Controllers depend on the interface, never the `Impl` class directly — Spring autowires the single

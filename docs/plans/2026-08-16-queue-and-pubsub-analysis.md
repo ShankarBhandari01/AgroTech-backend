@@ -146,7 +146,7 @@ Arithmetic on the constants:
   messages/second.**
 
 That is exactly the "roughly 1 message/second sustained" ceiling written down in
-`docs/NOTIFICATIONS_PLAN.md:457-458` and the sweeper's own kdoc (`:30-32`). The arithmetic confirms
+`docs/plans/NOTIFICATIONS_PLAN.md:457-458` and the sweeper's own kdoc (`:30-32`). The arithmetic confirms
 the estimate rather than contradicting it. **1 msg/s sustained is the number.**
 
 Current load: 2 outbox rows have ever existed, both `SENT`. `notifications.enabled` defaults to
@@ -180,7 +180,7 @@ entity/DTO defaults) — **nothing ever reads a `queued` row back.** There is no
 timeout, no dead-letter. A job popped off Redis and lost to a deploy leaves its Postgres row in
 `queued` forever, and the UI shows a spinner that never resolves.
 
-This is the exact failure `docs/NOTIFICATIONS_PLAN.md:420-431` describes ("destructive read with no
+This is the exact failure `docs/plans/NOTIFICATIONS_PLAN.md:420-431` describes ("destructive read with no
 acknowledgement… the job vanishes with no record it existed") and accepts as tolerable for
 predictions because they are re-triggerable. That acceptance is defensible — **but re-triggering
 requires something to notice, and nothing does.**

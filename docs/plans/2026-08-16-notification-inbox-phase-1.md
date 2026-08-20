@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin 2.x, Spring Boot 3.3 WebFlux, coroutines, R2DBC Postgres, Flyway, JUnit 5 + MockK, Gradle (no wrapper script — see Global Constraints).
 
-**Spec:** `docs/superpowers/specs/2026-08-16-notification-inbox-design.md`
+**Spec:** `docs/plans/2026-08-16-notification-inbox-design.md`
 
 ## Global Constraints
 
@@ -93,7 +93,7 @@
 Create `app/src/main/resources/db/migration/V39__notification_inbox.sql`:
 
 ```sql
--- The in-app inbox. docs/NOTIFICATIONS_PLAN.md built delivery (notification_outbox: email and
+-- The in-app inbox. docs/plans/NOTIFICATIONS_PLAN.md built delivery (notification_outbox: email and
 -- SMS, with retry and backoff) and listed in-app history as an explicit non-goal. This is that
 -- deferred half, and it is a different table for a different reason: the outbox records an
 -- attempt to hand a message to an external provider, this records that a person was told

@@ -4,7 +4,7 @@
 **Status:** Analysis. No code changed.
 **Builds on and partly contradicts:** `.superpowers/sdd/2026-08-16-notification-inbox-phase-1/progress.md`
 lines 130–136 ("Analysis (user-requested): the single-instance Sinks fan-out") and
-`docs/superpowers/specs/2026-08-16-notification-inbox-design.md` §5.
+`docs/plans/2026-08-16-notification-inbox-design.md` §5.
 
 ---
 

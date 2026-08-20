@@ -129,7 +129,7 @@ jwt:
   issuer: ${JWT_ISSUER:farmerxential-agri-api}
   audience: ${JWT_AUDIENCE:farmerxential-agri-clients}
 
-# Notification delivery. See docs/NOTIFICATIONS_PLAN.md.
+# Notification delivery. See docs/plans/NOTIFICATIONS_PLAN.md.
 #
 # Both providers default to `log`, and `enabled` defaults to false, so a real message CANNOT leave a
 # dev machine or a test run: the Resend/Termii beans are @ConditionalOnProperty and simply do not

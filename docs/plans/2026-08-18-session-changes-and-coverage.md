@@ -4,8 +4,8 @@
 **Nothing in this report has been pushed. Nothing on the current branch has been committed.**
 
 Read this alongside the two documents it refers to:
-- Design: `docs/superpowers/specs/2026-08-18-activity-audit-enrichment-design.md`
-- Plan: `docs/superpowers/plans/2026-08-18-activity-audit-storage-foundation.md`
+- Design: `docs/plans/2026-08-18-activity-audit-enrichment-design.md`
+- Plan: `docs/plans/2026-08-18-activity-audit-storage-foundation.md`
 
 ---
 

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin, Spring Data R2DBC, Flyway (JDBC), PostgreSQL 17, JUnit 5, Testcontainers (added by Task 1).
 
-**Spec:** `docs/superpowers/specs/2026-08-18-activity-audit-enrichment-design.md`
+**Spec:** `docs/plans/2026-08-18-activity-audit-enrichment-design.md`
 
 ## Corrections made during execution
 
@@ -17,7 +17,7 @@ recorded here rather than silently patched, because the reasoning matters more t
 
 **Migration numbers.** This plan says V38 and V39. The head was actually **V41** — the version list
 was read from a grep rather than from `ls`, and `V38__intervention_lifecycle.sql` already existed.
-The real migrations are **V42** (columns) and **V43** (partitioning). `docs/NOTIFICATIONS_PLAN.md`
+The real migrations are **V42** (columns) and **V43** (partitioning). `docs/plans/NOTIFICATIONS_PLAN.md`
 warns about exactly this trap: *"V26 is not the head... Re-check before writing it."*
 
 **The test harness.** Task 1 originally specified Testcontainers and a fresh database. That cannot

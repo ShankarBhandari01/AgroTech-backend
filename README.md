@@ -5,11 +5,15 @@ extension-worker workflows, ML-driven crop/farmer risk prediction, earth-observa
 data, and an admin dashboard with reporting, RBAC and tenant management.
 
 Fully reactive — Spring WebFlux on Netty with Kotlin coroutines end to end, R2DBC against
-PostgreSQL, Redis via Redisson, and stateless JWT auth.
+PostgreSQL, Redis via Redisson, and stateless JWT auth. Tenant isolation is enforced in the
+database itself, by Postgres row-level security.
+
+Three Gradle modules: `contracts` → `platform` → `app`.
 
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.0-7F52FF)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.2-6DB33F)
 ![Java](https://img.shields.io/badge/JDK-21-orange)
+![Version](https://img.shields.io/badge/version-1.2.0-blue)
 
 ---
 
@@ -24,7 +28,7 @@ flowchart LR
 
     subgraph vm["GCE VM — docker compose network"]
         nginx["nginx:1.27-alpine<br/>published :80 and :443<br/>the only public ports"]
-        app["app — Spring WebFlux on Netty :8080<br/>base-path /api/v1<br/>no published ports"]
+        app["app ×2 — Spring WebFlux on Netty :8080<br/>base-path /api/v1<br/>no published ports"]
         ml["ml — FastAPI :8000<br/>AgroTech-ml-service<br/>no published ports"]
         pg[("postgres:17-alpine<br/>published on 127.0.0.1:5432 only")]
         redis[("redis:7-alpine<br/>no published ports")]
@@ -64,8 +68,12 @@ Key properties:
 - **Reactive throughout.** `suspend fun` in controllers/services, bridged to Reactor via
   `kotlinx-coroutines-reactor`. No blocking JDBC on the request path — Flyway is the only JDBC
   user, and it runs at startup only.
-- **Multi-tenant.** Tenant identity comes from the JWT `tenantId` claim and is threaded through
-  queries; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#multi-tenancy).
+- **Multi-tenant, enforced by the database.** Tenant identity comes from the JWT `tenantId` claim.
+  `TenantScopedConnectionFactory` stamps every borrowed R2DBC connection with `app.tenant_id`, and
+  Postgres row-level security policies (migrations `V32`–`V37`, `V40`–`V41`) read that setting — so a
+  query that forgets its `WHERE tenant_id = ?` returns nothing rather than another tenant's rows.
+  The app connects as the non-superuser role `agri_app` for exactly this reason; Flyway keeps
+  connecting as the schema owner. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#multi-tenancy).
 - **Stateless JWT auth (HS256)**, validated by Spring Security's OAuth2 Resource Server support.
   The token is accepted from either the `Authorization` header or the `accessToken` cookie.
 - **Authorization is per-endpoint**, expressed with `@PreAuthorize` over the reusable expressions in
@@ -73,10 +81,43 @@ Key properties:
   `EXTENSION_WORKER`, `OFFICE_USER`, `GUEST`, `OWNER`) with `resource:action` permission checks
   resolved by `PermissionChecker` (supports `resource:*` and `*:*` wildcards).
 - **Every outbound call is wrapped in resilience4j** — circuit breaker, retry with exponential
-  backoff, semaphore bulkhead and time limiter, configured per instance (`fastapi-ml`, `weather-api`,
-  `sentinel2-api`, `chirps-api`, `soilgrids-api`, `gdo-api`, `nasapower-api`) in `application.yml`.
+  backoff, semaphore bulkhead and time limiter. Only a `default` config block is declared;
+  instances (`fastapi-ml`, `weather-api`, `sentinel2-api`, `chirps-api`, `soilgrids-api`, `gdo-api`,
+  `nasapower-api`, `geo-api`) are created on demand from it, with per-instance overrides only where
+  a default is wrong (ML inference gets 30s instead of 5s).
 - **ML is optional at runtime.** The prediction service degrades to `{"available": false}` when the
   FastAPI service is unreachable, so the rest of the API keeps serving.
+- **Notifications go through a transactional outbox.** Email/SMS are written as outbox rows in the
+  same transaction as the change that caused them, then swept and delivered by a background job
+  (`infra/notifications/outbox`). Both channels default to a `log` provider, so nothing can leave a
+  dev machine unless a real provider and key are configured.
+
+### Build modules
+
+The compiler, not a convention, holds the layering: `platform` cannot see `app`, so a piece of
+foundation code can never reach into a feature.
+
+```mermaid
+flowchart LR
+    contracts["<b>:contracts</b><br/>no project dependencies at all<br/>identity, tenant, notification,<br/>prediction, observability, weather"]
+    platform["<b>:platform</b><br/>core/ + infra/ + shared/<br/>security, filters, persistence config,<br/>cache, outbound clients, websocket"]
+    app["<b>:app</b><br/>modules/ — the 18 features<br/>the only module with a bootJar"]
+
+    app --> platform
+    app --> contracts
+    platform --> contracts
+```
+
+Anything in `platform` that needs a feature's data reads it through a contract interface the
+feature implements — `NotificationDispatcher` takes `UserDirectory` and `TenantDirectory`, the
+WebSocket handler takes `UserPresence`. `contracts` depends on nothing, not even `platform`, which
+is what stops a feature type from being routed through the foundation.
+
+`ArchitectureRulesTest` asserts the rest as an exact-match ledger against a baseline: no foundation
+→ feature references, no cycles in the feature graph, no `domain` importing `data`, no module
+touching another module's `data`, one spelling per layer, one type per file, and no endpoints or
+tables declared in `platform`. Adding a violation fails; fixing one without deleting its baseline
+entry also fails, so the list can only shrink.
 
 ### How a request flows
 
@@ -106,6 +147,7 @@ sequenceDiagram
         Ctl->>Ctl: PreAuthorize expression from Authz, evaluated by PermissionChecker
         Ctl->>Svc: suspend call, tenantId taken from CurrentUser
         Svc->>DB: port to adapter to R2DBC, or ReactiveRedisCache
+        Note over DB: every borrowed connection is stamped with app.tenant_id,<br/>so row-level security answers the query, not just the WHERE clause
         DB-->>Svc: rows
         Svc-->>Ctl: domain models
         Ctl-->>C: ApiResponse JSON
@@ -136,7 +178,7 @@ sequenceDiagram
     participant R as Redis
     participant P as Prediction event listener
 
-    C->>Sec: GET /api/v1/notifications, Upgrade websocket<br/>Sec-WebSocket-Protocol: access_token, JWT
+    C->>Sec: GET /api/v1/ws/notifications, Upgrade websocket<br/>Sec-WebSocket-Protocol: access_token, JWT
     Sec->>Sec: token pulled out of the subprotocol list, never the URL
     alt no valid JWT, or no tenantId claim
         WS-->>C: session closed, no frames ever delivered
@@ -197,7 +239,8 @@ cp .env.example .env
 | Variable | Purpose | Default (dev) |
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `dev` \| `uat` \| `prod` | `dev` |
-| `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | Postgres, used by both R2DBC and Flyway | `localhost:5432/agrotech`, `postgres`/`postgres` |
+| `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | Postgres. `DB_USER` owns the schema and runs Flyway | `localhost:5432/agrotech`, `postgres`/`postgres` |
+| `DB_APP_USER` / `DB_APP_PASSWORD` | The non-superuser role the app itself connects as, so row-level security applies. Created by `V31`, granted LOGIN by `V35`; set its password per environment with `ALTER ROLE agri_app PASSWORD '…'` — never in a migration | `agri_app` / empty |
 | `REDIS_HOST` / `REDIS_PORT` | Redis | `localhost:6379` |
 | `JWT_SECRET` | HS256 signing key. **Required** outside `dev` — the app refuses to start on the shipped dev secret. Generate with `openssl rand -base64 48` | dev-only default |
 | `JWT_EXPIRATION_MS` / `JWT_ISSUER` / `JWT_AUDIENCE` | Token lifetime and claims | 24h |
@@ -207,9 +250,15 @@ cp .env.example .env
 | `STORAGE_BASE_PATH` | Upload root (`staging/` then promoted to `permanent/`) | `./data/uploads` |
 | `SOILGRIDS_URL`, `NASA_POWER_URL`, `OPEN_METEO_URL`, `CHIRPS_URL`, `GDO_URL` | External data APIs | see `.env.example` |
 | `SENTINEL_TOKEN_URL`, `SENTINEL_PROCESS_URL`, `SENTINEL_CLIENT_ID`, `SENTINEL_CLIENT_SECRET` | Sentinel Hub credentials for tile/EO features | empty |
+| `FRONTEND_BASE_URL` | Where activation and password-reset links point | `http://localhost:3000` |
+| `NOTIFICATIONS_ENABLED` | Master switch for outbox delivery | `false` |
+| `NOTIFICATIONS_EMAIL_PROVIDER` / `RESEND_API_KEY`, or `SMTP_HOST` / `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` | Email channel: `log` (default), `resend`, or SMTP | `log` |
+| `NOTIFICATIONS_SMS_PROVIDER` / `TERMII_API_KEY` / `TERMII_SENDER_ID` | SMS channel: `log` (default) or `termii` | `log` |
+| `GEO_API_URL` / `GEO_API_ENABLED` | IP→location lookup for audit records; fails soft to "unknown" | `http://ip-api.com/json`, `true` |
 
-Rate limits, cache TTLs and upload constraints are also environment-overridable — see the `app.*`
-block in `src/main/resources/application.yml`.
+Rate limits, cache TTLs, upload constraints, retention crons and outbound HTTP timeouts are also
+environment-overridable — see the `app.*` and `notifications.*` blocks in
+`app/src/main/resources/application.yml`.
 
 ### Running locally
 
@@ -235,7 +284,7 @@ Verify:
 curl http://localhost:8080/api/v1/actuator/health
 ```
 
-Flyway runs on startup against `db/migration` (`V2`–`V24`). It is configured with
+Flyway runs on startup against `app/src/main/resources/db/migration` (`V2`–`V44`). It is configured with
 `baseline-on-migrate` at version `1` because the base `agrotech` schema is owned by the earlier
 NestJS/Drizzle backend; the Kotlin migrations layer on top of it.
 
@@ -248,6 +297,9 @@ use a Gradle 8.8 installation:
 java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain bootJar
 java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain test
 ```
+
+`bootJar` and `bootRun` exist on `:app` only — it is the one module the Spring Boot plugin is
+applied to, so the root-level task resolves there. `test` runs all three modules.
 
 CI pins Gradle 8.8 via `gradle/actions/setup-gradle` and runs `gradle test` / `gradle bootJar`
 directly; the Dockerfile builds inside `gradle:8.8-jdk21-alpine`.
@@ -263,7 +315,11 @@ Everything is served under **`/api/v1`** (`spring.webflux.base-path`), port `808
 | `/api/v1/actuator/**` (metrics, prometheus) | `ADMIN` / `SUPER_ADMIN` only; `env` is exposed in dev/uat but dropped in prod |
 | `/api/v1/health`, `/api/v1/ml/health` | Public liveness of the app and the ML dependency |
 | everything else | Authenticated. Default rate limit 100 req / 60s per user; map tiles 1200 / 60s |
-| `/api/v1/notifications` | WebSocket. Authenticated via the `Sec-WebSocket-Protocol` header with subprotocols `["access_token", <jwt>]` — the token never goes in the URL |
+| `/api/v1/ws/notifications` | WebSocket (also served at `/api/v1/`, for clients that open at the root). Authenticated via the `Sec-WebSocket-Protocol` header with subprotocols `["access_token", <jwt>]` — the token never goes in the URL. Deliberately **not** `/notifications`: that path is the REST inbox, and the socket mapping runs at order -1, so it would have swallowed it |
+
+Controller base paths: `/auth`, `/admin-dashboard` (plus `/crops`, `/field`, `/regions`,
+`/specialties` beneath it), `/agents`, `/alerts`, `/audit-logs`, `/farmers`, `/files`,
+`/gis/sentinel`, `/health`, `/interventions`, `/ml`, `/notifications`, `/tenants`, `/weather`.
 
 Full endpoint list, request/response shapes and required permissions:
 [docs/API_REFERENCE.md](docs/API_REFERENCE.md).
@@ -271,23 +327,36 @@ Full endpoint list, request/response shapes and required permissions:
 ## Project layout
 
 ```
-src/main/kotlin/com/farmerxential/agri/
-├── core/          cross-cutting: security (JWT, Authz, PermissionChecker), config
+contracts/src/main/kotlin/com/farmerxential/agri/contracts/
+├── identity/      UserBrief, UserDirectory, UserPresence
+├── tenant/        TenantBrief, TenantDirectory, TenantPolicy, TenantSignup, the two tenant enums
+├── notification/  NotificationInboxWriter, InboxEntry, InboxSeverity
+├── prediction/    FarmerPredictionQueue
+├── observability/ ActivityRecorder, ObservationPolicy, GeoLocator
+└── weather/       Weather
+
+platform/src/main/kotlin/com/farmerxential/agri/
+├── core/          cross-cutting: security (JWT, Authz, PermissionChecker, TenantContext), config
 │   │              (SecurityConfig, WebSocketConfig, WebClientConfig, argument resolvers),
-│   │              filters (correlation id, rate limiting, audit, telemetry), aspects,
-│   │              exceptions, enums, cache, events
-├── infra/         adapters to the outside world: database, redis (Redisson), queue
-│   │              (Redisson-backed ML task queue), ml (FastAPI client), gis (Sentinel tiles),
-│   │              weather, storage (pluggable FileStoragePort), websocket
-├── modules/       feature modules — alerts, audit, auth, crops, dashboard, gis, interventions,
-│   │              machinelearning, regions, roles, specialties, systemhealth, tenant, users,
-│   │              weather
+│   │              filter + observability (correlation id, rate limiting, audit, telemetry, geo),
+│   │              aspects, exceptions, enums, cache, events, notifications (dispatcher, templates)
+├── infra/         adapters to the outside world: database (TenantScopedConnectionFactory, R2DBC
+│   │              conversions), redis (Redisson), queue (ML task queue), ml (FastAPI client),
+│   │              gis (Sentinel tiles), weather, notifications/outbox, storage
+│   │              (pluggable FileStoragePort), websocket, scheduled
 └── shared/        constants
+
+app/src/main/kotlin/com/farmerxential/agri/
+├── AgriApplication.kt
+└── modules/       the 18 features — alerts, audit, auth, crops, dashboard, field, gis,
+                   interventions, machinelearning, media, notifications, regions, roles,
+                   specialties, systemhealth, tenant, users, weather
 ```
 
-Each module follows the same layering: `controller/` (API interface + `impl/`), `dto/{request,response}`,
-`domain/{model,port,usecase}`, `data/{entity,repository}`. `modules/users` additionally nests the
-`farmers`, `farms`, `extensionagents` and `officeusers` sub-domains.
+Each feature follows the same layering: `controller/` (API interface + `impl/`),
+`dto/{request,response}`, `domain/{model,port,usecase}`, `data/{entity,repository}`.
+`modules/users` additionally nests the `farmers`, `farms`, `extensionagents` and `officeusers`
+sub-domains, each with that same shape.
 
 Ports and adapters, taking the `modules/users` slice down into its nested `farms` sub-domain as the
 worked example — every arrow points *inward*, at `domain/`:
@@ -333,8 +402,9 @@ Other paths of note:
 
 | Path | Contents |
 |---|---|
-| `src/main/resources/db/migration/` | Flyway migrations |
-| `src/main/resources/application{,-dev,-uat,-prod}.yml` | Base config plus per-profile overrides |
+| `app/src/main/resources/db/migration/` | Flyway migrations (`V2`–`V44`) |
+| `app/src/main/resources/application{,-dev,-uat,-prod}.yml` | Base config plus per-profile overrides |
+| `app/src/test/kotlin/…/architecture/` | `ArchitectureRulesTest` — the layering ledger |
 | `docker-compose.yml` / `docker-compose.prod.yml` | Local dev stack / production stack |
 | `nginx/` | Production reverse proxy: `nginx.conf` (adds the WebSocket upgrade map) and `default.conf.template` (rendered by envsubst from `$DOMAIN`). Serves plain HTTP until certificates exist — nginx does not obtain them itself |
 | `scripts/deploy.sh` | Runs on the VM: pull, restart, health-check |
@@ -346,9 +416,19 @@ Other paths of note:
 java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain test
 ```
 
-27 test classes, 92 tests, all passing. JUnit 5 with MockK; `WebTestClientIntegrationTest` covers the
-HTTP layer and `ReactiveConcurrencyBenchmarkTest` exercises concurrency behaviour. CI runs
-`gradle test --no-daemon` on every push to `master` and `development` and on PRs into `master`.
+65 test classes, 278 `@Test` methods, across `:app` and `:platform`. JUnit 5 with MockK;
+`WebTestClientIntegrationTest` covers the HTTP layer, `ArchitectureRulesTest` guards the module
+boundaries, and the tests under `migration/` drive Flyway over JDBC against a real Postgres.
+
+Benchmarks are excluded by default — they assert wall-clock time, so they fail on a loaded machine
+rather than on a regression. Run them deliberately:
+
+```bash
+java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain :app:test -Pbenchmarks
+```
+
+CI runs `gradle test --no-daemon` on every push to `master` and `development` and on PRs into
+`master`.
 
 ## Deployment
 
@@ -418,7 +498,7 @@ Production stack (`docker-compose.prod.yml`):
 | Service | Image | Exposure |
 |---|---|---|
 | `nginx` | `nginx:1.27-alpine` | `:80`, `:443` — the only public ports |
-| `app` | Artifact Registry, `${APP_IMAGE}` | compose network only |
+| `app` | Artifact Registry, `${APP_IMAGE}` | compose network only, `replicas: 2`. nginx resolves `app:8080` through Docker's DNS at request time (no `upstream` block, no `container_name`), so both replicas take traffic and `proxy_next_upstream` fails over when one is restarting |
 | `ml` | `${ML_IMAGE}` (repo `AgroTech-ml-service`) | compose network only, reached at `http://ml:8000` |
 | `postgres` | `postgres:17-alpine` | bound to `127.0.0.1:5432` — reachable only over an SSH tunnel |
 | `redis` | `redis:7-alpine` | compose network only |
@@ -464,13 +544,10 @@ Log levels: `INFO` root / `DEBUG` app in dev and uat, `WARN` root / `INFO` app i
 
 ## Documentation
 
-| Doc | Covers |
-|---|---|
-| [docs/README.md](docs/README.md) | Documentation index |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layering convention, module map, multi-tenancy, ML prediction pipeline |
-| [docs/API_REFERENCE.md](docs/API_REFERENCE.md) | Every REST endpoint: method, path, auth, request/response shape |
-| [docs/SECURITY.md](docs/SECURITY.md) | JWT structure, RBAC, rate limiting, validation, security headers, WebSocket auth, resilience config |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Environment variables, Spring profiles, running locally, migrations |
-| [docs/FRONTEND.md](docs/FRONTEND.md) | The companion Next.js app (`agri-ews`): server-side proxy, per-tab session model |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | What was built and fixed, by theme |
-| [docs/diagrams/](docs/diagrams/) | System overview, ERD, class diagrams, auth/registration/prediction flows |
+[docs/README.md](docs/README.md) is the index. Everything under `docs/` is one of three kinds:
+
+| Kind | Where | Contents |
+|---|---|---|
+| Reference — current state | `docs/*.md` | [ARCHITECTURE](docs/ARCHITECTURE.md) (layering, module map, multi-tenancy, ML pipeline), [API_REFERENCE](docs/API_REFERENCE.md) (every endpoint), [SECURITY](docs/SECURITY.md) (JWT, RBAC, rate limits, WebSocket auth), [DEPLOYMENT](docs/DEPLOYMENT.md) (env vars, profiles, migrations), [RUNBOOK](docs/RUNBOOK.md) (incidents, deploys, backups, DB access), [FRONTEND](docs/FRONTEND.md) (the companion `agri-ews` app), [CHANGELOG](docs/CHANGELOG.md), [REPO_ABOUT](docs/REPO_ABOUT.md) |
+| Diagrams | [`docs/diagrams/`](docs/diagrams/) | System overview, ERD, class diagrams, auth/registration/prediction flows, use cases |
+| Point-in-time designs and plans | [`docs/plans/`](docs/plans/) | Design notes, implementation plans and analyses, dated. Accurate as of their date, not maintained |

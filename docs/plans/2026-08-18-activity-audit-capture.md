@@ -8,8 +8,8 @@
 
 **Tech Stack:** Kotlin, Spring WebFlux, Spring Data R2DBC, JUnit 5, MockK, AssertJ.
 
-**Spec:** `docs/superpowers/specs/2026-08-18-activity-audit-enrichment-design.md`
-**Depends on:** Plan A (`docs/superpowers/plans/2026-08-18-activity-audit-storage-foundation.md`) — V42's columns and V43's partitioning must be in place. They are, uncommitted, on `feat/audit-storage-foundation`.
+**Spec:** `docs/plans/2026-08-18-activity-audit-enrichment-design.md`
+**Depends on:** Plan A (`docs/plans/2026-08-18-activity-audit-storage-foundation.md`) — V42's columns and V43's partitioning must be in place. They are, uncommitted, on `feat/audit-storage-foundation`.
 
 ## Global Constraints
 

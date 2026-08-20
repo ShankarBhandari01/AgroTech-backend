@@ -260,7 +260,7 @@ Sentinel Hub Process API (`SentinelTileService`). Web-Mercator (EPSG:3857) tilin
 accepted as the `access_token` **query param** (Cesium can't set an Authorization header), same as
 the notifications WebSocket. Returns a fully-transparent tile when Sentinel Hub is unconfigured, on
 error, or where there's no cloud-free scene. `Cache-Control: public, max-age=3600`. See
-`SENTINEL_GLOBE_PLAN.md`.
+`docs/plans/SENTINEL_GLOBE_PLAN.md`.
 
 ## System health — `SystemHealthController` (`/health`)
 

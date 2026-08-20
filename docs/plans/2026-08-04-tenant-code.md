@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin, Spring WebFlux, R2DBC (Postgres), Flyway, JUnit 5 + MockK.
 
-Design source: `docs/superpowers/specs/2026-08-04-user-reference-number-design.md` (see "Tenant component" + "Implementation sequencing").
+Design source: `docs/plans/2026-08-04-user-reference-number-design.md` (see "Tenant component" + "Implementation sequencing").
 
 ## Global Constraints
 
@@ -525,4 +525,4 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 - `code` is visible on the tenant management summary.
 - Full test suite green.
 
-This unblocks **Plan 2 — Reference numbers** (`docs/superpowers/plans/` — to be written next), which embeds `tenants.code` in `CODE-PREFIX-SEQ` user reference numbers.
+This unblocks **Plan 2 — Reference numbers** (`docs/plans/` — to be written next), which embeds `tenants.code` in `CODE-PREFIX-SEQ` user reference numbers.

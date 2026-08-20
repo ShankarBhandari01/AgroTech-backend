@@ -12,7 +12,7 @@ the Kotlin backend acting as the secure tile proxy / auth broker / cache in fron
 |---|---|---|
 | Globe engine (frontend) | **CesiumJS + Resium** | True interactive 3D globe; native XYZ/WMTS raster imagery layers; time-dynamic clock for date scrubbing. |
 | Tile source | **Sentinel Hub OGC / Process API, proxied by Kotlin** | Least to build; Sentinel Hub does raster→tile rendering; reuses the `external.sentinel.*` creds already wired. TiTiler/COG is the later fallback if processing-unit cost bites. |
-| Doc location | this file (`docs/SENTINEL_GLOBE_PLAN.md`) | lives with the backend that owns the proxy. |
+| Doc location | this file (`docs/plans/SENTINEL_GLOBE_PLAN.md`) | lives with the backend that owns the proxy. |
 
 ## The core principle: tiles, not GeoTIFFs
 

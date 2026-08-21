@@ -25,8 +25,10 @@ import com.farmerxential.agri.modules.users.officeusers.domain.port.OfficeUserPr
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.server.ResponseStatusException
 import java.util.UUID
 import com.farmerxential.agri.modules.media.domain.usecase.MediaService
 
@@ -52,7 +54,9 @@ class RegisterUserUseCase(
     private val eventPublisher: org.springframework.context.ApplicationEventPublisher,
     private val referenceNumberService: ReferenceNumberService,
     private val objectMapper: ObjectMapper,
-    private val validator: jakarta.validation.Validator
+    private val validator: jakarta.validation.Validator,
+    private val registrationDrafts: com.farmerxential.agri.modules.users.drafts.domain.port.RegistrationDraftRepositoryPort,
+    private val idempotencyKeys: com.farmerxential.agri.modules.users.idempotency.domain.port.IdempotencyKeyRepositoryPort
 ) {
     private val logger = LoggerFactory.getLogger(RegisterUserUseCase::class.java)
     private val passwordEncoder = BCryptPasswordEncoder()
@@ -68,10 +72,46 @@ class RegisterUserUseCase(
         return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 
+    /**
+     * [draftId] and [idempotencyKey] are both optional and independent. The draft is spent so a
+     * stale tab cannot submit the same unfinished registration twice; the key makes a retried
+     * request return the farmer the first attempt created instead of a second farmer. Both are
+     * checked inside this transaction, so a rollback releases them and the operator can try again.
+     */
     @Transactional
-    suspend fun execute(request: RegisterUserRequest<*>, tenantIdHeader: String): User {
+    suspend fun execute(
+        request: RegisterUserRequest<*>,
+        tenantIdHeader: String,
+        draftId: UUID? = null,
+        ownerId: UUID? = null,
+        idempotencyKey: String? = null
+    ): User {
         val tenantUuid = tenantResolver.resolve(tenantIdHeader)
             ?: throw IllegalArgumentException("Unknown tenant: $tenantIdHeader")
+
+        // Idempotency first, and before any writes: a replay must return the original farmer rather
+        // than meet the draft guard's "already submitted", which would be true but useless — the
+        // caller wants the person, not a verdict on their retry.
+        if (idempotencyKey != null && ownerId != null) {
+            val alreadyCreated = claimRegistration(
+                keys = idempotencyKeys,
+                tenantId = tenantUuid,
+                ownerId = ownerId,
+                key = idempotencyKey,
+                requestHash = requestFingerprint(objectMapper.writeValueAsString(request))
+            )
+            if (alreadyCreated != null) {
+                return userRepository.findById(alreadyCreated)
+                    ?: throw ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "This registration was already completed, but the account no longer exists"
+                    )
+            }
+        }
+
+        if (draftId != null && ownerId != null) {
+            spendDraft(registrationDrafts, draftId, tenantUuid, ownerId)
+        }
 
         if (userRepository.findByTenantIdAndEmail(tenantUuid, request.email) != null) {
             throw IllegalArgumentException("Email already in use")
@@ -114,6 +154,13 @@ class RegisterUserUseCase(
 
         request.userProfile?.let { profile ->
             roles.forEach { roleName -> createProfileForRole(tenantUuid, userId, roleName, profile, createdByUuid) }
+        }
+
+        // Last, and in the same transaction: the key now answers a replay with this farmer. Recorded
+        // before the profile work would mean a retry could be handed a user whose farmer profile the
+        // rollback took away.
+        if (idempotencyKey != null && ownerId != null) {
+            idempotencyKeys.recordResult(tenantUuid, REGISTRATION_ENDPOINT, idempotencyKey, userId)
         }
 
         return newUser

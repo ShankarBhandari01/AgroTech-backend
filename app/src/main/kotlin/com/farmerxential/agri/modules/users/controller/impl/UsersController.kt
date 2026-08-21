@@ -98,7 +98,9 @@ class UsersController(
 
     override suspend fun createUser(
         @Valid @RequestBody request: RegisterUserRequest<*>,
-        user: CurrentUser
+        user: CurrentUser,
+        @RequestParam(required = false) draftId: UUID?,
+        @RequestHeader(value = "Idempotency-Key", required = false) idempotencyKey: String?
     ): ApiResponse<User> {
         // Permission-driven create-role policy (no privilege escalation): a caller may only assign roles
         // their permissions allow —
@@ -135,7 +137,15 @@ class UsersController(
         // Through the service, not registerUserUseCase directly: the service is what issues the
         // activation invite after the (transactional) create commits. Calling the use case here
         // bypassed that entirely and no invite was ever sent.
-        val created = usersService.createUser(user.tenantId, requestToUse)
+        val created = usersService.createUser(
+            tenantIdHeader = user.tenantId,
+            request = requestToUse,
+            draftId = draftId,
+            // The submitter, from the token — never the body. Both guards are scoped to the person
+            // who owns the draft and the key, so a spoofable owner would defeat them.
+            ownerId = user.userId,
+            idempotencyKey = idempotencyKey
+        )
         return ApiResponse(success = true, message = "User created successfully.", data = created)
     }
 

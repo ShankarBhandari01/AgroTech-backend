@@ -110,7 +110,7 @@ Cross-cutting infrastructure lives outside the module tree — and, since the mo
 | Module | Responsibility |
 |---|---|
 | `auth` | Login/register/refresh/logout, `/auth/me`, JWT issuance, self-service and admin session management |
-| `users` | Admin-side user CRUD and the admin ranked-farmers/farmer-review view (mounted under `/admin-dashboard`). Nests four sub-domains, each with the full layering shape of its own: `farmers` (farmer profile CRUD, ranked/paginated listing), `farms` (the 1:N farms split out of the farmer profile), `extensionagents` (agronomist profiles, mounted at `/agents`), `officeusers` |
+| `users` | Admin-side user CRUD and the admin ranked-farmers/farmer-review view (mounted under `/admin-dashboard`). Nests six sub-domains, each with the full layering shape of its own: `farmers` (farmer profile CRUD, ranked/paginated listing), `farms` (the 1:N farms split out of the farmer profile), `extensionagents` (agronomist profiles, mounted at `/agents`), `officeusers`, `drafts` (an unfinished registration saved as `jsonb` and resumed later, `V45`), `idempotency` (keys that make a retried registration return the farmer the first attempt created, `V46`) |
 | `roles` | Roles, permissions, modules, and role-permission assignment. Roles are per-tenant (`V28`) |
 | `tenant` | Tenant self-service lookup (`/tenants`), tenant settings, and SUPER_ADMIN/OWNER tenant-manage CRUD (`/admin-dashboard/tenants-manage`) |
 | `regions` / `specialties` / `crops` | Global (non-tenant-scoped) reference-data lookup tables, each with its own admin CRUD controller (crops is read-only) |

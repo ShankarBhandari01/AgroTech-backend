@@ -15,6 +15,7 @@ are open to any authenticated caller (or public, as noted).
 |---|---|---|
 | **Auth & session** | Login/refresh/logout, current user, per-device self-service sessions | [Auth](#auth--authcontroller-auth) · [Device sessions](#device-sessions-self-service--authcontroller-authsessions) · [Admin sessions](#admin-sessions--adminsessioncontroller-admin-dashboard) |
 | **Users** | Admin user directory (with roles), farmer verification review | [Users](#users--userscontroller-admin-dashboard-class-level-adminsuper_adminowner) |
+| **Registration drafts** | Save and resume an unfinished farmer registration | [Registration drafts](#registration-drafts--registrationdraftcontroller-admin-dashboardregistration-drafts) |
 | **Farmers** | Farmer profile CRUD, ranked/admin farmer list | [Farmers](#farmers--farmercontroller-farmers) |
 | **Alerts** | Early-warning alert CRUD | [Alerts](#alerts--alertscontroller-alerts) |
 | **Extension workers** | Field-agent CRUD | [Extension workers](#extension-workers--extensionworkercontroller-agents) |
@@ -64,12 +65,34 @@ Redis blob + durable Postgres backup). The legacy per-userId `SessionService` an
 |---|---|---|---|---|
 | GET | `/admin-dashboard/users` | — | — | Paginated (`page`,`limit`,`status?`,`search?`). Rows are `AdminUserResponse` — the user **plus `roles: [{name}]`** (batched, no N+1) so the directory's Roles column populates |
 | GET | `/admin-dashboard/users/{id}` | — | — | |
-| POST | `/admin-dashboard/users` | — | `RegisterUserRequest<*>` | |
+| POST | `/admin-dashboard/users` | — | `RegisterUserRequest<*>` | Optional `?draftId=<uuid>` submits a saved registration draft, deleted in the same transaction — a second submit of the same draft is `409`. Optional `Idempotency-Key` header (send a fresh one per attempt): a retry returns the user the first attempt created rather than creating a second. Same key with a different body is `409`, as is a retry while the first attempt is still running |
 | PATCH | `/admin-dashboard/users/{id}` | — | `UpdateUserRequest{firstName?, lastName?, phone?, address?}` | |
 | PATCH | `/admin-dashboard/users/{id}/status` | — | `UpdateUserStatusRequest{status}` | |
 | DELETE | `/admin-dashboard/users/{id}` | — | — | |
 | GET | `/admin-dashboard/farmers/ranked` | ADMIN, SUPER_ADMIN, EXTENSION_WORKER, OFFICE_USER, OWNER | — | Paginated, filters: `lga?`,`status?`,`isHighRisk?`. Rows are `RankedFarmerResponse` — a **single `farmer_profiles ⨝ users` query** so each row carries the farmer's identity (`id`=userId, `firstName`,`lastName`,`email`,`phone`,`address`) alongside the profile fields (no more "Unknown / N/A") |
 | PATCH | `/admin-dashboard/farmers/{id}/review` | — | `UpdateFarmerStatusRequest{status, reason?}` | Approve/reject a farmer's verification |
+
+## Registration drafts — `RegistrationDraftController` (`/admin-dashboard/registration-drafts`)
+
+An in-progress farmer registration, saved so it can be resumed. Every endpoint is gated on
+`farmers:create` (if you may create a farmer you may draft one) and scoped to the caller: RLS scopes
+rows to the tenant, and a `created_by` predicate scopes them to the person. A colleague's draft
+returns `404`, not `403` — it should not be confirmed to exist.
+
+`payload` is the form's own JSON, stored verbatim and never interpreted by the server (the sole
+exception: `profilePicture` and `userProfile.farms[].farmPhoto` are read out so those uploads outlive
+the 24-hour staging sweep for as long as the draft holds them). Nothing is validated until submit.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| POST | `/admin-dashboard/registration-drafts` | `{payload, currentStep?}` | Starts a draft. Returns `{id, payload, currentStep, version, updatedAt, expiresAt}` |
+| PUT | `/admin-dashboard/registration-drafts/{id}` | `{payload, currentStep, version}` | Autosave. `version` is the one the client holds; a stale one is **`409`, never applied** — the response says which version the server has so the client can offer it. Payload cap 256 KB (`413`) |
+| GET | `/admin-dashboard/registration-drafts` | — | The caller's own drafts, most recently edited first. No payloads — `{id, label, currentStep, updatedAt, expiresAt}`. `label` is derived per request: name → phone → "Untitled draft" |
+| GET | `/admin-dashboard/registration-drafts/{id}` | — | Full payload, for rehydrating the form at `currentStep` |
+| DELETE | `/admin-dashboard/registration-drafts/{id}` | — | Discard |
+
+Drafts expire 30 days after their last edit, rolled forward on every save; the photos they hold are
+swept once the draft goes. Submit with `POST /admin-dashboard/users?draftId=…`.
 
 ## Farmers — `FarmerController` (`/farmers`)
 

@@ -1,6 +1,7 @@
 package com.farmerxential.agri.migration
 
 import io.r2dbc.spi.ConnectionFactories
+import io.r2dbc.spi.ConnectionFactory
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.springframework.r2dbc.core.DatabaseClient
@@ -148,12 +149,20 @@ object MigrationTestSupport {
      * [org.springframework.r2dbc.core.DatabaseClient] (e.g. `FieldRetentionJob`), where a JDBC
      * `Connection` isn't the right shape to hand in.
      */
-    fun r2dbcClient(): DatabaseClient {
+    fun r2dbcClient(): DatabaseClient = DatabaseClient.create(connectionFactory())
+
+    /**
+     * The same migrated scratch database as a [ConnectionFactory], for tests that need to build a
+     * Spring Data repository over it rather than issue statements themselves.
+     *
+     * That is the only way to execute a `@Query` as the application will: the SQL text, the named
+     * parameter binding, the codecs and the entity mapping are all Spring Data's doing, and a test
+     * that re-issues the same SQL by hand asserts its own copy rather than the repository's.
+     */
+    fun connectionFactory(): ConnectionFactory {
         assumeTrue(reachable, "No Postgres at $adminUrl — run `docker compose up -d postgres`. Skipping.")
         migrated
         val hostAndPort = java.net.URI(adminUrl.removePrefix("jdbc:")).let { "${it.host}:${it.port}" }
-        return DatabaseClient.create(
-            ConnectionFactories.get("r2dbc:postgresql://$USER:$PASSWORD@$hostAndPort/$SCRATCH_DATABASE")
-        )
+        return ConnectionFactories.get("r2dbc:postgresql://$USER:$PASSWORD@$hostAndPort/$SCRATCH_DATABASE")
     }
 }

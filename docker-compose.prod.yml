@@ -56,6 +56,11 @@ services:
       USE_LOCAL_MODEL: "true"
       SENTINEL_CLIENT_ID: ${SENTINEL_CLIENT_ID:-}
       SENTINEL_CLIENT_SECRET: ${SENTINEL_CLIENT_SECRET:-}
+      # Which source supplies the vegetation hazard term: "model" runs the trained artifact,
+      # "persistence" carries the field's own peer anomaly forward. Compose forwards only the
+      # variables named here, so this has to be listed even though the service reads it from
+      # its own settings — an unset variable silently leaves the artifact unconsulted.
+      VEGETATION_HAZARD_SOURCE: ${VEGETATION_HAZARD_SOURCE:-persistence}
     healthcheck:
       # python, not curl/wget — the slim base image ships neither.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]

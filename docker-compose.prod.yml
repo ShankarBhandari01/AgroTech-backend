@@ -77,7 +77,7 @@ services:
   #
   # No container_name: it is what blocks scaling, and compose now names these agri-app-1/-2.
   # scripts/deploy.sh health-checks through nginx instead of `docker exec agri-app`.
-  # See docs/superpowers/specs/2026-08-16-websocket-scope-analysis.md §3 for the reasoning, and
+  # See docs/plans/2026-08-16-websocket-scope-analysis.md §3 for the reasoning, and
   # AppNotificationWebSocketHandler for the realtime bridge that made a second replica viable.
   app:
     image: ${APP_IMAGE}

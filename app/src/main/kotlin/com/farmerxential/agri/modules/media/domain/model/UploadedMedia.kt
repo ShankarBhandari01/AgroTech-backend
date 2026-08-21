@@ -21,4 +21,6 @@ data class UploadedMedia(
     val takenAt: LocalDateTime? = null,
     val promoted: Boolean = false,
     val createdBy: UUID? = null,
+    /** Spoken for until this instant — the staging sweep leaves it alone until then. */
+    val retainUntil: LocalDateTime? = null,
 )

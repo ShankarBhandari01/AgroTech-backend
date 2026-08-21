@@ -32,7 +32,18 @@ interface UsersService {
 
     /** Full edit-ready view: identity + residential + every role profile the user has (farms included). */
     suspend fun getUserDetail(tenantIdStr: String, userId: UUID): UserDetailResponse
-    suspend fun createUser(tenantIdHeader: String, request: RegisterUserRequest<*>): User
+    /**
+     * [draftId] spends the draft this came from; [idempotencyKey] makes a retry return the farmer the
+     * first attempt created. Both are optional, and both need [ownerId] — they are scoped to the
+     * person who submitted, not to the tenant at large.
+     */
+    suspend fun createUser(
+        tenantIdHeader: String,
+        request: RegisterUserRequest<*>,
+        draftId: UUID? = null,
+        ownerId: UUID? = null,
+        idempotencyKey: String? = null
+    ): User
     suspend fun updateUser(
         tenantIdStr: String,
         userId: UUID,

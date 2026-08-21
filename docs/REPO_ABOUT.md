@@ -3,8 +3,8 @@
 Source of truth for the GitHub About panel of `ShankarBhandari01/AgroTech-backend`.
 Keep this file updated when the About panel changes, so it can be reapplied if it is ever reset.
 
-Everything below is derived from `build.gradle.kts`, `src/main/resources/application.yml`,
-`src/main/kotlin/com/farmerxential/agri/modules/`, and `docs/ARCHITECTURE.md`. No invented capabilities.
+Everything below is derived from `build.gradle.kts`, `app/src/main/resources/application.yml`,
+`app/src/main/kotlin/com/farmerxential/agri/modules/`, and `docs/ARCHITECTURE.md`. No invented capabilities.
 
 ---
 
@@ -65,7 +65,7 @@ Why each one holds:
 | `kotlin-coroutines`, `reactive` | `kotlinx-coroutines-reactor`, `suspend fun` throughout, Netty event loop |
 | `r2dbc`, `postgresql` | `spring-boot-starter-data-r2dbc` + `r2dbc-postgresql` |
 | `redis` | Redisson (sessions, prediction queue, rate limiting, tile cache) |
-| `flyway` | `flyway-core` + `flyway-database-postgresql`, migrations `V1..V9` |
+| `flyway` | `flyway-core` + `flyway-database-postgresql`, migrations `V2..V44` |
 | `multi-tenant`, `saas` | `modules/tenant`, tenant-scoped queries, `V5__direct_tenant_scoping.sql` |
 | `agritech`, `precision-agriculture` | domain modules: crops, weather, alerts, interventions, regions |
 | `clean-architecture` | ports & adapters layering documented in `docs/ARCHITECTURE.md` |

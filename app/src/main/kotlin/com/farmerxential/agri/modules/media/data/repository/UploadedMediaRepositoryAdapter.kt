@@ -45,6 +45,12 @@ class UploadedMediaRepositoryAdapter(
     override fun findStagingOlderThan(cutoff: LocalDateTime): Flow<UploadedMedia> =
         repository.findStagingOlderThan(cutoff).map { it.toDomain() }
 
+    override suspend fun retainUntil(storageKeys: Collection<String>, until: LocalDateTime) {
+        // An empty IN (...) list is a syntax error in Postgres, not an empty result.
+        if (storageKeys.isEmpty()) return
+        repository.retainUntil(storageKeys, until)
+    }
+
     private fun UploadedMediaEntity.toDomain() = UploadedMedia(
         storageKey = storageKey,
         tenantId = tenantId,
@@ -57,5 +63,6 @@ class UploadedMediaRepositoryAdapter(
         takenAt = takenAt,
         promoted = promoted,
         createdBy = createdBy,
+        retainUntil = retainUntil,
     )
 }

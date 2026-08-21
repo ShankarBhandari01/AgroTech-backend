@@ -9,7 +9,13 @@ local development.
 | Variable | Default (base `application.yml`) | Notes |
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | — | `dev` / `uat` / `prod` |
-| `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | `localhost` / `5432` / `agrotech` / `postgres` / `postgres` | Used for both R2DBC (app) and JDBC (Flyway) connections |
+| `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | `localhost` / `5432` / `agrotech` / `postgres` / `postgres` | Schema owner. Runs Flyway (JDBC) and owns the DDL |
+| `DB_APP_USER` / `DB_APP_PASSWORD` | `agri_app` / empty | The role the app connects as over R2DBC. Non-superuser on purpose — a superuser bypasses every row-level-security policy. Created by `V31`, granted LOGIN by `V35`; set the password per environment (`ALTER ROLE agri_app PASSWORD '…'`), never in a migration |
+| `NOTIFICATIONS_ENABLED` | `false` | Master switch for outbox delivery. Both channels default to a `log` provider, so nothing leaves a machine without a real provider and key |
+| `NOTIFICATIONS_EMAIL_PROVIDER` / `RESEND_API_KEY` / `SMTP_*` | `log` | Email channel: `log`, `resend`, or SMTP (`spring.mail.*`) |
+| `NOTIFICATIONS_SMS_PROVIDER` / `TERMII_API_KEY` / `TERMII_SENDER_ID` | `log` | SMS channel: `log` or `termii` |
+| `FRONTEND_BASE_URL` | `http://localhost:3000` | Where activation and reset links point. A wrong value looks to the recipient like a broken account |
+| `REGISTRATION_RETENTION_CRON` | `0 15 3 * * *` | Purges registration drafts (30 days from last edit) and idempotency keys (24 hours). 03:15 sits after the 02:15 backup and clear of the notification purges |
 | `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | |
 | `JWT_SECRET` | shipped dev value | **No default in `uat`/`prod`** — app fails to start without a real value in those profiles |
 | `JWT_EXPIRATION_MS` | `86400000` (24h) | |
@@ -39,14 +45,17 @@ cp .env.example .env
 
 # 2. Ensure Postgres (agrotech DB) and Redis are running and reachable per .env
 
-# 3. Run
-./gradlew bootRun
-# or, if the wrapper isn't present:
+# 3. Run — this repo ships gradle/wrapper/ but no gradlew script
+java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain bootRun
+# or, with a Gradle 8.8 installation:
 gradle bootRun
 
-# Compile + test only
+# Compile + test only (all three modules)
 gradle compileKotlin compileTestKotlin test
 ```
+
+`bootRun`/`bootJar` exist on `:app` only — it is the one module the Spring Boot plugin is applied
+to, so the root-level task resolves there.
 
 The app listens on port `8080` by default, with the WebFlux base path `/api/v1` — so
 `http://localhost:8080/api/v1/auth/login`, etc.
@@ -58,11 +67,18 @@ the already-existing `agrotech` schema created by the original NestJS backend's 
 migrations — Flyway does not own or replay that schema, it only tracks Kotlin-side additions layered
 on top:
 
-| Migration | Adds |
+Migrations live in `app/src/main/resources/db/migration/` and currently run `V2`–`V46`. By theme:
+
+| Migrations | Add |
 |---|---|
-| `V2__weather_snapshots.sql` | The one Kotlin-owned index on `weather_snapshots` |
-| `V3__authenticate_user_function.sql` | `authenticate_user(tenant_id, email)` — single-round-trip login lookup (user + role names) |
-| `V4__get_current_user_profile_function.sql` | `get_current_user_profile(user_id)` — single-round-trip `/auth/me` data (tenant, roles+permissions, extension-worker/farmer/office profile as nested `jsonb`) |
+| `V2`–`V4` | The Kotlin-owned index on `weather_snapshots`, and the two single-round-trip SQL functions: `authenticate_user(tenant_id, email)` for login and `get_current_user_profile(user_id)` for `/auth/me` |
+| `V5`–`V12` | Direct tenant scoping, Nigeria region seed, the Sentinel tile cache, alerts, platform modules and granular farmer permissions |
+| `V13`–`V21` | The farmer/farm normalization: farms split into their own 1:N table, region moved onto the farm, structured addresses, uploaded media and farm-photo verification |
+| `V22`–`V31` | Tenant codes and contact details, user reference numbers, field tracking with shift auto-close, per-tenant roles, the notification tables, and the non-superuser `agri_app` role |
+| `V32`–`V37`, `V40`–`V41` | Row-level security, table by table, plus the platform-scope predicate. See [ARCHITECTURE.md](./ARCHITECTURE.md#multi-tenancy) |
+| `V38`–`V39`, `V42`–`V43` | Intervention lifecycle, the notification inbox, and activity-log enrichment + partitioning |
+| `V44` | Nulls the `'Unknown IP'` / `'Unknown Device'` placeholders that older sign-in rows recorded as though they were real values |
+| `V45`–`V46` | Registration drafts (an unfinished farmer registration held as `jsonb`, plus `uploaded_media.retain_until` so its photos outlive the staging sweep) and idempotency keys for registration |
 
 The `user_sessions` table (used for self-service multi-device session management) already exists
 in the shared database from the original NestJS backend's own migrations — no new Flyway migration

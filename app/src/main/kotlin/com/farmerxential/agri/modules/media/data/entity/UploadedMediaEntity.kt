@@ -51,7 +51,11 @@ data class UploadedMediaEntity(
     val createdBy: UUID? = null,
 
     @Column("created_at")
-    val createdAt: LocalDateTime = LocalDateTime.now()
+    val createdAt: LocalDateTime = LocalDateTime.now(),
+
+    /** Held back from the staging sweep until this instant (see V45). Null: ordinary staging TTL. */
+    @Column("retain_until")
+    val retainUntil: LocalDateTime? = null
 ) : Persistable<String> {
     @Transient
     @JsonIgnore

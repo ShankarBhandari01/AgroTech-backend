@@ -127,6 +127,21 @@ class MediaService(
         return record
     }
 
+    /**
+     * Keep [keys] out of the staging sweep until [until] — the lifetime of the registration draft
+     * referencing them. Idempotent and cheap: every autosave calls it, and re-stamping the same
+     * instant costs one UPDATE. Unknown keys simply match no rows.
+     *
+     * Not [promote]: promoting would move the bytes to permanent storage and mark the file adopted,
+     * which is a claim that the entity referencing it exists. A draft is precisely the case where it
+     * does not yet, and where it may never.
+     */
+    suspend fun retain(keys: Collection<String>, until: java.time.OffsetDateTime) {
+        val clean = keys.filter { it.isNotBlank() }.toSet()
+        if (clean.isEmpty()) return
+        mediaRepo.retainUntil(clean, until.toLocalDateTime())
+    }
+
     private suspend fun readAllBytes(filePart: FilePart): ByteArray {
         val joined = DataBufferUtils.join(filePart.content()).awaitSingleOrNull() ?: return ByteArray(0)
         return try {

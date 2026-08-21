@@ -65,12 +65,19 @@ interface UsersApi {
         user: CurrentUser
     ): ApiResponse<UserDetailResponse>
 
-    @Operation(summary = "Create user")
+    @Operation(
+        summary = "Create user",
+        description = "Send a fresh Idempotency-Key per attempt: a retry then returns the user the " +
+            "first attempt created rather than creating a second one. Pass draftId to submit a saved " +
+            "registration draft, which is deleted in the same transaction."
+    )
     @PostMapping("/users")
     @PreAuthorize( Authz.FARMERS_CREATE)
     suspend fun createUser(
         @Valid @RequestBody request: RegisterUserRequest<*>,
-        user: CurrentUser
+        user: CurrentUser,
+        @RequestParam(required = false) draftId: UUID?,
+        @RequestHeader(value = "Idempotency-Key", required = false) idempotencyKey: String?
     ): ApiResponse<User>
 
     @Operation(summary = "Update user details")

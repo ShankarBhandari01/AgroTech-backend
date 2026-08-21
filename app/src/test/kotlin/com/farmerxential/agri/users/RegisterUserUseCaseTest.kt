@@ -76,7 +76,12 @@ class RegisterUserUseCaseTest {
             officeUserProfileRepository, predictionService, mediaService, eventPublisher,
             referenceNumberService,
             jacksonObjectMapper(),
-            jakarta.validation.Validation.buildDefaultValidatorFactory().validator
+            jakarta.validation.Validation.buildDefaultValidatorFactory().validator,
+            // Neither guard runs unless the caller passes a draftId / Idempotency-Key, which these
+            // tests do not — they cover plain registration. The guards have their own tests in
+            // RegistrationSubmitGuardsTest.
+            mockk(relaxed = true),
+            mockk(relaxed = true)
         )
 
         coEvery { tenantResolver.resolve(tenantIdHeader) } returns tenantId

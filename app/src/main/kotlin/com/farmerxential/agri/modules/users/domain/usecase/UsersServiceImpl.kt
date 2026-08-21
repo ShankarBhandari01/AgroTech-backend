@@ -253,8 +253,14 @@ class UsersServiceImpl(
         )
     }
 
-    override suspend fun createUser(tenantIdHeader: String, request: RegisterUserRequest<*>): User {
-        val user = registerUserUseCase.execute(request, tenantIdHeader)
+    override suspend fun createUser(
+        tenantIdHeader: String,
+        request: RegisterUserRequest<*>,
+        draftId: UUID?,
+        ownerId: UUID?,
+        idempotencyKey: String?
+    ): User {
+        val user = registerUserUseCase.execute(request, tenantIdHeader, draftId, ownerId, idempotencyKey)
 
         // Deliberately AFTER execute() returns, never inside it. execute() is @Transactional, and
         // publishing from within would invite a user that a later rollback deletes. The usual fix,

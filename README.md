@@ -284,7 +284,7 @@ Verify:
 curl http://localhost:8080/api/v1/actuator/health
 ```
 
-Flyway runs on startup against `app/src/main/resources/db/migration` (`V2`–`V44`). It is configured with
+Flyway runs on startup against `app/src/main/resources/db/migration` (`V2`–`V46`). It is configured with
 `baseline-on-migrate` at version `1` because the base `agrotech` schema is owned by the earlier
 NestJS/Drizzle backend; the Kotlin migrations layer on top of it.
 
@@ -402,7 +402,7 @@ Other paths of note:
 
 | Path | Contents |
 |---|---|
-| `app/src/main/resources/db/migration/` | Flyway migrations (`V2`–`V44`) |
+| `app/src/main/resources/db/migration/` | Flyway migrations (`V2`–`V46`) |
 | `app/src/main/resources/application{,-dev,-uat,-prod}.yml` | Base config plus per-profile overrides |
 | `app/src/test/kotlin/…/architecture/` | `ArchitectureRulesTest` — the layering ledger |
 | `docker-compose.yml` / `docker-compose.prod.yml` | Local dev stack / production stack |

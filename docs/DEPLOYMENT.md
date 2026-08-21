@@ -15,6 +15,7 @@ local development.
 | `NOTIFICATIONS_EMAIL_PROVIDER` / `RESEND_API_KEY` / `SMTP_*` | `log` | Email channel: `log`, `resend`, or SMTP (`spring.mail.*`) |
 | `NOTIFICATIONS_SMS_PROVIDER` / `TERMII_API_KEY` / `TERMII_SENDER_ID` | `log` | SMS channel: `log` or `termii` |
 | `FRONTEND_BASE_URL` | `http://localhost:3000` | Where activation and reset links point. A wrong value looks to the recipient like a broken account |
+| `REGISTRATION_RETENTION_CRON` | `0 15 3 * * *` | Purges registration drafts (30 days from last edit) and idempotency keys (24 hours). 03:15 sits after the 02:15 backup and clear of the notification purges |
 | `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | |
 | `JWT_SECRET` | shipped dev value | **No default in `uat`/`prod`** — app fails to start without a real value in those profiles |
 | `JWT_EXPIRATION_MS` | `86400000` (24h) | |
@@ -66,7 +67,7 @@ the already-existing `agrotech` schema created by the original NestJS backend's 
 migrations — Flyway does not own or replay that schema, it only tracks Kotlin-side additions layered
 on top:
 
-Migrations live in `app/src/main/resources/db/migration/` and currently run `V2`–`V44`. By theme:
+Migrations live in `app/src/main/resources/db/migration/` and currently run `V2`–`V46`. By theme:
 
 | Migrations | Add |
 |---|---|
@@ -77,6 +78,7 @@ Migrations live in `app/src/main/resources/db/migration/` and currently run `V2`
 | `V32`–`V37`, `V40`–`V41` | Row-level security, table by table, plus the platform-scope predicate. See [ARCHITECTURE.md](./ARCHITECTURE.md#multi-tenancy) |
 | `V38`–`V39`, `V42`–`V43` | Intervention lifecycle, the notification inbox, and activity-log enrichment + partitioning |
 | `V44` | Nulls the `'Unknown IP'` / `'Unknown Device'` placeholders that older sign-in rows recorded as though they were real values |
+| `V45`–`V46` | Registration drafts (an unfinished farmer registration held as `jsonb`, plus `uploaded_media.retain_until` so its photos outlive the staging sweep) and idempotency keys for registration |
 
 The `user_sessions` table (used for self-service multi-device session management) already exists
 in the shared database from the original NestJS backend's own migrations — no new Flyway migration

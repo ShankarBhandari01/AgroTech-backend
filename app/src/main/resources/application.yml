@@ -129,6 +129,13 @@ jwt:
   issuer: ${JWT_ISSUER:farmerxential-agri-api}
   audience: ${JWT_AUDIENCE:farmerxential-agri-clients}
 
+# What an unfinished registration leaves behind. Drafts are purged 30 days after their last edit
+# (the column carries the instant; this only decides when the sweep runs), idempotency keys after 24
+# hours. 03:15 sits after the 02:15 backup and clear of the notification purges below, which share
+# the scheduler pool. See docs/plans/2026-08-21-registration-drafts-design.md.
+registration:
+  retention-cron: ${REGISTRATION_RETENTION_CRON:0 15 3 * * *}
+
 # Notification delivery. See docs/plans/NOTIFICATIONS_PLAN.md.
 #
 # Both providers default to `log`, and `enabled` defaults to false, so a real message CANNOT leave a

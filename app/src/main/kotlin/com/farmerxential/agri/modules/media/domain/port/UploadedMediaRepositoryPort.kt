@@ -12,4 +12,6 @@ interface UploadedMediaRepositoryPort {
     suspend fun markPromoted(storageKey: String)
     /** Staged uploads past their TTL that no entity ever adopted. */
     fun findStagingOlderThan(cutoff: LocalDateTime): Flow<UploadedMedia>
+    /** Hold [storageKeys] back from the staging sweep until [until]. */
+    suspend fun retainUntil(storageKeys: Collection<String>, until: LocalDateTime)
 }

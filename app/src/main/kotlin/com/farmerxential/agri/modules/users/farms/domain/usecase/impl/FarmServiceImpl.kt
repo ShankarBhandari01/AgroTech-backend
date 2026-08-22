@@ -1,5 +1,6 @@
 package com.farmerxential.agri.modules.users.farms.domain.usecase.impl
 
+import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.utils.GeoUtils
 import com.farmerxential.agri.modules.media.domain.usecase.MediaService
 import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
@@ -9,6 +10,7 @@ import com.farmerxential.agri.modules.users.farms.domain.port.FarmRepositoryPort
 import com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
 import com.farmerxential.agri.modules.users.farms.dto.request.FarmRequest
 import com.farmerxential.agri.modules.users.farms.dto.response.FarmResponse
+import com.farmerxential.agri.modules.users.farms.dto.response.ProductionUnitRow
 import com.fasterxml.jackson.databind.ObjectMapper
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
@@ -130,6 +132,26 @@ class FarmServiceImpl(
         }
     }
 
+    /**
+     * Every animal type must be one the catalogue knows.
+     *
+     * Same reasoning as [requireKnownCrops], with more at stake: an animal type carries the TLU
+     * factor the score weighs a herd with, so an id that resolves to nothing is a herd the model
+     * cannot weigh at all.
+     */
+    private suspend fun requireKnownAnimalTypes(farms: List<FarmRequest>) {
+        val requested = farms.flatMap { it.livestock?.animals.orEmpty().map { a -> a.animalTypeId } }.toSet()
+        if (requested.isEmpty()) return
+        val unknown = requested - farmRepository.existingAnimalTypeIds(requested)
+        if (unknown.isNotEmpty()) {
+            throw ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Unknown animal type id(s): ${unknown.joinToString()}. " +
+                    "Use the ids from GET /admin-dashboard/animal-types"
+            )
+        }
+    }
+
     @Transactional
     override suspend fun saveFarmsForFarmer(
         farmerProfileId: UUID,
@@ -145,6 +167,7 @@ class FarmServiceImpl(
             req to productionType
         }
         requireKnownCrops(farms)
+        requireKnownAnimalTypes(farms)
 
         return typed.map { (req, productionType) ->
         val existingId = req.id?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -176,5 +199,82 @@ class FarmServiceImpl(
         )
             if (existingId != null) farmRepository.update(farm) else farmRepository.create(farm)
         }
+    }
+
+    // ---- the admin production-unit workspace ---------------------------------------------------
+
+    override suspend fun listProductionUnits(
+        tenantId: UUID,
+        type: String?,
+        state: String?,
+        lga: String?,
+        search: String?,
+        page: Int,
+        limit: Int
+    ): PagedResponse<ProductionUnitRow> {
+        // A type the enum does not know would silently match nothing and look like "no fish farms
+        // registered", which is the wrong thing for an admin to conclude.
+        type?.let {
+            runCatching { ProductionType.valueOf(it.uppercase()) }.getOrElse {
+                throw ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Unknown production type '$type'. Expected CROP, FISH or LIVESTOCK"
+                )
+            }
+        }
+        val safePage = maxOf(page, 1)
+        val safeLimit = limit.coerceIn(1, 200)
+        val offset = (safePage - 1) * safeLimit
+        val normalisedType = type?.uppercase()
+
+        return PagedResponse(
+            data = farmRepository.listProductionUnits(
+                tenantId, normalisedType, state, lga, search?.trim()?.ifEmpty { null }, safeLimit, offset
+            ),
+            page = safePage,
+            limit = safeLimit,
+            total = farmRepository.countProductionUnits(
+                tenantId, normalisedType, state, lga, search?.trim()?.ifEmpty { null }
+            )
+        )
+    }
+
+    override suspend fun getProductionUnit(tenantId: UUID, id: UUID): FarmResponse =
+        FarmResponse.from(requireOwned(tenantId, id))
+
+    @Transactional
+    override suspend fun updateProductionUnit(tenantId: UUID, id: UUID, request: FarmRequest): FarmResponse {
+        val existing = requireOwned(tenantId, id)
+        // Routed through the same method registration uses, with the id forced to this unit: the
+        // type/payload pairing and the crop-id check are validated in exactly one place, so the admin
+        // edit path cannot drift from the registration one.
+        val saved = saveFarmsForFarmer(
+            existing.farmerProfileId,
+            tenantId,
+            listOf(request.copy(id = id.toString()))
+        )
+        return FarmResponse.from(saved.single())
+    }
+
+    @Transactional
+    override suspend fun deleteProductionUnit(tenantId: UUID, id: UUID) {
+        requireOwned(tenantId, id)
+        // farms cascades into farm_crops, fish_units, fish_unit_species, livestock_holdings and
+        // livestock_animals, so the unit and everything captured about it go together.
+        farmRepository.deleteById(id)
+    }
+
+    /**
+     * The unit, or 404.
+     *
+     * A unit belonging to another tenant is 404 and not 403: RLS already makes it unreadable, and
+     * telling an admin that some id exists elsewhere is information they have no claim to.
+     */
+    private suspend fun requireOwned(tenantId: UUID, id: UUID): Farm {
+        val farm = farmRepository.findById(id)
+        if (farm == null || farm.tenantId != tenantId) {
+            throw ResponseStatusException(HttpStatus.NOT_FOUND, "No such production unit")
+        }
+        return farm
     }
 }

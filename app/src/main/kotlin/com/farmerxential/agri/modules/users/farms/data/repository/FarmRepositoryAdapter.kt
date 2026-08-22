@@ -9,6 +9,7 @@ import com.farmerxential.agri.modules.users.farms.domain.model.LivestockAnimal
 import com.farmerxential.agri.modules.users.farms.domain.model.LivestockHolding
 import com.farmerxential.agri.modules.users.farms.domain.model.ProductionType
 import com.farmerxential.agri.modules.users.farms.domain.port.FarmRepositoryPort
+import com.farmerxential.agri.modules.users.farms.dto.response.ProductionUnitRow
 import io.r2dbc.postgresql.codec.Json
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -57,6 +58,30 @@ class FarmRepositoryAdapter(
 
     override suspend fun existingCropIds(ids: Collection<UUID>): Set<UUID> =
         if (ids.isEmpty()) emptySet() else farmCrops.existingCropIds(ids).toSet()
+
+    override suspend fun existingAnimalTypeIds(ids: Collection<UUID>): Set<UUID> =
+        if (ids.isEmpty()) emptySet() else livestockAnimals.existingAnimalTypeIds(ids).toSet()
+
+    override suspend fun listProductionUnits(
+        tenantId: UUID,
+        type: String?,
+        state: String?,
+        lga: String?,
+        search: String?,
+        limit: Int,
+        offset: Int
+    ): List<ProductionUnitRow> =
+        repository.listProductionUnits(tenantId, type, state, lga, search, limit, offset).toList()
+
+    override suspend fun countProductionUnits(
+        tenantId: UUID,
+        type: String?,
+        state: String?,
+        lga: String?,
+        search: String?
+    ): Long = repository.countProductionUnits(tenantId, type, state, lga, search)
+
+    override suspend fun deleteById(id: UUID) = repository.deleteById(id)
 
     /**
      * Write the children for [farmId], clearing whatever was there first.
@@ -108,7 +133,7 @@ class FarmRepositoryAdapter(
                     LivestockAnimalEntity(
                         farmId = farmId,
                         tenantId = tenantId,
-                        animalType = animal.type.name,
+                        animalTypeId = animal.animalTypeId,
                         animalCount = animal.count,
                         purpose = animal.purpose?.name,
                         feedType = animal.feedType,
@@ -150,7 +175,7 @@ class FarmRepositoryAdapter(
                     LivestockHolding(
                         animals = livestockAnimals.findAllByFarmId(farmId).toList().map { a ->
                             LivestockAnimal(
-                                type = LivestockAnimal.AnimalType.valueOf(a.animalType),
+                                animalTypeId = a.animalTypeId,
                                 count = a.animalCount,
                                 purpose = a.purpose?.let { LivestockAnimal.Purpose.valueOf(it) },
                                 feedType = a.feedType,

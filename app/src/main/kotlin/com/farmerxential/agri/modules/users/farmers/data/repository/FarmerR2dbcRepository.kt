@@ -110,7 +110,7 @@ interface FarmerR2dbcRepository : CoroutineCrudRepository<FarmerProfileEntity, U
                                                         'cause', COALESCE(lh.recent_loss_cause, 'UNKNOWN'))
                                                 END,
                                 'animals', COALESCE((SELECT json_agg(json_build_object(
-                                                        'type', la.animal_type,
+                                                        'animalTypeId', la.animal_type_id,
                                                         'count', la.animal_count,
                                                         'purpose', la.purpose,
                                                         'feedType', la.feed_type,

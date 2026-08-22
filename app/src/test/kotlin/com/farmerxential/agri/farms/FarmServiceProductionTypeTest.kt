@@ -46,6 +46,7 @@ class FarmServiceProductionTypeTest {
     private val farmerId = UUID.randomUUID()
     private val tenantId = UUID.randomUUID()
     private val maize = UUID.randomUUID()
+    private val goatType = UUID.randomUUID()
 
     private val pond = FishUnit(
         cultureSystem = FishUnit.CultureSystem.EARTHEN_POND,
@@ -57,7 +58,7 @@ class FarmServiceProductionTypeTest {
     private val herd = LivestockHolding(
         animals = listOf(
             LivestockAnimal(
-                type = LivestockAnimal.AnimalType.GOATS,
+                animalTypeId = goatType,
                 count = 12,
                 feedAffordability = FeedAffordability.STRUGGLING
             )
@@ -70,6 +71,7 @@ class FarmServiceProductionTypeTest {
         coEvery { mediaService.promote(any()) } returns null
         coEvery { regionRepository.findByName(any()) } returns null
         coEvery { farmRepository.existingCropIds(any()) } answers { firstArg<Collection<UUID>>().toSet() }
+        coEvery { farmRepository.existingAnimalTypeIds(any()) } answers { firstArg<Collection<UUID>>().toSet() }
     }
 
     @Test
@@ -96,7 +98,7 @@ class FarmServiceProductionTypeTest {
         ))
 
         assertThat(saved.captured.livestock?.animals).singleElement().satisfies({
-            assertThat(it.type).isEqualTo(LivestockAnimal.AnimalType.GOATS)
+            assertThat(it.animalTypeId).isEqualTo(goatType)
             assertThat(it.count).isEqualTo(12)
             assertThat(it.feedAffordability).isEqualTo(FeedAffordability.STRUGGLING)
         })
@@ -136,6 +138,20 @@ class FarmServiceProductionTypeTest {
             }
         }.isInstanceOf(ResponseStatusException::class.java)
             .hasMessageContaining(maize.toString())
+    }
+
+    @Test
+    fun `an unknown animal type id is a 400, not a foreign-key error`() {
+        coEvery { farmRepository.existingAnimalTypeIds(any()) } returns emptySet()
+
+        assertThatThrownBy {
+            runBlocking {
+                service.saveFarmsForFarmer(farmerId, tenantId, listOf(
+                    FarmRequest(productionType = "LIVESTOCK", livestock = herd)
+                ))
+            }
+        }.isInstanceOf(ResponseStatusException::class.java)
+            .hasMessageContaining(goatType.toString())
     }
 
     @Test

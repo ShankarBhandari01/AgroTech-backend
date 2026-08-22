@@ -7,10 +7,10 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 /**
- * A row of `livestock_animals` (V47) — one per animal type kept, per §4.3.
+ * A row of `livestock_animals` (V47, retyped by V49) — one per animal type kept, per §4.3.
  *
- * `count` is `animal_count` in the database: `count` is a reserved word in enough dialects and
- * tooling that naming a column after an aggregate function is a trap not worth setting.
+ * `count` is `animal_count` in the database: naming a column after an aggregate function is a trap
+ * not worth setting.
  */
 @Table("livestock_animals")
 data class LivestockAnimalEntity(
@@ -23,8 +23,9 @@ data class LivestockAnimalEntity(
     @Column("tenant_id")
     val tenantId: UUID,
 
-    @Column("animal_type")
-    val animalType: String,
+    /** References `animal_types`, which carries the TLU factor the score weighs the herd with. */
+    @Column("animal_type_id")
+    val animalTypeId: UUID,
 
     @Column("animal_count")
     val animalCount: Int = 0,

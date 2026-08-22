@@ -80,6 +80,14 @@ class FarmProductionUnitDatabaseTest {
             .bind("crop", cropId).fetch().rowsUpdated().block()
     }
 
+    /** V49 seeds five types; the tests reference them by name rather than hardcoding an id. */
+    private fun animalTypeNamed(name: String): UUID =
+        MigrationTestSupport.r2dbcClient()
+            .sql("SELECT id FROM animal_types WHERE lower(btrim(name)) = lower(:n)")
+            .bind("n", name)
+            .map { row, _ -> row.get("id", UUID::class.java)!! }
+            .one().block()!!
+
     private fun seedFarmer() {
         val client = MigrationTestSupport.r2dbcClient()
         client.sql(
@@ -150,8 +158,8 @@ class FarmProductionUnitDatabaseTest {
 
         val created = farms.create(unit(ProductionType.LIVESTOCK, livestock = LivestockHolding(
             animals = listOf(
-                LivestockAnimal(LivestockAnimal.AnimalType.GOATS, 12, feedAffordability = FeedAffordability.AFFORD),
-                LivestockAnimal(LivestockAnimal.AnimalType.PIGS, 4, feedAffordability = FeedAffordability.CANNOT)
+                LivestockAnimal(animalTypeId = animalTypeNamed("Goats"), 12, feedAffordability = FeedAffordability.AFFORD),
+                LivestockAnimal(animalTypeId = animalTypeNamed("Pigs"), 4, feedAffordability = FeedAffordability.CANNOT)
             ),
             veterinaryAccess = LivestockHolding.VeterinaryAccess.NONE
         )))
@@ -159,7 +167,7 @@ class FarmProductionUnitDatabaseTest {
         // The farmer sold the pigs. An edit that merged instead of replacing would keep them.
         farms.update(created.copy(livestock = LivestockHolding(
             animals = listOf(
-                LivestockAnimal(LivestockAnimal.AnimalType.GOATS, 15, feedAffordability = FeedAffordability.AFFORD)
+                LivestockAnimal(animalTypeId = animalTypeNamed("Goats"), 15, feedAffordability = FeedAffordability.AFFORD)
             ),
             veterinaryAccess = LivestockHolding.VeterinaryAccess.VACCINES_ONLY
         )))
@@ -167,7 +175,7 @@ class FarmProductionUnitDatabaseTest {
         val stored = farms.findByFarmerProfileId(farmerId).toList().single()
 
         assertThat(stored.livestock?.animals).singleElement().satisfies({
-            assertThat(it.type).isEqualTo(LivestockAnimal.AnimalType.GOATS)
+            assertThat(it.animalTypeId).isEqualTo(animalTypeNamed("Goats"))
             assertThat(it.count).isEqualTo(15)
         })
         assertThat(stored.livestock?.veterinaryAccess)
@@ -180,7 +188,7 @@ class FarmProductionUnitDatabaseTest {
 
         val created = farms.create(unit(ProductionType.LIVESTOCK, livestock = LivestockHolding(
             animals = listOf(
-                LivestockAnimal(LivestockAnimal.AnimalType.CATTLE, 3, feedAffordability = FeedAffordability.AFFORD)
+                LivestockAnimal(animalTypeId = animalTypeNamed("Cattle"), 3, feedAffordability = FeedAffordability.AFFORD)
             )
         )))
 

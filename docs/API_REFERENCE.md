@@ -106,6 +106,72 @@ swept once the draft goes. Submit with `POST /admin-dashboard/users?draftId=…`
 | DELETE | `/farmers/{userId}` | — | |
 | PATCH | `/farmers/{farmerId}/status` | `UpdateFarmerStatusRequest{status, reason?}` | |
 
+### `userProfile.farms[]` — production units
+
+Each element is one production unit. `productionType` decides which capture object it carries; omit
+it and the unit is a `CROP` plot.
+
+> **Breaking change.** The `crops[]` array of names is **gone**. A crop plot now sends `cropIds[]` —
+> ids from `GET /admin-dashboard/crops` — and fish/livestock send a typed `fish` or `livestock`
+> object. Existing rows were migrated by `V47__production_units.sql`, which matched each stored crop
+> name to the reference table and added any it had not seen.
+>
+> Ids rather than names because a name cannot be joined to `crop_health`, which keys on `crops.id` —
+> so "crop-health risk for the crops this farmer grows" was previously unanswerable. Ids also stop a
+> typo becoming a permanent new crop.
+>
+> `V48__seed_crops.sql` seeds the reference table with the thirteen crops the product has been
+> offering, so `GET /admin-dashboard/crops` is populated on every environment. `agri-ews` has been
+> updated to fetch that list rather than hardcode it.
+
+| `productionType` | Carries | Required? |
+|---|---|---|
+| `CROP` (default) | `cropIds[]` — crop ids | Optional; a plot whose crops are not yet captured may send none |
+| `FISH` | `fish{...}` | Required |
+| `LIVESTOCK` | `livestock{...}` | Required |
+
+A unit carrying the wrong type's object is a `400` — a `CROP` unit with `fish` would otherwise write
+nothing and look like a successful registration of an empty plot.
+
+```jsonc
+{ "productionType": "CROP", "cropIds": ["9f1c…", "3a7b…"], "farmSize": "2 ha" }
+
+{ "productionType": "FISH",
+  "fish": { "cultureSystem": "EARTHEN_POND", "unitCount": 2, "unitSize": "20x10m",
+            "species": ["CATFISH", "TILAPIA"], "speciesOther": null, "stockingQuantity": 4000,
+            "productionStage": "GROW_OUT", "waterSource": "BOREHOLE",
+            "feedType": "COMMERCIAL_FLOATING", "feedAffordability": "STRUGGLING" } }
+
+{ "productionType": "LIVESTOCK",
+  "livestock": { "animals": [ { "type": "GOATS", "count": 12, "purpose": "MEAT",
+                                "feedType": "grazing", "feedAffordability": "CANNOT" } ],
+                 "housingSystem": "SEMI_INTENSIVE", "waterAccess": "UNRELIABLE",
+                 "veterinaryAccess": "NONE",
+                 "recentLosses": { "count": 5, "cause": "DISEASE" } } }
+```
+
+`feedAffordability` is **required** on every fish unit and every animal entry — feed is the
+framework's strongest early distress signal, so it is not an optional extra. It is `NOT NULL` in the
+database too, not just in the request model.
+
+Accepted values: `cultureSystem` `EARTHEN_POND|CONCRETE_TANK|TARPAULIN_TANK|CAGE_OR_PEN` ·
+`species` `CATFISH|TILAPIA|HETEROCLARIAS|OTHER` · `productionStage`
+`FINGERLING|JUVENILE|GROW_OUT|READY_FOR_HARVEST` · `waterSource`
+`BOREHOLE|WELL|RIVER_CREEK|RAIN_FED|OTHER` · `fish.feedType`
+`COMMERCIAL_FLOATING|COMMERCIAL_SINKING|LOCALLY_FORMULATED|FARM_MADE` · `animals[].type`
+`POULTRY|GOATS|PIGS|CATTLE|RABBITS` · `purpose` `MEAT|EGGS|BREEDING|DAIRY|MIXED` · `housingSystem`
+`FREE_RANGE|SEMI_INTENSIVE|INTENSIVE` · `waterAccess` `RELIABLE|UNRELIABLE` · `veterinaryAccess`
+`VET_AND_VACCINES|VACCINES_ONLY|NONE` · `recentLosses.cause` `DISEASE|FLOOD|THEFT|UNKNOWN` ·
+`feedAffordability` `AFFORD|STRUGGLING|CANNOT`. `animals[].feedType` is free text — the framework
+lists examples per animal rather than a closed set.
+
+Every one of those is a `CHECK` constraint in the database as well as an enum in the request model,
+so an out-of-vocabulary value is refused whoever writes it. An unknown `cropIds` entry is a `400`
+naming the id, not a foreign-key error.
+
+Responses return the same three fields: `cropIds` as an array of ids, `fish`/`livestock` as objects
+(null when the unit is not that type).
+
 ## Alerts — `AlertsController` (`/alerts`)
 
 | Method | Path | Auth / Role | Body | Notes |
@@ -180,7 +246,54 @@ endpoint — they previously returned bare JSON arrays).
 | POST | `/admin-dashboard/specialties` | +OWNER | `CreateSpecialtyRequest{name, description?}` |
 | PATCH | `/admin-dashboard/specialties/{id}` | +OWNER | `UpdateSpecialtyRequest` |
 | DELETE | `/admin-dashboard/specialties/{id}` | +OWNER | — |
-| GET | `/admin-dashboard/crops` | ADMIN, SUPER_ADMIN | — (read-only, no mutation endpoints, matching the original Nest scope) |
+| GET | `/admin-dashboard/crops` | `crops:read` | The reference list every farm's crops are keyed on |
+| POST | `/admin-dashboard/crops` | `crops:manage` | `{name}`. **Idempotent by name** (trimmed, case-insensitive): adding one that exists returns it rather than creating a duplicate |
+| PATCH | `/admin-dashboard/crops/{id}` | `crops:manage` | `{name}`. Renaming re-labels every farm that references it — farms store the id, so no data moves. `409` if another crop already has that name |
+| DELETE | `/admin-dashboard/crops/{id}` | `crops:manage` | `409` with a count if any `farm_crops` or `crop_health` row uses it. Not cascaded: those rows are field-collected and measured data |
+
+> **The crops list is global.** `crops` has no `tenant_id`, so a crop added here appears in every
+> tenant's registration picker and one removed disappears from all of them — the same as
+> `specialties` and `regions`. The mutations are gated to managers for that reason.
+
+## Animal types — `AnimalTypesController` (`/admin-dashboard/animal-types`)
+
+The catalogue a livestock holding records its herds against. **Global, like crops** — no `tenant_id`.
+Gated on the crops permissions: same kind of object, same curator.
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/admin-dashboard/animal-types` | `crops:read` | `{id, name, tluFactor}` |
+| POST | `/admin-dashboard/animal-types` | `crops:manage` | `{name, tluFactor}`. **The factor is required, not defaulted.** Idempotent by name when the factor matches; a `409` when the name exists with a *different* factor, because silently returning the old row would look like the new weight had been applied |
+| PATCH | `/admin-dashboard/animal-types/{id}` | `crops:manage` | `{name?, tluFactor?}`. Re-weighting is the expected edit — see below |
+| DELETE | `/admin-dashboard/animal-types/{id}` | `crops:manage` | `409` with a count if any herd is recorded against it |
+
+> **What `tluFactor` is.** A vulnerability score cannot add 40 chickens to 3 cattle, so a mixed herd
+> is converted to **Tropical Livestock Units** — 1 TLU being a 250 kg animal. Hence cattle `0.7`,
+> pigs `0.2`, goats `0.1`, rabbits `0.02`, poultry `0.01`. It lives on the row rather than in code so
+> that adding a type forces stating its weight: a type without one would contribute **zero** to a
+> farmer's livestock units, and 200 ducks would score as no livestock at all.
+>
+> The seeded five are FAO/ILRI figures (rabbits interpolated) and are a starting point for the Niger
+> Delta, not settled truth — a local scavenging bird is smaller than the reference animal `0.01` came
+> from. Being data rather than a constant is what makes tuning them not a release.
+
+## Production units — `ProductionUnitController` (`/admin-dashboard/production-units`)
+
+The admin view of every crop plot, fish pond and livestock holding in the tenant. Gated on the
+existing farmers permissions: a farm is a farmer's, and whoever may edit the farmer may edit what
+they produce.
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/admin-dashboard/production-units` | `farmers:read` | `type?`,`state?`,`lga?`,`search?`,`page`,`limit`. Rows carry the farmer's name and a one-line `summary` of what the unit holds (crop names · `"2 unit(s) · CATFISH"` · `"12 goats"`), aggregated server-side to avoid an N+1 over four child tables |
+| GET | `/admin-dashboard/production-units/{id}` | `farmers:read` | One unit with its `cropIds` / `fish` / `livestock` |
+| PATCH | `/admin-dashboard/production-units/{id}` | `farmers:update` | Body is a `FarmRequest`. Validated by the same service registration uses, so the two paths cannot drift. The id in the URL wins over any id in the body |
+| DELETE | `/admin-dashboard/production-units/{id}` | `farmers:delete` | Cascades into `farm_crops`, `fish_units`, `fish_unit_species`, `livestock_holdings`, `livestock_animals` |
+
+**There is no create, and no fish- or livestock-specific route.** `farms.farmer_profile_id` is
+`NOT NULL`, so a unit without a farmer is not a state the schema can hold — new ones are added by
+registering or editing their farmer. Fish and livestock are keyed by `farm_id` and are edited through
+the unit that locates them. A unit belonging to another tenant is `404`, not `403`.
 
 ## Dashboard & reports — `DashboardController` (`/admin-dashboard`, class-level ADMIN/SUPER_ADMIN)
 

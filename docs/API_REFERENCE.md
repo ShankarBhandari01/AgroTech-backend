@@ -106,6 +106,72 @@ swept once the draft goes. Submit with `POST /admin-dashboard/users?draftId=…`
 | DELETE | `/farmers/{userId}` | — | |
 | PATCH | `/farmers/{farmerId}/status` | `UpdateFarmerStatusRequest{status, reason?}` | |
 
+### `userProfile.farms[]` — production units
+
+Each element is one production unit. `productionType` decides which capture object it carries; omit
+it and the unit is a `CROP` plot.
+
+> **Breaking change.** The `crops[]` array of names is **gone**. A crop plot now sends `cropIds[]` —
+> ids from `GET /admin-dashboard/crops` — and fish/livestock send a typed `fish` or `livestock`
+> object. Existing rows were migrated by `V47__production_units.sql`, which matched each stored crop
+> name to the reference table and added any it had not seen.
+>
+> Ids rather than names because a name cannot be joined to `crop_health`, which keys on `crops.id` —
+> so "crop-health risk for the crops this farmer grows" was previously unanswerable. Ids also stop a
+> typo becoming a permanent new crop.
+>
+> `V48__seed_crops.sql` seeds the reference table with the thirteen crops the product has been
+> offering, so `GET /admin-dashboard/crops` is populated on every environment. `agri-ews` has been
+> updated to fetch that list rather than hardcode it.
+
+| `productionType` | Carries | Required? |
+|---|---|---|
+| `CROP` (default) | `cropIds[]` — crop ids | Optional; a plot whose crops are not yet captured may send none |
+| `FISH` | `fish{...}` | Required |
+| `LIVESTOCK` | `livestock{...}` | Required |
+
+A unit carrying the wrong type's object is a `400` — a `CROP` unit with `fish` would otherwise write
+nothing and look like a successful registration of an empty plot.
+
+```jsonc
+{ "productionType": "CROP", "cropIds": ["9f1c…", "3a7b…"], "farmSize": "2 ha" }
+
+{ "productionType": "FISH",
+  "fish": { "cultureSystem": "EARTHEN_POND", "unitCount": 2, "unitSize": "20x10m",
+            "species": ["CATFISH", "TILAPIA"], "speciesOther": null, "stockingQuantity": 4000,
+            "productionStage": "GROW_OUT", "waterSource": "BOREHOLE",
+            "feedType": "COMMERCIAL_FLOATING", "feedAffordability": "STRUGGLING" } }
+
+{ "productionType": "LIVESTOCK",
+  "livestock": { "animals": [ { "type": "GOATS", "count": 12, "purpose": "MEAT",
+                                "feedType": "grazing", "feedAffordability": "CANNOT" } ],
+                 "housingSystem": "SEMI_INTENSIVE", "waterAccess": "UNRELIABLE",
+                 "veterinaryAccess": "NONE",
+                 "recentLosses": { "count": 5, "cause": "DISEASE" } } }
+```
+
+`feedAffordability` is **required** on every fish unit and every animal entry — feed is the
+framework's strongest early distress signal, so it is not an optional extra. It is `NOT NULL` in the
+database too, not just in the request model.
+
+Accepted values: `cultureSystem` `EARTHEN_POND|CONCRETE_TANK|TARPAULIN_TANK|CAGE_OR_PEN` ·
+`species` `CATFISH|TILAPIA|HETEROCLARIAS|OTHER` · `productionStage`
+`FINGERLING|JUVENILE|GROW_OUT|READY_FOR_HARVEST` · `waterSource`
+`BOREHOLE|WELL|RIVER_CREEK|RAIN_FED|OTHER` · `fish.feedType`
+`COMMERCIAL_FLOATING|COMMERCIAL_SINKING|LOCALLY_FORMULATED|FARM_MADE` · `animals[].type`
+`POULTRY|GOATS|PIGS|CATTLE|RABBITS` · `purpose` `MEAT|EGGS|BREEDING|DAIRY|MIXED` · `housingSystem`
+`FREE_RANGE|SEMI_INTENSIVE|INTENSIVE` · `waterAccess` `RELIABLE|UNRELIABLE` · `veterinaryAccess`
+`VET_AND_VACCINES|VACCINES_ONLY|NONE` · `recentLosses.cause` `DISEASE|FLOOD|THEFT|UNKNOWN` ·
+`feedAffordability` `AFFORD|STRUGGLING|CANNOT`. `animals[].feedType` is free text — the framework
+lists examples per animal rather than a closed set.
+
+Every one of those is a `CHECK` constraint in the database as well as an enum in the request model,
+so an out-of-vocabulary value is refused whoever writes it. An unknown `cropIds` entry is a `400`
+naming the id, not a foreign-key error.
+
+Responses return the same three fields: `cropIds` as an array of ids, `fish`/`livestock` as objects
+(null when the unit is not that type).
+
 ## Alerts — `AlertsController` (`/alerts`)
 
 | Method | Path | Auth / Role | Body | Notes |

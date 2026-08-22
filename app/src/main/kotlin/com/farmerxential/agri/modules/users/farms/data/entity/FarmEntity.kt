@@ -1,5 +1,6 @@
 package com.farmerxential.agri.modules.users.farms.data.entity
 
+import com.farmerxential.agri.modules.users.farms.domain.model.ProductionType
 import io.r2dbc.postgresql.codec.Json
 import org.springframework.data.annotation.Id
 import org.springframework.data.relational.core.mapping.Column
@@ -61,11 +62,11 @@ data class FarmEntity(
     @Column("photo_verified")
     val photoVerified: Boolean? = null,
 
-    @Column("crops")
-    val crops: Json? = null,
-
     @Column("farm_coordinates")
     val farmCoordinates: Json? = null,
+
+    @Column("production_type")
+    val productionType: String = ProductionType.CROP.name,
 
     @Column("created_at")
     val createdAt: LocalDateTime = LocalDateTime.now(),

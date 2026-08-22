@@ -1,13 +1,16 @@
 package com.farmerxential.agri.modules.users.farms.dto.response
 
 import com.farmerxential.agri.modules.users.farms.domain.model.Farm
+import com.farmerxential.agri.modules.users.farms.domain.model.FishUnit
+import com.farmerxential.agri.modules.users.farms.domain.model.LivestockHolding
+import com.farmerxential.agri.modules.users.farms.domain.model.ProductionType
 import java.time.LocalDateTime
 import java.util.UUID
 
 /**
- * A single farm plot as the frontend reads it (the "Farms" tab / farm cards). [crops] and
- * [farmCoordinates] stay as raw JSON text — same contract the flat farmer payload used before the
- * split, so the frontend's existing parse logic keeps working. This is also the exact per-element
+ * A single production unit as the frontend reads it (the "Farms" tab / farm cards). [details] and
+ * [farmCoordinates] stay as raw JSON text — the same shape the flat farmer payload used, so the
+ * frontend's existing parse logic keeps working. This is also the exact per-element
  * shape emitted by the json_build_object aggregation in FarmerR2dbcRepository, so a farms JSON blob
  * from that query deserializes straight into List<FarmResponse>.
  */
@@ -26,8 +29,13 @@ data class FarmResponse(
     val photoLat: Double? = null,
     val photoLng: Double? = null,
     val photoVerified: Boolean? = null,
-    val crops: String?,
     val farmCoordinates: String?,
+    // Defaulted so a farms blob captured before V47 (or any caller that omits them) still
+    // deserializes — the same reason the column itself defaults to CROP.
+    val productionType: String = ProductionType.CROP.name,
+    val cropIds: List<UUID> = emptyList(),
+    val fish: FishUnit? = null,
+    val livestock: LivestockHolding? = null,
     val createdAt: LocalDateTime?,
     val updatedAt: LocalDateTime?
 ) {
@@ -47,8 +55,11 @@ data class FarmResponse(
             photoLat = farm.photoLat,
             photoLng = farm.photoLng,
             photoVerified = farm.photoVerified,
-            crops = farm.crops,
             farmCoordinates = farm.farmCoordinates,
+            productionType = farm.productionType.name,
+            cropIds = farm.cropIds,
+            fish = farm.fish,
+            livestock = farm.livestock,
             createdAt = farm.createdAt,
             updatedAt = farm.updatedAt
         )

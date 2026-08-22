@@ -52,7 +52,7 @@ interface FarmerR2dbcRepository : CoroutineCrudRepository<FarmerProfileEntity, U
      * (name/email/phone/address) alongside the profile — no second lookup, no N+1. `user_id` is
      * selected twice (as `id` and `user_id`) to fill both fields the frontend reads. Each farmer's
      * plots are bundled into a single `farms` column via a correlated json_agg of json_build_object
-     * — one round trip, no N+1 — and cast to text (with the JSONB crops/farm_coordinates likewise
+     * — one round trip, no N+1 — and cast to text (with the JSONB details/farm_coordinates likewise
      * cast) so R2DBC maps it onto RankedFarmerRow.farms (a String); FarmerService parses it into a
      * typed List<FarmResponse>. COALESCE guarantees a `[]` for a farmer with no plots. The lga
      * filter matches farmers who own a plot in that lga (lga now lives on farms, not the profile).
@@ -82,7 +82,42 @@ interface FarmerR2dbcRepository : CoroutineCrudRepository<FarmerProfileEntity, U
                     'lga', f.lga,
                     'landTenure', f.land_tenure,
                     'farmPhoto', f.farm_photo,
-                    'crops', f.crops::text,
+                    'productionType', f.production_type,
+                    'cropIds', COALESCE(
+                        (SELECT json_agg(fc.crop_id) FROM farm_crops fc WHERE fc.farm_id = f.id),
+                        '[]'::json),
+                    'fish', (SELECT json_build_object(
+                                'cultureSystem', fu.culture_system,
+                                'unitCount', fu.unit_count,
+                                'unitSize', fu.unit_size,
+                                'stockingQuantity', fu.stocking_quantity,
+                                'productionStage', fu.production_stage,
+                                'waterSource', fu.water_source,
+                                'feedType', fu.feed_type,
+                                'feedAffordability', fu.feed_affordability,
+                                'speciesOther', fu.species_other,
+                                'species', COALESCE((SELECT json_agg(s.species)
+                                                       FROM fish_unit_species s
+                                                      WHERE s.farm_id = fu.farm_id), '[]'::json))
+                               FROM fish_units fu WHERE fu.farm_id = f.id),
+                    'livestock', (SELECT json_build_object(
+                                'housingSystem', lh.housing_system,
+                                'waterAccess', lh.water_access,
+                                'veterinaryAccess', lh.veterinary_access,
+                                'recentLosses', CASE WHEN lh.recent_loss_count IS NULL THEN NULL
+                                                     ELSE json_build_object(
+                                                        'count', lh.recent_loss_count,
+                                                        'cause', COALESCE(lh.recent_loss_cause, 'UNKNOWN'))
+                                                END,
+                                'animals', COALESCE((SELECT json_agg(json_build_object(
+                                                        'animalTypeId', la.animal_type_id,
+                                                        'count', la.animal_count,
+                                                        'purpose', la.purpose,
+                                                        'feedType', la.feed_type,
+                                                        'feedAffordability', la.feed_affordability))
+                                                       FROM livestock_animals la
+                                                      WHERE la.farm_id = lh.farm_id), '[]'::json))
+                               FROM livestock_holdings lh WHERE lh.farm_id = f.id),
                     'farmCoordinates', f.farm_coordinates::text,
                     'createdAt', f.created_at,
                     'updatedAt', f.updated_at

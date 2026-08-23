@@ -2,10 +2,9 @@ plugins {
     // Applied per-module below, not here: only `app` produces a Spring Boot jar, and applying the
     // boot plugin to a library module makes it build one too.
     id("org.springframework.boot") version "3.3.2" apply false
-    id("io.spring.dependency-management") version "1.1.6"
-    kotlin("jvm") version "2.0.0" apply false
-    kotlin("plugin.spring") version "2.0.0" apply false
-    kotlin("plugin.serialization") version "2.0.0" apply false
+    kotlin("jvm") version "2.4.10" apply false
+    kotlin("plugin.spring") version "2.4.10" apply false
+    kotlin("plugin.serialization") version "2.4.10" apply false
 }
 
 allprojects {
@@ -21,21 +20,51 @@ subprojects {
     apply(plugin = "org.jetbrains.kotlin.jvm")
     apply(plugin = "org.jetbrains.kotlin.plugin.spring")
     apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
-    apply(plugin = "io.spring.dependency-management")
-
-    // Every module resolves versions from the same Boot BOM, so a dependency cannot drift between
-    // them. The boot plugin itself stays off — see the plugins block above.
-    the<io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension>().apply {
-        imports {
-            mavenBom(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
-        }
-    }
 
     extensions.configure<JavaPluginExtension> {
         toolchain { languageVersion.set(JavaLanguageVersion.of(21)) }
     }
 
+    // The Boot 3.3.2 BOM sets kotlin.version=1.9.24, and the enforced platform below would hold the
+    // whole Kotlin runtime there while the compiler emits 2.4 bytecode. That combination compiles
+    // clean and then dies at runtime on NoClassDefFoundError for kotlin.coroutines.jvm.internal
+    // .SpillingKt, which the 2.4 compiler references and the 1.9 stdlib does not carry.
+    //
+    // Scoped to the four Java resolvable configurations on purpose. Reaching every configuration —
+    // which is what io.spring.dependency-management did, and why it had to go — also rewrites the
+    // ones the Kotlin plugin keeps its own compiler classpath in, and that breaks the build outright.
+    val kotlinVersion = "2.4.10"
+    configurations.matching {
+        it.name in setOf("compileClasspath", "runtimeClasspath", "testCompileClasspath", "testRuntimeClasspath")
+    }.configureEach {
+        resolutionStrategy.force(
+            "org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion",
+            "org.jetbrains.kotlin:kotlin-stdlib-common:$kotlinVersion",
+            "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlinVersion",
+            "org.jetbrains.kotlin:kotlin-stdlib-jdk8:$kotlinVersion",
+            "org.jetbrains.kotlin:kotlin-reflect:$kotlinVersion",
+        )
+    }
+
     dependencies {
+        // Every module resolves versions from the same Boot BOM, so a dependency cannot drift
+        // between them. The boot plugin itself stays off — see the plugins block above.
+        //
+        // Gradle's native `platform()` rather than the io.spring.dependency-management plugin: that
+        // plugin rewrites resolution on *every* configuration in the project, including the ones the
+        // Kotlin plugin creates for its own compiler classpath. From Kotlin 2.2 on that drops
+        // kotlin-compiler-embeddable out of the classpath-snapshot transform and the build dies with
+        // NoClassDefFoundError: ClasspathEntrySnapshotter$Settings. A platform only applies to the
+        // configuration it is declared on. testImplementation and the runtime classpaths all extend
+        // implementation, so one declaration still covers every module's whole graph.
+        //
+        // enforcedPlatform, not platform: redisson-spring-boot-starter targets Spring Boot 4, so a
+        // merely-constraining platform lets Gradle's newest-wins pull netty 4.2, reactor 3.8,
+        // byte-buddy 1.18 and snakeyaml 2.6 in under a Boot 3.3.2 app. Forcing reproduces exactly
+        // what the dependency-management plugin used to do, so the resolved graph is unchanged.
+        // The one thing that must NOT be forced is Kotlin — see the resolutionStrategy above.
+        "implementation"(enforcedPlatform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
+
         // Spring Boot WebFlux & Coroutines
         "implementation"("org.springframework.boot:spring-boot-starter-webflux")
         "implementation"("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
@@ -108,8 +137,12 @@ subprojects {
 
         // dev tools
 
-        //netty-resolver-dns-native-macos
-        "runtimeOnly"("io.netty:netty-resolver-dns-native-macos:4.1.115.Final:osx-aarch_64")
+        // netty-resolver-dns-native-macos. Version deliberately omitted so the Boot BOM supplies it:
+        // netty requires the native transport to match netty-common exactly, and the 4.1.115 that
+        // used to be pinned here sat against a 4.1.111 netty-common. The enforced platform would
+        // silently correct that anyway; taking the version out makes it stay correct on the next
+        // Boot bump instead of drifting apart again.
+        "runtimeOnly"("io.netty:netty-resolver-dns-native-macos::osx-aarch_64")
 
 
         // Monitoring

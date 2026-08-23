@@ -47,7 +47,7 @@ cp .env.example .env
 
 # 3. Run — this repo ships gradle/wrapper/ but no gradlew script
 java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain bootRun
-# or, with a Gradle 8.8 installation:
+# or, with a Gradle 8.14.5 installation:
 gradle bootRun
 
 # Compile + test only (all three modules)

@@ -1,8 +1,8 @@
-# Build Application with Gradle 8.8 & JDK 21
+# Build Application with Gradle 8.14.5 & JDK 21
 # The Gradle distribution comes from the image, not `./gradlew` — this repo ships
 # gradle/wrapper/ but no wrapper script, so the wrapper can't be invoked here.
 # Keep this version in sync with gradle/wrapper/gradle-wrapper.properties.
-FROM gradle:8.8-jdk21-alpine AS builder
+FROM gradle:8.14.5-jdk21-alpine AS builder
 WORKDIR /app
 
 # Build config first, so the dependency layer only re-resolves when deps actually change.

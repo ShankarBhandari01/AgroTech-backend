@@ -7,7 +7,10 @@ dependencies {
     api(project(":platform"))
     api(project(":contracts"))
 
-    // `developmentOnly` is created by the Spring Boot plugin, which only this module applies.
+    // `developmentOnly` is created by the Spring Boot plugin, which only this module applies. It
+    // does not extend `implementation`, so the root build's Boot BOM does not reach it and the
+    // version-less coordinate below would not resolve — hence the platform repeated here.
+    developmentOnly(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
     developmentOnly("org.springframework.boot:spring-boot-devtools")
 }
 

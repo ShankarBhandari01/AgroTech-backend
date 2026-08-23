@@ -291,7 +291,7 @@ NestJS/Drizzle backend; the Kotlin migrations layer on top of it.
 ### Building
 
 This repo ships `gradle/wrapper/` but **no `gradlew` script**. Invoke the wrapper jar directly, or
-use a Gradle 8.8 installation:
+use a Gradle 8.14.5 installation:
 
 ```bash
 java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain bootJar
@@ -301,8 +301,8 @@ java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain 
 `bootJar` and `bootRun` exist on `:app` only — it is the one module the Spring Boot plugin is
 applied to, so the root-level task resolves there. `test` runs all three modules.
 
-CI pins Gradle 8.8 via `gradle/actions/setup-gradle` and runs `gradle test` / `gradle bootJar`
-directly; the Dockerfile builds inside `gradle:8.8-jdk21-alpine`.
+CI pins Gradle 8.14.5 via `gradle/actions/setup-gradle` and runs `gradle test` / `gradle bootJar`
+directly; the Dockerfile builds inside `gradle:8.14.5-jdk21-alpine`.
 
 ## API surface
 

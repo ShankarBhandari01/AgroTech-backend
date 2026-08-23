@@ -99,11 +99,13 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # Pins Gradle 8.8 and handles caching. The repo has no gradlew, so the runner's
+      # Pins Gradle 8.14.5 and handles caching. The repo has no gradlew, so the runner's
       # preinstalled Gradle (whatever version that happens to be) is not trustworthy here.
+      # Keep in sync with the Dockerfile and gradle/wrapper/gradle-wrapper.properties; the Kotlin
+      # plugin deprecates anything older and will require 8.14.4 as its minimum from Kotlin 2.5.0.
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.8'
+          gradle-version: '8.14.5'
 
       # Skipped on a rollback: the artifact already exists and was already tested when it was built.
       # Re-testing current source would prove nothing about an older image.

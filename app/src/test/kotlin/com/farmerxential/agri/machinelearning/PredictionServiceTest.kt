@@ -16,6 +16,7 @@ import io.mockk.coEvery
 import io.r2dbc.postgresql.codec.Json
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
@@ -77,6 +78,67 @@ class PredictionServiceTest {
         coVerify(exactly = 1) {
             predictionTaskProducer.publishPredictionJob(dummyId.toString(), tenantIdHeader, any(), any())
         }
+    }
+
+    // The payload is stored as jsonb and republished to the queue verbatim, so a quote in a
+    // free-text field used to produce a document Postgres rejects. It is serialised now, not
+    // concatenated.
+    @Test
+    fun `enqueue payloads are valid JSON when free-text fields contain quotes`() = runTest {
+        val tenantIdHeader = "test-tenant-101"
+        val tenantUuid = UUID.randomUUID()
+        val dummyId = UUID.randomUUID()
+        val saved = slot<FarmerPrediction>()
+        val published = slot<String>()
+
+        coEvery { tenantResolver.resolve(tenantIdHeader) } returns tenantUuid
+        coEvery { repository.save(capture(saved)) } returns FarmerPrediction(
+            id = dummyId, tenantId = tenantUuid, entityId = "x",
+            status = PredictionStatus.QUEUED.dbValue, input = Json.of("{}")
+        )
+        coEvery {
+            predictionTaskProducer.publishPredictionJob(any(), any(), any(), capture(published))
+        } returns true
+
+        service.enqueueColdstartPrediction(
+            tenantIdHeader,
+            ColdstartPredictRequest(
+                latitude = 1.0, longitude = 2.0,
+                state = """Ada"mawa\State""", cropType = "Maize"
+            )
+        )
+
+        val parsed = com.fasterxml.jackson.databind.ObjectMapper().readTree(published.captured)
+        assertEquals("""Ada"mawa\State""", parsed["state"].asText())
+        assertEquals(published.captured, saved.captured.input.asString())
+    }
+
+    // Null optional fields are dropped rather than emitted as `null`, matching what the old
+    // conditional append did — the consumer treats a missing key as "use the default model".
+    @Test
+    fun `enqueueFarmerRiskPrediction omits absent model fields from the payload`() = runTest {
+        val tenantIdHeader = "test-tenant-102"
+        val tenantUuid = UUID.randomUUID()
+        val farmerId = UUID.randomUUID()
+        val dummyId = UUID.randomUUID()
+        val published = slot<String>()
+
+        coEvery { tenantResolver.resolve(tenantIdHeader) } returns tenantUuid
+        coEvery { farmerRepository.findByUserId(farmerId) } returns Farmer(userId = farmerId, tenantId = tenantUuid)
+        coEvery { repository.save(any()) } returns FarmerPrediction(
+            id = dummyId, tenantId = tenantUuid, entityId = farmerId.toString(),
+            status = PredictionStatus.QUEUED.dbValue, input = Json.of("{}")
+        )
+        coEvery {
+            predictionTaskProducer.publishPredictionJob(any(), any(), any(), capture(published))
+        } returns true
+
+        service.enqueueFarmerRiskPrediction(tenantIdHeader, farmerId, FarmerPredictRequest(modelName = "risk-v2"))
+
+        val parsed = com.fasterxml.jackson.databind.ObjectMapper().readTree(published.captured)
+        assertEquals(farmerId.toString(), parsed["farmerId"].asText())
+        assertEquals("risk-v2", parsed["modelName"].asText())
+        assertFalse(parsed.has("modelAlias"))
     }
 
     @Test

@@ -14,6 +14,7 @@ import com.farmerxential.agri.modules.machinelearning.dto.response.PredictionJob
 import com.farmerxential.agri.modules.machinelearning.dto.response.PredictionStatusResponse
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.modules.machinelearning.dto.request.RiskBand
+import com.fasterxml.jackson.databind.ObjectMapper
 import io.r2dbc.postgresql.codec.Json
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -47,8 +48,12 @@ class PredictionServiceImpl(
         request: ColdstartPredictRequest
     ): ColdstartPredictResponse {
         val entityId = "coldstart-${request.latitude}-${request.longitude}"
-        val inputJson =
-            "{\"latitude\":${request.latitude},\"longitude\":${request.longitude},\"state\":\"${request.state ?: ""}\",\"cropType\":\"${request.cropType ?: ""}\"}"
+        val inputJson = json(
+            "latitude" to request.latitude,
+            "longitude" to request.longitude,
+            "state" to (request.state ?: ""),
+            "cropType" to (request.cropType ?: "")
+        )
 
         val jobId = enqueueJob(
             tenantId = tenantId,
@@ -75,7 +80,7 @@ class PredictionServiceImpl(
             entityType = "FARMER",
             entityId = farmerId.toString(),
             farmerId = farmerId,
-            inputJson = "{\"farmerId\":\"$farmerId\"}"
+            inputJson = json("farmerId" to farmerId.toString())
         )
     }
 
@@ -90,12 +95,11 @@ class PredictionServiceImpl(
         val farmer = farmerRepository.findByUserId(farmerId) ?: farmerRepository.findById(farmerId)
             ?: throw IllegalArgumentException("Farmer not found with ID: $farmerId")
 
-        val inputJson = buildString {
-            append("{\"farmerId\":\"$farmerId\"")
-            request.modelName?.let { append(",\"modelName\":\"$it\"") }
-            request.modelAlias?.let { append(",\"modelAlias\":\"$it\"") }
-            append("}")
-        }
+        val inputJson = json(
+            "farmerId" to farmerId.toString(),
+            "modelName" to request.modelName,
+            "modelAlias" to request.modelAlias
+        )
 
         val jobId = enqueueJob(
             tenantId = tenantId,
@@ -128,7 +132,7 @@ class PredictionServiceImpl(
             entityType = "COORDINATE",
             entityId = "crop-health-$latitude-$longitude",
             farmerId = null,
-            inputJson = "{\"latitude\":$latitude,\"longitude\":$longitude}"
+            inputJson = json("latitude" to latitude, "longitude" to longitude)
         )
         return PredictionJobResponse(jobId = jobId)
     }
@@ -227,3 +231,14 @@ class PredictionServiceImpl(
         const val MAX_HISTORY_PAGE_SIZE = 100
     }
 }
+
+private val PAYLOAD_MAPPER = ObjectMapper()
+
+/**
+ * Every enqueue path stores its payload as jsonb and republishes the same string to the queue, so it
+ * has to be valid JSON. Hand-concatenation was not: a quote or backslash in `state`, `cropType` or
+ * `modelName` produced a malformed document the insert rejected. Null values are dropped, which is
+ * what the old `?.let { append(...) }` did.
+ */
+private fun json(vararg fields: Pair<String, Any?>): String =
+    PAYLOAD_MAPPER.writeValueAsString(fields.toMap().filterValues { it != null })

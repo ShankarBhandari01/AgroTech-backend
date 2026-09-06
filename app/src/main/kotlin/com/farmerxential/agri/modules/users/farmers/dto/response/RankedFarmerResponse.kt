@@ -38,6 +38,14 @@ data class RankedFarmerResponse(
     val verificationStatus: String,
     val rejectionReason: String?,
     val createdBy: UUID?,
+    /**
+     * [createdBy], resolved to a name for display. Null when nobody registered them (a
+     * self-registration) or when that account has since been deleted — a reader cannot act on the
+     * difference, so both render the same.
+     *
+     * Resolved in one batched lookup per page, never per row: see UserRepositoryPort.displayNamesByIds.
+     */
+    val createdByName: String? = null,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime,
     val status: String,

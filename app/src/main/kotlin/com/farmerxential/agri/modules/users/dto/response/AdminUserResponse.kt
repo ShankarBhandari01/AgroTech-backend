@@ -22,6 +22,8 @@ data class AdminUserResponse(
     val referenceNo: String?,
     val status: String,
     val createdBy: UUID?,
+    /** [createdBy] resolved to a name — see UserRepositoryPort.displayNamesByIds for why it is batched. */
+    val createdByName: String? = null,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime,
     val roles: List<RoleBrief>,
@@ -33,7 +35,8 @@ data class AdminUserResponse(
             user: User,
             roleNames: List<String>,
             farmerSummary: FarmerSummary? = null,
-            workerSummary: WorkerSummary? = null
+            workerSummary: WorkerSummary? = null,
+            createdByName: String? = null
         ): AdminUserResponse = AdminUserResponse(
             id = user.id,
             tenantId = user.tenantId,
@@ -46,6 +49,7 @@ data class AdminUserResponse(
             referenceNo = user.referenceNo,
             status = user.status,
             createdBy = user.createdBy,
+            createdByName = createdByName,
             createdAt = user.createdAt,
             updatedAt = user.updatedAt,
             roles = roleNames.map { RoleBrief(it) },

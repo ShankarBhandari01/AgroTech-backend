@@ -25,6 +25,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.toList
+import com.farmerxential.agri.modules.users.domain.displayNamesByIds
 import com.farmerxential.agri.core.observability.AuditRecorder
 import com.farmerxential.agri.core.observability.auditDiff
 import org.slf4j.LoggerFactory
@@ -65,7 +66,7 @@ class FarmerServiceImpl(
         val tenantUuid = tenantResolver.resolve(tenantIdStr)
             ?: return PagedResponse(emptyList(), page, limit, 0)
         val offset = paginationOffset(page, limit)
-        val rankedData = farmerRepository.findFilteredRankedFarmersWithUser(
+        val rows = farmerRepository.findFilteredRankedFarmersWithUser(
             tenantId = tenantUuid,
             lga = lga,
             verificationStatus = verificationStatus,
@@ -73,7 +74,12 @@ class FarmerServiceImpl(
             createdBy = createdBy,
             limit = limit,
             offset = offset
-        ).toList().map { it.toResponse() }
+        ).toList()
+
+        // One query for the whole page, not one per row. This is the review queue's "submitted by"
+        // column, and a reviewer triaging fifty pending farmers would otherwise cost fifty lookups.
+        val submitterNames = userRepository.displayNamesByIds(rows.map { it.createdBy })
+        val rankedData = rows.map { it.toResponse(submitterNames[it.createdBy]) }
 
         val total = farmerRepository.countFilteredRankedFarmers(tenantUuid, lga, verificationStatus, minRiskScore, createdBy)
         return PagedResponse(rankedData, page, limit, total)
@@ -92,7 +98,7 @@ class FarmerServiceImpl(
      * json_agg) into a typed List<FarmResponse>. R2DBC can only hand back that column as a String —
      * the parse must happen here, not in the mapper.
      */
-    private fun RankedFarmerRow.toResponse(): RankedFarmerResponse = RankedFarmerResponse(
+    private fun RankedFarmerRow.toResponse(createdByName: String? = null): RankedFarmerResponse = RankedFarmerResponse(
         id = id,
         userId = userId,
         firstName = firstName,
@@ -116,6 +122,7 @@ class FarmerServiceImpl(
         verificationStatus = verificationStatus,
         rejectionReason = rejectionReason,
         createdBy = createdBy,
+        createdByName = createdByName,
         createdAt = createdAt,
         updatedAt = updatedAt,
         status = status.lowercase().replaceFirstChar { it.uppercase() },

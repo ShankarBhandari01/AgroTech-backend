@@ -1,5 +1,7 @@
 package com.farmerxential.agri.media
 
+import com.farmerxential.agri.modules.media.domain.usecase.impl.MediaServiceImpl
+
 import com.farmerxential.agri.core.config.FileStorageProperties
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.infra.storage.FileStoragePort
@@ -20,7 +22,7 @@ class MediaServiceRetainTest {
 
     private val storage: FileStoragePort = mockk(relaxed = true)
     private val repo: UploadedMediaRepositoryPort = mockk(relaxed = true)
-    private val service = MediaService(
+    private val service = MediaServiceImpl(
         storage, repo, mockk<TenantResolver>(relaxed = true), FileStorageProperties(),
         mockk(relaxed = true), com.fasterxml.jackson.databind.ObjectMapper()
     )

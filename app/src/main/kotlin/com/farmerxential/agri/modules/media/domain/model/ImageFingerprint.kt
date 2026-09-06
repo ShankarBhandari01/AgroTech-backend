@@ -39,7 +39,9 @@ object ImageFingerprint {
      * failure.
      */
     fun perceptual(bytes: ByteArray): Long? {
-        val source = runCatching { ImageIO.read(ByteArrayInputStream(bytes)) }.getOrNull() ?: return null
+        val source = runCatching {
+            ImageIO.read(ByteArrayInputStream(bytes))
+        }.getOrNull() ?: return null
 
         // TYPE_BYTE_GRAY does the greyscale conversion in the blit, so there is no per-pixel
         // luminance arithmetic to get subtly wrong. SCALE_AREA_AVERAGING because the default

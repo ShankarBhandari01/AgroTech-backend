@@ -1,348 +1,78 @@
 package com.farmerxential.agri.modules.media.domain.usecase
 
-import com.drew.imaging.ImageMetadataReader
-import com.drew.metadata.exif.ExifSubIFDDirectory
-import com.drew.metadata.exif.GpsDirectory
-import com.farmerxential.agri.core.utils.TenantResolver
+import com.farmerxential.agri.modules.media.domain.model.DocumentType
+import com.farmerxential.agri.modules.media.domain.model.MediaKind
+import com.farmerxential.agri.modules.media.domain.model.UploadedMedia
 import com.farmerxential.agri.modules.media.dto.response.UploadedMediaResponse
 import com.farmerxential.agri.modules.media.dto.response.VerificationDocumentResponse
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.reactor.awaitSingleOrNull
-import kotlinx.coroutines.withContext
-import org.slf4j.LoggerFactory
-import org.springframework.core.io.buffer.DataBufferUtils
-import org.springframework.http.HttpStatus
 import org.springframework.http.codec.multipart.FilePart
-import org.springframework.stereotype.Service
-import org.springframework.web.server.ResponseStatusException
-import java.io.ByteArrayInputStream
-import java.time.ZoneId
+import java.time.OffsetDateTime
 import java.util.UUID
-import javax.imageio.ImageIO
-import com.farmerxential.agri.infra.storage.FileStoragePort
-import com.farmerxential.agri.core.config.FileStorageProperties
-import com.farmerxential.agri.modules.media.domain.model.UploadedMedia
-import com.farmerxential.agri.modules.media.domain.port.UploadedMediaRepositoryPort
-import com.farmerxential.agri.modules.media.domain.model.DocumentType
-import com.farmerxential.agri.modules.media.domain.model.MediaOwner
-import com.farmerxential.agri.modules.media.domain.model.MediaKind
-import com.farmerxential.agri.modules.media.domain.model.ImageFingerprint
 
 /**
- * The upload/serve pipeline: validate → extract EXIF GPS (server-side, authoritative) → stage → record.
- * All image inspection (ImageIO, metadata-extractor) is blocking, so it runs on [Dispatchers.IO], never
- * the WebFlux event loop. Files stay in staging until an entity save calls [promote]; the GC sweep
- * (see MediaCleanupJob) removes any that are never adopted.
+ * The upload/serve pipeline: validate → extract EXIF GPS (server-side, authoritative) → stage →
+ * record.
+ *
+ * A file is staged on [upload] and stays there until an entity save [promote]s it; the GC sweep (see
+ * MediaCleanupJob) removes anything never adopted. That two-step is the whole reason this is a
+ * contract rather than a wrapper over the storage port — the lifecycle, the tenant check in [serve],
+ * and the reuse detection on [promote] are policy, and policy is what callers depend on.
+ *
+ * Where the bytes physically live is NOT this interface's concern and never was: that seam is
+ * [com.farmerxential.agri.infra.storage.FileStoragePort], and moving from local disk to S3 means
+ * writing an adapter for it, with nothing here or in any caller changing.
  */
-@Service
-class MediaService(
-    private val storage: FileStoragePort,
-    private val mediaRepo: UploadedMediaRepositoryPort,
-    private val tenantResolver: TenantResolver,
-    private val props: FileStorageProperties,
-    private val photoAuthenticity: PhotoAuthenticityUseCase,
-    private val objectMapper: com.fasterxml.jackson.databind.ObjectMapper
-) {
-    private val logger = LoggerFactory.getLogger(MediaService::class.java)
+interface MediaService {
 
-    data class Gps(val lat: Double, val lng: Double, val takenAt: java.time.LocalDateTime?)
-
-    /** Everything read out of the bytes in one pass, so the file is decoded once rather than thrice. */
-    private data class Inspection(
-        val gps: Gps?,
-        val exif: Map<String, String>?,
-        val sha256: ByteArray,
-        val phash: Long?
-    )
-
+    /**
+     * Validate, inspect and stage an uploaded part.
+     *
+     * [documentType] is required for [MediaKind.VERIFICATION_DOCUMENT] and rejected for the photo
+     * kinds — both are 400s rather than a silently ignored field, because a document stored with no
+     * type is one a reviewer cannot identify later.
+     */
     suspend fun upload(
         tenantIdStr: String,
         createdBy: UUID?,
         kind: MediaKind,
         filePart: FilePart,
         documentType: DocumentType? = null
-    ): UploadedMediaResponse {
-        val tenantUuid = tenantResolver.resolve(tenantIdStr)
-            ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown tenant")
-
-        // Refused here rather than silently ignored. A client that sends a document type with a
-        // profile picture has misunderstood something, and storing the field on a row nothing reads
-        // it from would hide the misunderstanding until a reviewer wondered where the NIN slip went.
-        if (documentType != null && kind != MediaKind.VERIFICATION_DOCUMENT) {
-            throw ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "documentType only applies to a ${MediaKind.VERIFICATION_DOCUMENT} upload"
-            )
-        }
-        if (kind == MediaKind.VERIFICATION_DOCUMENT && documentType == null) {
-            throw ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "documentType is required for a ${MediaKind.VERIFICATION_DOCUMENT} upload " +
-                    "(one of ${DocumentType.entries.joinToString()})"
-            )
-        }
-
-        val contentType = filePart.headers().contentType?.let { "${it.type}/${it.subtype}".lowercase() }
-            ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing content type")
-        val allowed = if (kind == MediaKind.VERIFICATION_DOCUMENT) {
-            props.allowedDocumentContentTypes
-        } else {
-            props.allowedContentTypes
-        }
-        if (contentType !in allowed) {
-            throw ResponseStatusException(
-                HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-                "Unsupported type $contentType for $kind (allowed: ${allowed.joinToString()})"
-            )
-        }
-
-        val bytes = readAllBytes(filePart)
-        if (bytes.isEmpty()) throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Empty file")
-        if (bytes.size > props.maxFileSizeBytes) {
-            throw ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "File exceeds ${props.maxFileSizeBytes} bytes")
-        }
-
-        // Blocking image work off the event loop. Header-only dimension read validates it's a real
-        // image of the declared type AND caps size (decompression-bomb guard) without decoding pixels.
-        val inspection = withContext(Dispatchers.IO) {
-            // A PDF has no dimensions to read and no pixels to hash, so the image path is skipped
-            // for it entirely. sha256 is not skipped: it works on any bytes, and the exact-duplicate
-            // check matters MORE for documents than for photographs — two farmers whose fields look
-            // alike is a coincidence, two farmers sharing a NIN slip is not.
-            if (contentType == PDF_CONTENT_TYPE) {
-                return@withContext Inspection(
-                    gps = null,
-                    exif = null,
-                    sha256 = ImageFingerprint.sha256(bytes),
-                    // Every NIN slip has the same layout. A perceptual hash over documents would
-                    // report near-duplicates for every pair of them and drown the real signal.
-                    phash = null,
-                )
-            }
-
-            val dims = readImageDimensions(bytes)
-                ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "File is not a readable $contentType image")
-            if (dims.first > props.maxImageDimension || dims.second > props.maxImageDimension) {
-                throw ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Image ${dims.first}x${dims.second} exceeds ${props.maxImageDimension}px per side"
-                )
-            }
-            // Metadata is now read for EVERY kind, not just farm photos. It used to be skipped for
-            // profile pictures because only farm photos needed GPS — but a recycled farmer PORTRAIT
-            // is the likeliest reuse of all, and skipping the read left the one path that most
-            // needed a fingerprint with no metadata at all.
-            //
-            // The fingerprints are computed here, from the same bytes, in the same block, for the
-            // same reason V19 gives for the GPS: this is the last point at which the file is known
-            // to be the one the client actually sent.
-            Inspection(
-                gps = extractGps(bytes),
-                exif = extractExifTags(bytes),
-                sha256 = ImageFingerprint.sha256(bytes),
-                // Null when the bytes will not decode — recorded as null rather than as a zero,
-                // which is a legitimate hash value. Also null for a scanned DOCUMENT, even though
-                // it decoded: every NIN slip has the same layout, so near-duplicate would fire on
-                // every pair of them and bury the exact match that actually means something.
-                phash = if (kind.isPhoto) ImageFingerprint.perceptual(bytes) else null,
-            )
-        }
-        val gps = inspection.gps
-
-        val ext = when {
-            contentType == PDF_CONTENT_TYPE -> "pdf"
-            contentType.endsWith("png") -> "png"
-            else -> "jpg"
-        }
-        val key = storage.newKey(ext)
-        storage.putStaging(key, bytes)
-
-        mediaRepo.save(
-            UploadedMedia(
-                storageKey = key,
-                tenantId = tenantUuid,
-                kind = kind.name,
-                contentType = contentType,
-                sizeBytes = bytes.size.toLong(),
-                originalName = filePart.filename().take(255),
-                exifLat = gps?.lat,
-                exifLng = gps?.lng,
-                takenAt = gps?.takenAt,
-                createdBy = createdBy,
-                sha256 = inspection.sha256,
-                phash = inspection.phash,
-                exif = inspection.exif?.let { objectMapper.writeValueAsString(it) },
-                documentType = documentType?.name,
-            )
-        )
-
-        return UploadedMediaResponse(
-            key = key,
-            contentType = contentType,
-            sizeBytes = bytes.size.toLong(),
-            documentType = documentType?.name,
-            exifLat = gps?.lat,
-            exifLng = gps?.lng,
-            hasGps = gps != null,
-            url = "/files/$key"
-        )
-    }
+    ): UploadedMediaResponse
 
     /**
      * The verification documents held for one person, for the reviewer deciding on their
-     * registration.
-     *
-     * Tenant-scoped by RLS on the query, not by a check here — the same protection `serve` gets by
-     * comparing the row's tenant, arrived at through the policy rather than by hand.
+     * registration. Tenant-scoped by RLS on the query rather than by a check in code.
      */
-    suspend fun listDocuments(ownerId: UUID): List<VerificationDocumentResponse> =
-        mediaRepo.findDocumentsFor(MediaOwner.USER, ownerId).map { doc ->
-            VerificationDocumentResponse(
-                key = doc.storageKey,
-                documentType = doc.documentType,
-                contentType = doc.contentType,
-                sizeBytes = doc.sizeBytes,
-                originalName = doc.originalName,
-                uploadedAt = doc.createdAt,
-                authenticity = doc.authenticity?.name,
-                authenticityReasons = doc.authenticityReasons.map { it.name },
-                url = "/files/${doc.storageKey}"
-            )
-        }
+    suspend fun listDocuments(ownerId: UUID): List<VerificationDocumentResponse>
 
-    /** Serve bytes for [key], enforcing tenant ownership. null = missing or belongs to another tenant. */
-    suspend fun serve(tenantIdStr: String, key: String): Pair<String, ByteArray>? {
-        val tenantUuid = tenantResolver.resolve(tenantIdStr) ?: return null
-        val record = mediaRepo.findById(key) ?: return null
-        if (record.tenantId != tenantUuid) return null
-        val bytes = storage.read(key) ?: return null
-        return record.contentType to bytes
-    }
+    /**
+     * Bytes for [key] as `contentType to bytes`, enforcing tenant ownership.
+     *
+     * Null means missing OR belonging to another tenant, deliberately conflated: distinguishing them
+     * would tell a caller that a key they cannot read nonetheless exists.
+     */
+    suspend fun serve(tenantIdStr: String, key: String): Pair<String, ByteArray>?
 
     /**
      * Adopt a staged file when an entity save references it: move it to permanent, mark it promoted,
-     * record WHO it was attached to, and check it for reuse.
-     * Returns the record (carrying the authoritative EXIF GPS) so the caller can verify location.
-     * Null/blank key or an unknown key is a no-op returning null.
+     * record who it was attached to, and check it for reuse. Returns the record — carrying the
+     * authoritative EXIF GPS — so the caller can verify location.
      *
-     * [ownerId] is the FARMER for both kinds of photo, not the farm and not the uploader. A farm
-     * photo shared between two of one farmer's own plots is untidy; the same photo across two
-     * farmers is the fraud, so the farmer is the unit the duplicate check is scoped by. Passing null
-     * still promotes — a caller with no owner to name simply gets no authenticity check.
+     * A null, blank, or unknown key is a no-op returning null rather than an error, which is what
+     * makes a resubmitted form idempotent.
+     *
+     * [ownerId] is the FARMER for both kinds of photo — not the farm, not the uploader. A photo
+     * shared between two of one farmer's own plots is untidy; the same photo across two farmers is
+     * the fraud this detects, so the farmer is the unit the duplicate check is scoped by.
      */
-    suspend fun promote(key: String?, ownerType: String? = null, ownerId: UUID? = null): UploadedMedia? {
-        if (key.isNullOrBlank()) return null
-        val record = mediaRepo.findById(key) ?: return null
-        storage.promote(key)
-        if (!record.promoted) mediaRepo.markPromoted(key)
-
-        if (ownerType != null && ownerId != null) {
-            mediaRepo.attachToEntity(key, ownerType, ownerId)
-            // Ordered: attach first, so the duplicate scan's "anything not already this farmer's"
-            // exclusion sees this row as belonging to them and cannot match the photo against
-            // itself. check() is best-effort by contract and never throws.
-            photoAuthenticity.check(record, ownerId)
-        }
-        return record
-    }
+    suspend fun promote(key: String?, ownerType: String? = null, ownerId: UUID? = null): UploadedMedia?
 
     /**
-     * Keep [keys] out of the staging sweep until [until] — the lifetime of the registration draft
-     * referencing them. Idempotent and cheap: every autosave calls it, and re-stamping the same
-     * instant costs one UPDATE. Unknown keys simply match no rows.
+     * Hold staged files past the sweep, without adopting them.
      *
-     * Not [promote]: promoting would move the bytes to permanent storage and mark the file adopted,
-     * which is a claim that the entity referencing it exists. A draft is precisely the case where it
-     * does not yet, and where it may never.
+     * For drafts specifically. [promote] would move bytes to permanent storage and mark the file
+     * adopted — a claim that the referencing entity exists, which for a draft is exactly what is not
+     * yet true and may never be.
      */
-    suspend fun retain(keys: Collection<String>, until: java.time.OffsetDateTime) {
-        val clean = keys.filter { it.isNotBlank() }.toSet()
-        if (clean.isEmpty()) return
-        mediaRepo.retainUntil(clean, until.toLocalDateTime())
-    }
-
-    private suspend fun readAllBytes(filePart: FilePart): ByteArray {
-        val joined = DataBufferUtils.join(filePart.content()).awaitSingleOrNull() ?: return ByteArray(0)
-        return try {
-            val arr = ByteArray(joined.readableByteCount())
-            joined.read(arr)
-            arr
-        } finally {
-            DataBufferUtils.release(joined)
-        }
-    }
-
-    /** Header-only width/height (no full pixel decode). Returns null if not a decodable image. */
-    private fun readImageDimensions(bytes: ByteArray): Pair<Int, Int>? {
-        val iis = ImageIO.createImageInputStream(ByteArrayInputStream(bytes)) ?: return null
-        iis.use {
-            val readers = ImageIO.getImageReaders(it)
-            if (!readers.hasNext()) return null
-            val reader = readers.next()
-            return try {
-                reader.input = it
-                reader.getWidth(0) to reader.getHeight(0)
-            } catch (e: Exception) {
-                logger.warn("readImageDimensions: reader threw while reading dimensions: ${e.message}")
-                null
-            } finally {
-                reader.dispose()
-            }
-        }
-    }
-
-    private fun extractGps(bytes: ByteArray): Gps? = try {
-        val metadata = ImageMetadataReader.readMetadata(ByteArrayInputStream(bytes))
-        val geo = metadata.getFirstDirectoryOfType(GpsDirectory::class.java)?.geoLocation
-        if (geo == null || geo.isZero) {
-            null
-        } else {
-            val takenAt = metadata.getFirstDirectoryOfType(ExifSubIFDDirectory::class.java)
-                ?.getDate(ExifSubIFDDirectory.TAG_DATETIME_ORIGINAL)
-                ?.toInstant()?.atZone(ZoneId.systemDefault())?.toLocalDateTime()
-            Gps(geo.latitude, geo.longitude, takenAt)
-        }
-    } catch (e: Exception) {
-        logger.warn("EXIF GPS extraction failed: ${e.message}")
-        null
-    }
-
-    /**
-     * Every EXIF tag in the file, flattened to `name -> description`.
-     *
-     * The whole set rather than the three tags today's rules read, because the expensive part is
-     * opening the file and the cheap part is keeping what was already parsed — and a rule added
-     * next month can then be run against photos uploaded this month instead of only future ones.
-     *
-     * Descriptions, not raw values: metadata-extractor's description is the human-readable rendering
-     * ("Adobe Photoshop 24.0" rather than a byte array), which is what both the rules and a reviewer
-     * looking at the JSON actually want.
-     *
-     * Null rather than an empty map when the file carries nothing, so "no metadata at all" and "read
-     * failed" are not stored as the same thing as "metadata present but empty".
-     */
-    private fun extractExifTags(bytes: ByteArray): Map<String, String>? = try {
-        val metadata = ImageMetadataReader.readMetadata(ByteArrayInputStream(bytes))
-        val tags = buildMap {
-            for (directory in metadata.directories) {
-                for (tag in directory.tags) {
-                    val value = tag.description?.takeIf { it.isNotBlank() } ?: continue
-                    // First writer wins: the same tag name appears in several directories (IFD0 and
-                    // the thumbnail IFD both carry Make), and the first is the image's own.
-                    putIfAbsent(tag.tagName, value.take(MAX_EXIF_VALUE_LENGTH))
-                }
-            }
-        }
-        tags.ifEmpty { null }
-    } catch (e: Exception) {
-        logger.warn("EXIF tag extraction failed: ${e.message}")
-        null
-    }
-
-    private companion object {
-        /** A UserComment can hold a novel. Nothing here reads more than a phrase. */
-        const val MAX_EXIF_VALUE_LENGTH = 512
-
-        const val PDF_CONTENT_TYPE = "application/pdf"
-    }
+    suspend fun retain(keys: Collection<String>, until: OffsetDateTime)
 }

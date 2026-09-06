@@ -86,3 +86,4 @@ interface InterventionApi {
         @RequestBody request: AssignInterventionRequest
     ): ApiResponse<InterventionResponse>
 }
+//TODO need mamagement system in frontend for this apis contracts

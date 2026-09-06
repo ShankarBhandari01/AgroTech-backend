@@ -75,3 +75,5 @@ interface DashboardApi {
         @RequestBody(required = false) body: ExportReportRequest?
     ): ApiResponse<ReportExport>
 }
+
+//TODO we need separate module for reports,

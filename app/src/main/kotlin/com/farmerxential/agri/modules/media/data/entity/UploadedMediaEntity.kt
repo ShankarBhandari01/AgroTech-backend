@@ -1,6 +1,7 @@
 package com.farmerxential.agri.modules.media.data.entity
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import io.r2dbc.postgresql.codec.Json
 import org.springframework.data.annotation.Id
 import org.springframework.data.annotation.Transient
 import org.springframework.data.domain.Persistable
@@ -10,9 +11,11 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 /**
- * Ingest record for one uploaded file (see V19). The storage_key is a client-assigned natural key,
- * so this follows the Persistable pattern (like UserSessionEntity) to force an INSERT on first save.
- * exif_lat/exif_lng are the authoritative photo GPS, extracted server-side at upload.
+ * Ingest record for one uploaded file (see V19, extended by V53). The storage_key is a
+ * client-assigned natural key, so this follows the Persistable pattern (like UserSessionEntity) to
+ * force an INSERT on first save. exif_lat/exif_lng are the authoritative photo GPS, extracted
+ * server-side at upload; sha256/phash are the authenticity fingerprints, computed from the same
+ * bytes at the same moment and for the same reason — nothing a client sends is trusted here.
  */
 @Table("uploaded_media")
 data class UploadedMediaEntity(
@@ -55,7 +58,36 @@ data class UploadedMediaEntity(
 
     /** Held back from the staging sweep until this instant (see V45). Null: ordinary staging TTL. */
     @Column("retain_until")
-    val retainUntil: LocalDateTime? = null
+    val retainUntil: LocalDateTime? = null,
+
+    @Column("sha256")
+    val sha256: ByteArray? = null,
+
+    @Column("phash")
+    val phash: Long? = null,
+
+    // Json, not String, for the reason R2dbcCustomConversionsConfig documents at length: a global
+    // String->Json converter breaks every other query in the app.
+    @Column("exif")
+    val exif: Json? = null,
+
+    @Column("entity_type")
+    val entityType: String? = null,
+
+    @Column("entity_id")
+    val entityId: UUID? = null,
+
+    @Column("authenticity")
+    val authenticity: String? = null,
+
+    @Column("authenticity_reasons")
+    val authenticityReasons: Json? = null,
+
+    @Column("document_type")
+    val documentType: String? = null,
+
+    @Column("authenticity_checked_at")
+    val authenticityCheckedAt: LocalDateTime? = null
 ) : Persistable<String> {
     @Transient
     @JsonIgnore
@@ -66,4 +98,10 @@ data class UploadedMediaEntity(
 
     @JsonIgnore
     override fun isNew(): Boolean = isNewRecord
+
+    /** ByteArray again — see UploadedMedia. The generated equals would compare array identity. */
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is UploadedMediaEntity && storageKey == other.storageKey)
+
+    override fun hashCode(): Int = storageKey.hashCode()
 }

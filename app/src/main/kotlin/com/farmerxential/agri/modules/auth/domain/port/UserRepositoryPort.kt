@@ -19,6 +19,9 @@ interface UserRepositoryPort {
     suspend fun countByTenantId(tenantId: UUID): Long
     /** All directory stat-card counts in one query, keyed by metric ('total','active','disabled','pendingReview','role:<NAME>'). */
     suspend fun getUserStatsCounts(tenantId: UUID): Map<String, Long>
+
+    /** How many farmers each person registered, keyed by creator. Absent means none — never zero. */
+    suspend fun countFarmersByCreator(tenantId: UUID): Map<UUID, Long>
     suspend fun save(user: User): User
 
     /**

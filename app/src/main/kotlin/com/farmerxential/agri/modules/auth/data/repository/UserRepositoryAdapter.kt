@@ -76,6 +76,9 @@ class UserRepositoryAdapter(
             override suspend fun getUserStatsCounts(tenantId: UUID): Map<String, Long> =
                 repository.getUserStats(tenantId).toList().associate { it.metric to it.cnt }
 
+    override suspend fun countFarmersByCreator(tenantId: UUID): Map<UUID, Long> =
+        repository.countFarmersByCreator(tenantId).toList().associate { it.createdBy to it.cnt }
+
     override suspend fun save(user: User): User = repository.save(user.toEntity()).toDomain()
 
     override suspend fun saveChanged(original: User, updated: User): User {

@@ -3,6 +3,7 @@ package com.farmerxential.agri.modules.auth.data.repository
 import com.farmerxential.agri.modules.auth.data.entity.UserEntity
 import com.farmerxential.agri.modules.auth.dto.AuthUserProjection
 import com.farmerxential.agri.modules.auth.dto.CurrentUserProjection
+import com.farmerxential.agri.modules.auth.dto.FarmerCountByCreatorProjection
 import com.farmerxential.agri.modules.auth.dto.UserStatCountProjection
 import kotlinx.coroutines.flow.Flow
 import org.springframework.data.r2dbc.repository.Query
@@ -129,6 +130,29 @@ interface UserR2dbcRepository : CoroutineCrudRepository<UserEntity, UUID> {
     """
     )
     fun getUserStats(tenantId: UUID): Flow<UserStatCountProjection>
+
+    /**
+     * How many farmers each person in the tenant registered, in one grouped query.
+     *
+     * The alternative — a count per worker inside the report's `map` — is the N+1 that use case
+     * already carries once for specialties, and this would have grown with the directory too.
+     *
+     * Filtered to the FARMER role rather than counting every row a person created. Non-admins can
+     * only create farmers, so for an extension worker the filter changes nothing; for an admin who
+     * also creates staff it is the difference between "farmers registered" and "user rows touched".
+     * Rows with no creator (seeded or self-registered) are no one's and are excluded.
+     */
+    @Query(
+        """
+        SELECT u.created_by AS created_by, count(*)::bigint AS cnt
+        FROM users u
+        JOIN user_roles ur ON ur.user_id = u.id
+        JOIN roles r ON r.id = ur.role_id AND r.name = 'FARMER'
+        WHERE u.tenant_id = :tenantId AND u.created_by IS NOT NULL
+        GROUP BY u.created_by
+    """
+    )
+    fun countFarmersByCreator(tenantId: UUID): Flow<FarmerCountByCreatorProjection>
 
     suspend fun deleteAllByTenantId(tenantId: UUID)
 

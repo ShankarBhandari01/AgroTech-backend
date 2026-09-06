@@ -68,7 +68,7 @@ class FarmServiceProductionTypeTest {
 
     @BeforeEach
     fun setUp() {
-        coEvery { mediaService.promote(any()) } returns null
+        coEvery { mediaService.promote(any(), any(), any()) } returns null
         coEvery { regionRepository.findByName(any()) } returns null
         coEvery { farmRepository.existingCropIds(any()) } answers { firstArg<Collection<UUID>>().toSet() }
         coEvery { farmRepository.existingAnimalTypeIds(any()) } answers { firstArg<Collection<UUID>>().toSet() }

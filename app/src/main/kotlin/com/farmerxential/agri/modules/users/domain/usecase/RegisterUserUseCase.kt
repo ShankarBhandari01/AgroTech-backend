@@ -31,7 +31,9 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
 import java.util.UUID
+import com.farmerxential.agri.modules.media.domain.model.MediaOwner
 import com.farmerxential.agri.modules.media.domain.usecase.MediaService
+import java.util.Locale.getDefault
 
 /**
  * Ports Nest's RegisterUserUseCase: the single entry point that creates a user, assigns their
@@ -123,7 +125,11 @@ class RegisterUserUseCase(
         }
 
         val createdByUuid = request.createdBy?.let {
-            try { UUID.fromString(it) } catch (e: Exception) { null }
+            try {
+                UUID.fromString(it)
+            } catch (e: Exception) {
+                null
+            }
         }
 
         val roles = request.roles.ifEmpty { listOf(RoleEnum.FARMER.name) }
@@ -134,7 +140,7 @@ class RegisterUserUseCase(
                 tenantId = tenantUuid,
                 firstName = request.firstName,
                 lastName = request.lastName,
-                email = request.email.lowercase(),
+                email = request.email.lowercase(getDefault()),
                 phone = request.phone,
                 address = request.address,
                 state = request.state,
@@ -150,7 +156,9 @@ class RegisterUserUseCase(
         )
         val userId = newUser.id!!
         // Adopt the staged user-level profile-picture upload (no-op for a blank value / legacy URL).
-        mediaService.promote(request.profilePicture)
+        // Attributed to the user it depicts, which is what lets the authenticity check notice the
+        // same portrait turning up on a second person.
+        mediaService.promote(request.profilePicture, MediaOwner.USER, userId)
 
         roles.forEach { roleName -> assignRole(tenantUuid, userId, roleName) }
 
@@ -203,7 +211,13 @@ class RegisterUserUseCase(
         }
     }
 
-    private suspend fun createFarmerProfile(tenantId: UUID, userId: UUID, profile: Any, createdByUuid: UUID?, newRegistration: Boolean = true) {
+    private suspend fun createFarmerProfile(
+        tenantId: UUID,
+        userId: UUID,
+        profile: Any,
+        createdByUuid: UUID?,
+        newRegistration: Boolean = true
+    ) {
         val fields = objectMapper.convertValue(profile, UpdateFarmerProfileRequest::class.java)
         val violations = validator.validate(fields)
         if (violations.isNotEmpty()) {

@@ -67,7 +67,7 @@ class RegisterUserUseCaseTest {
         eventPublisher = mockk(relaxed = true)
         referenceNumberService = mockk()
         coEvery { farmService.saveFarmsForFarmer(any(), any(), any()) } returns emptyList()
-        coEvery { mediaService.promote(any()) } returns null
+        coEvery { mediaService.promote(any(), any(), any()) } returns null
         coEvery { referenceNumberService.generate(any(), any()) } returns "FX-FRM-000001"
 
         useCase = RegisterUserUseCase(

@@ -85,7 +85,7 @@ class RegisterFishFarmerTest {
         mediaService = mockk()
 
         coEvery { farmService.saveFarmsForFarmer(any(), any(), any()) } returns emptyList()
-        coEvery { mediaService.promote(any()) } returns null
+        coEvery { mediaService.promote(any(), any(), any()) } returns null
 
         useCase = RegisterUserUseCase(
             userRepository, roleRepository, tenantResolver, tenantDirectory,

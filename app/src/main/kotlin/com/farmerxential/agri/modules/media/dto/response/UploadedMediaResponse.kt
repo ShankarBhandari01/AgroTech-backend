@@ -10,6 +10,8 @@ data class UploadedMediaResponse(
     val key: String,
     val contentType: String,
     val sizeBytes: Long,
+    /** Which document this is, when the upload was a VERIFICATION_DOCUMENT. Null for a photograph. */
+    val documentType: String? = null,
     val exifLat: Double?,
     val exifLng: Double?,
     val hasGps: Boolean,

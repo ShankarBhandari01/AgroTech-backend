@@ -18,7 +18,12 @@ class FarmerReviewServiceTest {
 
     private val workerId = UUID.randomUUID()
     private val port: FarmerReviewRepositoryPort = mockk()
-    private val service = FarmerReviewServiceImpl(port)
+
+    // Relaxed: the photo verdict is an enrichment on top of the page, and these tests are about
+    // the page. PhotoAuthenticityUseCaseTest covers what goes into a verdict.
+    private val media: com.farmerxential.agri.modules.media.domain.port.UploadedMediaRepositoryPort =
+        mockk(relaxed = true)
+    private val service = FarmerReviewServiceImpl(port, media)
 
     private fun request(status: String) = FarmerReviewRequest(
         id = UUID.randomUUID(), tenantId = UUID.randomUUID(), farmerId = UUID.randomUUID(),

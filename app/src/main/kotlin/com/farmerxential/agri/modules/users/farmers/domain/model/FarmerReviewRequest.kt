@@ -25,5 +25,14 @@ data class FarmerReviewRequest(
     val reviewedBy: UUID?,
     val reviewedAt: OffsetDateTime?,
     val createdAt: OffsetDateTime,
-    val updatedAt: OffsetDateTime
+    val updatedAt: OffsetDateTime,
+    /**
+     * The worst photo-authenticity verdict on any photo of this farmer, and why (V53).
+     *
+     * Carried on the review request because this is the screen where somebody decides — a flag
+     * raised at upload and stored where only a query can find it is a flag nobody acts on. Null
+     * means no photo, or none checked yet; it is NOT a clean bill of health.
+     */
+    val photoAuthenticity: String? = null,
+    val photoAuthenticityReasons: List<String> = emptyList()
 )

@@ -7,6 +7,7 @@ import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
 import com.farmerxential.agri.modules.users.farms.domain.model.Farm
 import com.farmerxential.agri.modules.users.farms.domain.model.ProductionType
 import com.farmerxential.agri.modules.users.farms.domain.port.FarmRepositoryPort
+import com.farmerxential.agri.modules.media.domain.model.MediaOwner
 import com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
 import com.farmerxential.agri.modules.users.farms.dto.request.FarmRequest
 import com.farmerxential.agri.modules.users.farms.dto.response.FarmResponse
@@ -36,8 +37,11 @@ class FarmServiceImpl(
      * boundary was drawn (unknown), true/false otherwise. A farmPhoto that isn't an upload key (e.g. a
      * legacy URL) simply promotes to nothing and yields nulls, keeping old data working.
      */
-    private suspend fun resolvePhotoVerification(req: FarmRequest): Triple<Double?, Double?, Boolean?> {
-        val media = mediaService.promote(req.farmPhoto) ?: return Triple(null, null, null)
+    private suspend fun resolvePhotoVerification(req: FarmRequest, farmerProfileId: UUID): Triple<Double?, Double?, Boolean?> {
+        // Attributed to the FARMER, not the plot — see MediaOwner. A farm photo reused across two
+        // farmers is the fraud; the same photo on two of one farmer's own fields is not.
+        val media = mediaService.promote(req.farmPhoto, MediaOwner.USER, farmerProfileId)
+            ?: return Triple(null, null, null)
         val lat = media.exifLat
         val lng = media.exifLng
         if (lat == null || lng == null) return Triple(null, null, null)
@@ -171,7 +175,7 @@ class FarmServiceImpl(
 
         return typed.map { (req, productionType) ->
         val existingId = req.id?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        val (photoLat, photoLng, photoVerified) = resolvePhotoVerification(req)
+        val (photoLat, photoLng, photoVerified) = resolvePhotoVerification(req, farmerProfileId)
         val farm = Farm(
             id = existingId,
             farmerProfileId = farmerProfileId,

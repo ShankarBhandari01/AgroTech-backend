@@ -44,6 +44,7 @@ import com.farmerxential.agri.modules.auth.domain.model.InviteTokenPurpose
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
+import com.farmerxential.agri.modules.media.domain.model.MediaOwner
 import com.farmerxential.agri.modules.media.domain.usecase.MediaService
 import com.farmerxential.agri.core.observability.auditDiff
 
@@ -337,7 +338,7 @@ class UsersServiceImpl(
         }
 
         // A changed avatar comes in as a new upload key — adopt it so the GC sweep won't reclaim it.
-        if (request.profilePicture != null) mediaService.promote(request.profilePicture)
+        if (request.profilePicture != null) mediaService.promote(request.profilePicture, MediaOwner.USER, userId)
         val updated = user.copy(
             firstName = request.firstName ?: user.firstName,
             lastName = request.lastName ?: user.lastName,

@@ -20,7 +20,10 @@ class MediaServiceRetainTest {
 
     private val storage: FileStoragePort = mockk(relaxed = true)
     private val repo: UploadedMediaRepositoryPort = mockk(relaxed = true)
-    private val service = MediaService(storage, repo, mockk<TenantResolver>(relaxed = true), FileStorageProperties())
+    private val service = MediaService(
+        storage, repo, mockk<TenantResolver>(relaxed = true), FileStorageProperties(),
+        mockk(relaxed = true), com.fasterxml.jackson.databind.ObjectMapper()
+    )
 
     @Test
     fun `retain forwards the distinct non-blank keys`() = runTest {

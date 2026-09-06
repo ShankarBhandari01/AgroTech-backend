@@ -39,7 +39,7 @@ class PermissionCheckerImpl(
         val userId = jwt?.subject?.let {
             try {
                 UUID.fromString(it)
-            } catch (e: IllegalArgumentException) {
+            } catch (_: IllegalArgumentException) {
                 null
             }
         } ?: return Mono.just(false)

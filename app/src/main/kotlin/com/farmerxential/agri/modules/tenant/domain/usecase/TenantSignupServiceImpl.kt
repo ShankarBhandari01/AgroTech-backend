@@ -14,6 +14,7 @@ import com.farmerxential.agri.contracts.tenant.TenantSignupRequest
 import com.farmerxential.agri.contracts.tenant.TenantSignupResponse
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import java.util.Locale.getDefault
 
 /**
  * Public, unauthenticated organisation sign-up.
@@ -68,11 +69,12 @@ class TenantSignupServiceImpl(
         // PLATFORM is the tenant type that owns the whole system. Letting a public form choose it
         // would let anyone self-register as the platform.
         val type = if (request.type == TenantType.PLATFORM) TenantType.COMPANY else request.type
+        if (request.organisationEmail.isNullOrBlank()) throw IllegalArgumentException("Email is required")
 
         val tenant = tenantManagementService.signupTenant(
             name = request.organisationName.trim(),
             type = type,
-            email = request.organisationEmail,
+            email = request.organisationEmail!!.lowercase(getDefault()),
             location = request.location
         )
         val tenantId = tenant.id ?: throw IllegalStateException("Tenant was created without an id")
@@ -121,7 +123,7 @@ class TenantSignupServiceImpl(
             organisationName = tenant.name,
             status = tenant.status.name,
             message = "Your organisation has been registered and is awaiting approval. " +
-                "You will be able to sign in once it has been approved."
+                    "You will be able to sign in once it has been approved."
         )
     }
 }

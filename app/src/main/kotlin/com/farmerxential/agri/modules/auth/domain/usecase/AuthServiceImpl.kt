@@ -67,7 +67,7 @@ class AuthServiceImpl(
             )
         }
 
-        val user = userRepository.authenticateUser(tenantUuid, request.email)
+        val user = userRepository.authenticateUser(tenantUuid, request.email.lowercase(getDefault()))
         if (user == null) {
             // Unknown email: no user to attribute, but the attempt is still worth keeping — a burst
             // of these from one IP is the signal you want.

@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.util.UUID
 import com.farmerxential.agri.modules.media.domain.usecase.MediaService
+import com.farmerxential.agri.modules.media.domain.model.MediaOwner
 
 class RegisterUserUseCaseTest {
 
@@ -44,7 +45,7 @@ class RegisterUserUseCaseTest {
     private lateinit var officeUserProfileRepository: OfficeUserProfileRepositoryPort
     private lateinit var predictionService: PredictionService
     private lateinit var farmService: FarmService
-    private lateinit var mediaService: com.farmerxential.agri.modules.media.domain.usecase.MediaService
+    private lateinit var mediaService: MediaService
     private lateinit var eventPublisher: org.springframework.context.ApplicationEventPublisher
     private lateinit var referenceNumberService: com.farmerxential.agri.modules.auth.domain.usecase.ReferenceNumberService
     private lateinit var useCase: RegisterUserUseCase
@@ -124,7 +125,7 @@ class RegisterUserUseCaseTest {
     }
 
     @Test
-    fun `execute creates a FARMER profile and enqueues a prediction`() = runTest {
+    fun `execute creates a FARMER profile but holds the prediction until approval`() = runTest {
         // Arrange
         val userId = UUID.randomUUID()
         val roleId = UUID.randomUUID()
@@ -160,7 +161,10 @@ class RegisterUserUseCaseTest {
         assertEquals(userId, result.id)
         coVerify(exactly = 1) { roleRepository.assignUserRole(userId, roleId) }
         coVerify(exactly = 1) { farmerRepository.create(any()) }
-        coVerify(exactly = 1) { predictionService.enqueueFarmerPrediction(tenantId.toString(), userId) }
+        // Not scored while PENDING: an unverified farmer's risk score would be computed from
+        // details nobody has checked, and shown next to farmers whose details were. The approval
+        // path below is what releases it.
+        coVerify(exactly = 0) { predictionService.enqueueFarmerPrediction(any(), any()) }
     }
 
     @Test
@@ -191,10 +195,13 @@ class RegisterUserUseCaseTest {
 
         // Assert
         assertEquals("APPROVED", savedSlot.last().verificationStatus)
+        // The other side of the gate asserted above: approval is what releases the farmer to the
+        // scorer, so this is the only registration path that enqueues one.
+        coVerify(exactly = 1) { predictionService.enqueueFarmerPrediction(tenantId.toString(), userId) }
     }
 
     @Test
-    fun `execute creates an EXTENSION_WORKER profile with regionId and active_cases`() = runTest {
+    fun `execute creates an EXTENSION_WORKER profile with regionId and ignores active_cases`() = runTest {
         // Arrange
         val userId = UUID.randomUUID()
         val regionId = UUID.randomUUID()
@@ -223,7 +230,11 @@ class RegisterUserUseCaseTest {
 
         // Assert
         assertEquals(regionId, savedWorkerSlot.last().regionId)
-        assertEquals(7, savedWorkerSlot.last().activeCases)
+        // activeCases is NOT taken from the request any more. It was a hand-maintained integer that
+        // nothing incremented — the workers report read it and drew zeros, and now counts farmers
+        // registered instead. The request field is still accepted (7 above) and deliberately ignored,
+        // so an old client cannot write a number that will never again be true.
+        assertEquals(0, savedWorkerSlot.last().activeCases)
     }
 
     @Test
@@ -249,6 +260,45 @@ class RegisterUserUseCaseTest {
         // Assert
         assertEquals(userId, result.id)
         coVerify(exactly = 0) { roleRepository.assignUserRole(any(), any()) }
+    }
+
+    @Test
+    fun `execute adopts the verification documents a registration names`() = runTest {
+        // Arrange — the ordinary pending-farmer path, as in the FARMER profile test above.
+        val userId = UUID.randomUUID()
+        val newUser = User(
+            id = userId, tenantId = tenantId, firstName = "Musa", lastName = "Bello",
+            email = "musa@example.com", phone = "777", passwordHash = "hashed"
+        )
+        coEvery { userRepository.save(any()) } returns newUser
+        coEvery { userRepository.findById(userId) } returns newUser
+        coEvery { userRepository.saveChanged(any(), any()) } answers { secondArg() }
+        coEvery { roleRepository.findByTenantIdAndName(any(), RoleEnum.FARMER.name) } returns
+            Role(id = UUID.randomUUID(), tenantId = tenantId, name = "FARMER")
+        coEvery { roleRepository.assignUserRole(any(), any()) } returns Unit
+        coEvery { tenantDirectory.policyFor(tenantId) } returns TenantPolicy(autoApproveFarmers = false, sessionTimeoutMins = 60)
+        coEvery { farmerRepository.create(any()) } answers { it.invocation.args[0] as Farmer }
+        coEvery { predictionService.enqueueFarmerPrediction(any(), any()) } returns "job-1"
+
+        // Act — the list a resubmitted form actually sends: the same key twice (the worker
+        // re-attached after a rejection) and a blank one from an empty row.
+        useCase.execute(
+            RegisterUserRequest(
+                firstName = "Musa", lastName = "Bello", email = "musa@example.com", phone = "777",
+                password = "pw", roles = listOf(RoleEnum.FARMER.name),
+                userProfile = UpdateFarmerProfileRequest(
+                    verificationDocuments = listOf("doc-nin", "", "doc-nin", "doc-title")
+                )
+            ),
+            tenantIdHeader
+        )
+
+        // Assert — each named document is attributed to the farmer it is about. Without this the
+        // staging sweep reclaims them a day later and the reviewer opens an empty record.
+        // `exactly = 1` for a key listed twice is the idempotence a resubmit depends on.
+        coVerify(exactly = 1) { mediaService.promote("doc-nin", MediaOwner.USER, userId) }
+        coVerify(exactly = 1) { mediaService.promote("doc-title", MediaOwner.USER, userId) }
+        coVerify(exactly = 0) { mediaService.promote("", any(), any()) }
     }
 
     @Test

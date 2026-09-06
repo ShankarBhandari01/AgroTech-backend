@@ -60,6 +60,7 @@ class UsersServicePasswordResetTest {
             registerUserUseCase = mockk(relaxed = true),
             farmService = mockk(relaxed = true),
             extensionWorkerRepository = mockk(relaxed = true),
+            reviewRequests = mockk(relaxed = true),
             officeUserProfileRepository = mockk(relaxed = true),
             regionRepository = mockk(relaxed = true),
             specialtyRepository = mockk(relaxed = true),

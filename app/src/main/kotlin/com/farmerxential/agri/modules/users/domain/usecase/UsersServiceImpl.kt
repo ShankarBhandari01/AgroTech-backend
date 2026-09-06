@@ -38,6 +38,7 @@ import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.toList
+import com.farmerxential.agri.core.notifications.UserAccountStatusChanged
 import com.farmerxential.agri.core.notifications.UserInvited
 import com.farmerxential.agri.core.security.CurrentUserContext
 import com.farmerxential.agri.modules.auth.domain.model.InviteTokenPurpose
@@ -46,6 +47,8 @@ import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 import com.farmerxential.agri.modules.media.domain.model.MediaOwner
 import com.farmerxential.agri.modules.media.domain.usecase.MediaService
+import com.farmerxential.agri.modules.users.domain.displayNamesByIds
+import com.farmerxential.agri.modules.users.domain.displayNameOf
 import com.farmerxential.agri.core.observability.auditDiff
 
 /**
@@ -63,6 +66,7 @@ class UsersServiceImpl(
     private val tenantSettingsRepository: TenantSettingsRepositoryPort,
     private val tenantResolver: TenantResolver,
     private val registerUserUseCase: RegisterUserUseCase,
+    private val reviewRequests: com.farmerxential.agri.modules.users.farmers.domain.port.FarmerReviewRepositoryPort,
     private val farmService: FarmService,
     private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
     private val officeUserProfileRepository: OfficeUserProfileRepositoryPort,
@@ -70,7 +74,7 @@ class UsersServiceImpl(
     private val specialtyRepository: SpecialtyRepositoryPort,
     private val permissionChecker: com.farmerxential.agri.core.security.PermissionChecker,
     private val deviceSessionService: com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionService,
-    private val mediaService: com.farmerxential.agri.modules.media.domain.usecase.MediaService,
+    private val mediaService: MediaService,
     private val inviteTokenService: com.farmerxential.agri.modules.auth.domain.usecase.InviteTokenService,
     private val tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort,
     private val notificationDispatcher: com.farmerxential.agri.core.notifications.NotificationDispatcher,
@@ -175,12 +179,17 @@ class UsersServiceImpl(
             }
         }
 
+        // Batched exactly like the roles above: one query for whoever registered anybody on this
+        // page, rather than a lookup per row.
+        val creatorNames = userRepository.displayNamesByIds(data.map { it.createdBy })
+
         val enriched = data.map { user ->
             AdminUserResponse.from(
                 user,
                 rolesByUser[user.id] ?: emptyList(),
                 farmerSummary = user.id?.let { farmerSummaries[it] },
-                workerSummary = user.id?.let { workerSummaries[it] }
+                workerSummary = user.id?.let { workerSummaries[it] },
+                createdByName = user.createdBy?.let { creatorNames[it] }
             )
         }
         return PagedResponse(enriched, page, limit, total)
@@ -246,13 +255,59 @@ class UsersServiceImpl(
             )
         }
 
+        // The review lookup is asked only for a farmer: farmer_review_requests holds no row for a
+        // worker or an office user, so for them it would be a guaranteed miss on every profile open.
+        val reviewedByName = farmerEntity?.let { userRepository.displayNameOf(reviewRequests.findLatestByFarmer(userId)?.reviewedBy) }
+
+        // Farm pictures DO ship: FarmResponse.farmPhoto (plus photoLat/photoLng/photoVerified) rides
+        // in `farmer.farms[]`, which farmService.listFarmsForFarmer built above. A farm photo belongs
+        // to a plot, not to the person, so there is no second copy to add at this level.
+        //
+        // Verification documents are deliberately NOT inlined. This endpoint needs users:read, while
+        // GET /files/documents/{userId} is gated on farmers:review — somebody's NIN slip and land
+        // title are a narrower privilege than their profile. Returning them here would hand every
+        // caller of this endpoint the identity papers the separate route exists to protect, so the
+        // gate would be widened by accident rather than by decision.
         return UserDetailResponse(
             id = user.id, firstName = user.firstName, lastName = user.lastName, email = user.email,
             phone = user.phone, address = user.address, state = user.state, lga = user.lga,
             profilePicture = user.profilePicture, referenceNo = user.referenceNo, status = user.status,
-            roles = roles, farmer = farmer, extensionWorker = extension, officeProfile = office,
+            roles = roles, createdByName = userRepository.displayNameOf(user.createdBy), reviewedByName = reviewedByName,
+            farmer = farmer, extensionWorker = extension, officeProfile = office,
         )
     }
+
+
+    /**
+     * Notifies the account's creator that its status changed.
+     *
+     * Silent in three cases, each on purpose: nobody created this user (a self-registration has no
+     * one to tell), the status did not actually change (a PATCH that re-sends the current value is
+     * not an event), and the creator is the person making the change — an admin does not need to be
+     * told about the button they just pressed.
+     */
+    private suspend fun notifyCreatorOfStatusChange(before: User, after: User) {
+        val creatorId = after.createdBy ?: return
+        if (before.status == after.status) return
+        if (creatorId == CurrentUserContext.getOrNull()?.userId) return
+        val userId = after.id ?: return
+
+        runCatching {
+            notificationDispatcher.dispatch(
+                UserAccountStatusChanged(
+                    tenantId = after.tenantId,
+                    userId = userId,
+                    userName = listOf(after.firstName, after.lastName).joinToString(" ").trim()
+                        .ifBlank { "A user you registered" },
+                    status = after.status,
+                    creatorId = creatorId
+                )
+            )
+        }.onFailure {
+            logger.warn("Could not notify creator $creatorId that user $userId became ${after.status}", it)
+        }
+    }
+
 
     override suspend fun createUser(
         tenantIdHeader: String,
@@ -338,7 +393,9 @@ class UsersServiceImpl(
         }
 
         // A changed avatar comes in as a new upload key — adopt it so the GC sweep won't reclaim it.
-        if (request.profilePicture != null) mediaService.promote(request.profilePicture, MediaOwner.USER, userId)
+        if (request.profilePicture != null)
+            mediaService.promote(request.profilePicture, MediaOwner.USER, userId)
+
         val updated = user.copy(
             firstName = request.firstName ?: user.firstName,
             lastName = request.lastName ?: user.lastName,
@@ -422,6 +479,11 @@ class UsersServiceImpl(
                 } else {
                     profileReq.verificationStatus ?: existingFarmer.verificationStatus
                 }
+
+                // Same adoption as at registration: documents added or replaced during an edit —
+                // which is exactly what a farmer corrects after a rejection — must be claimed, or
+                // the staging sweep takes them a day later.
+                registerUserUseCase.adoptDocuments(profileReq.verificationDocuments, userId)
 
                 farmerRepository.update(
                     existingFarmer.copy(
@@ -518,6 +580,16 @@ class UsersServiceImpl(
             // Disabling an account is one of the few actions someone comes to the audit log
             // specifically to find, so it gets its own verb rather than reading as a generic update.
             auditUser(saved, "STATUS_CHANGE", auditDiff(user, saved, mapOf("status" to { u: User -> u.status })))
+
+            // Tell whoever registered this person that their account changed hands under them.
+            //
+            // Dispatched here rather than from the controller — the rule about publishing from
+            // OUTSIDE the transactional method exists because a reactive AFTER_COMMIT hook never
+            // fires, and this method is deliberately NOT @Transactional: saveChanged has already
+            // committed by the time this line runs, so there is no rollback that could un-say it.
+            //
+            // Best-effort: disabling an account must not fail because the notification did.
+            notifyCreatorOfStatusChange(user, saved)
         }
     }
     @Transactional

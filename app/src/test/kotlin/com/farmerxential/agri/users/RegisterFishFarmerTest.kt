@@ -140,6 +140,13 @@ class RegisterFishFarmerTest {
 
     @Test
     fun `a farmer whose only unit is a pond still reaches the scorer`() = runTest {
+        // Auto-approved for this case only. Scoring is gated on APPROVED in RegisterUserUseCase, and
+        // the claim under test is that the PRODUCTION TYPE does not decide who gets scored — not
+        // that a pending farmer does. Leaving the setUp policy in place would test the gate instead,
+        // which the staging-gate case above already covers.
+        coEvery { tenantDirectory.policyFor(tenantId) } returns
+            TenantPolicy(autoApproveFarmers = true, sessionTimeoutMins = 60)
+
         register()
 
         // The line that makes "one system, multiple farming types" true rather than aspirational.

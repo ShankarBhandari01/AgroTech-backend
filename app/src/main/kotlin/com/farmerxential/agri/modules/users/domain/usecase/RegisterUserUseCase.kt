@@ -21,6 +21,7 @@ import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerReviewRepo
 import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerProfileRequest
 import com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
 import com.farmerxential.agri.contracts.prediction.FarmerPredictionQueue
+import com.farmerxential.agri.core.events.FarmerPendingReviewEvent
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
 import com.farmerxential.agri.modules.users.officeusers.domain.port.OfficeUserProfileRepositoryPort
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -31,8 +32,8 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
 import java.util.UUID
+import com.farmerxential.agri.core.security.CurrentUserContext
 import com.farmerxential.agri.modules.media.domain.model.MediaOwner
-import com.farmerxential.agri.modules.media.domain.usecase.MediaService
 import java.util.Locale.getDefault
 
 /**
@@ -123,14 +124,26 @@ class RegisterUserUseCase(
         if (userRepository.findByTenantIdAndPhone(tenantUuid, request.phone) != null) {
             throw IllegalArgumentException("Phone number is already in use")
         }
-
-        val createdByUuid = request.createdBy?.let {
-            try {
-                UUID.fromString(it)
-            } catch (e: Exception) {
-                null
+        // Attribution comes from the authenticated caller first, and only falls back to the field
+        // on the request.
+        //
+        // UsersController already overwrites request.createdBy with the JWT subject, so for the
+        // admin path the two agree. Reading the context here is what makes that true for EVERY
+        // caller rather than for the one that remembers: a future endpoint that forgets the copy
+        // would otherwise register farmers attributed to nobody, and `created_by` is not cosmetic —
+        // it becomes submitted_by on the review request, drives the worker's "my submissions"
+        // screen, and is what farmersRegistered counts.
+        //
+        // The fallback is still needed: public tenant signup runs with no security context, and
+        // returns null here exactly as before.
+        val createdByUuid = CurrentUserContext.getOrNull()?.userId
+            ?: request.createdBy?.let {
+                try {
+                    UUID.fromString(it)
+                } catch (_: Exception) {
+                    null
+                }
             }
-        }
 
         val roles = request.roles.ifEmpty { listOf(RoleEnum.FARMER.name) }
         // Memorable per-user reference number, allocated inside this transaction (null for guests).
@@ -223,6 +236,12 @@ class RegisterUserUseCase(
         if (violations.isNotEmpty()) {
             throw ConstraintViolationException(violations)
         }
+
+        // Adopt the verification documents this registration named, attributed to the farmer they
+        // are about. Without this they stay staged and the sweep deletes them 24 hours later —
+        // the reviewer opens the record and the NIN slip is gone.
+        adoptDocuments(fields.verificationDocuments, userId)
+
         var autoApprove = tenantDirectory.policyFor(tenantId)?.autoApproveFarmers ?: false
         if (!autoApprove && createdByUuid != null) {
             // roles table stores bare names (ADMIN/SUPER_ADMIN/OWNER); the ROLE_ prefix only exists on
@@ -261,7 +280,9 @@ class RegisterUserUseCase(
         }
 
         try {
-            predictionQueue.enqueueFarmerPrediction(tenantId.toString(), savedFarmer.userId)
+            if (savedFarmer.verificationStatus == FarmerVerificationStatus.APPROVED.name) {
+                predictionQueue.enqueueFarmerPrediction(tenantId.toString(), savedFarmer.userId)
+            }
         } catch (e: Exception) {
             logger.error("Failed to enqueue vulnerability prediction for farmer ${savedFarmer.userId}", e)
         }
@@ -271,7 +292,9 @@ class RegisterUserUseCase(
         // Only for a NEW registration: never downgrade an existing (possibly active, multi-role) account
         // just because a farmer profile was added to it during an edit.
         if (!autoApprove && newRegistration) {
-            userRepository.findById(userId)?.let { userRepository.saveChanged(it, it.copy(status = "disabled")) }
+            userRepository.findById(userId)?.let {
+                userRepository.saveChanged(it, it.copy(status = "disabled"))
+            }
         }
 
         // A farmer that wasn't auto-approved needs admin review — put them in the queue, and publish
@@ -288,16 +311,46 @@ class RegisterUserUseCase(
 
             try {
                 val name = userRepository.findById(userId)?.let { "${it.firstName} ${it.lastName}".trim() }
+                // Resolved here, not in the listener: this is the same id just written as
+                // submitted_by above, so the notification and the review row can never name
+                // different people. One extra point lookup, only on the pending path.
+                val submitterName = createdByUuid
+                    ?.let { userRepository.findById(it) }
+                    ?.let { "${it.firstName} ${it.lastName}".trim() }
+                    ?.takeIf { it.isNotBlank() }
+                // The listener turns this into TWO notifications: the reviewers' queue alert, and —
+                // when somebody actually submitted this farmer — a note to that person that their
+                // registration is now waiting. Publishing one event rather than two keeps the pair
+                // from drifting apart.
                 eventPublisher.publishEvent(
-                    com.farmerxential.agri.core.events.FarmerPendingReviewEvent(
+                    FarmerPendingReviewEvent(
                         farmerId = savedFarmer.userId.toString(),
                         tenantId = tenantId.toString(),
-                        farmerName = name?.takeIf { it.isNotBlank() } ?: "New farmer"
+                        farmerName = name?.takeIf { it.isNotBlank() } ?: "New farmer",
+                        submittedById = createdByUuid?.toString(),
+                        submittedByName = submitterName
                     )
                 )
             } catch (e: Exception) {
                 logger.error("Failed to publish FarmerPendingReviewEvent for ${savedFarmer.userId}", e)
             }
+        }
+    }
+
+    /**
+     * Promotes each named document onto [userId].
+     *
+     * Public so the edit path can reuse it — a farmer whose documents are added later, or replaced
+     * after a rejection, goes through the same adoption as one registered with them.
+     *
+     * A key that is blank, unknown, or already somebody else's simply promotes to nothing:
+     * MediaService.promote returns null for an unknown key rather than raising, which is what keeps
+     * a resubmitted form idempotent. Each promotion also runs the authenticity check, so a NIN slip
+     * already attached to another farmer is flagged here.
+     */
+    suspend fun adoptDocuments(keys: List<String>?, userId: UUID) {
+        keys.orEmpty().filter { it.isNotBlank() }.distinct().forEach { key ->
+            mediaService.promote(key, MediaOwner.USER, userId)
         }
     }
 
@@ -312,7 +365,12 @@ class RegisterUserUseCase(
                 userId = userId,
                 tenantId = tenantId,
                 regionId = fields.regionId,
-                activeCases = fields.activeCases ?: 0
+                // Not read from the request. active_cases was a hand-maintained integer nothing
+                // incremented, which is why the workers report drew zeros off it and now counts
+                // farmers registered instead (see ExtensionWorkerReportItem.farmersRegistered).
+                // The column keeps its default rather than storing a number a client asserted and
+                // nothing else ever updates. The request field is tolerated, and ignored.
+                activeCases = 0
             )
         )
         fields.specialtyIds?.forEach { specialtyId ->

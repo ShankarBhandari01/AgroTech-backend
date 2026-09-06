@@ -1,5 +1,7 @@
 package com.farmerxential.agri.core.cache
 
+import com.fasterxml.jackson.core.type.TypeReference
+import com.fasterxml.jackson.module.kotlin.jacksonTypeRef
 import java.time.Duration
 
 /**
@@ -7,8 +9,13 @@ import java.time.Duration
  * never on the concrete Redis/Redisson adapter — so the backing store can change (Redis, in-memory,
  * a two-tier near-cache) without touching call sites.
  *
- * Prefer the reified [getOrLoad] extension below at call sites; the `Class<T>` overload exists so the
- * adapter can build a typed codec for serialization.
+ * Prefer the reified [getOrLoad] extension below at call sites; the [TypeReference] overload exists
+ * so the adapter can build a typed codec for serialization.
+ *
+ * A [TypeReference] rather than a `Class`, because `T::class.java` for `T = List<Foo>` is the raw
+ * `java.util.List` — the element type is erased, Jackson decodes every element as a LinkedHashMap,
+ * and the unchecked cast back to `List<Foo>` succeeds. The failure then surfaces somewhere else
+ * entirely, as a ClassCastException inside whatever first touches an element.
  */
 interface CacheService {
 
@@ -20,7 +27,7 @@ interface CacheService {
         cacheName: String,
         key: String,
         ttl: Duration,
-        type: Class<T>,
+        type: TypeReference<T>,
         loader: suspend () -> T,
     ): T
 
@@ -37,4 +44,4 @@ suspend inline fun <reified T : Any> CacheService.getOrLoad(
     key: String,
     ttl: Duration,
     noinline loader: suspend () -> T,
-): T = getOrLoad(cacheName, key, ttl, T::class.java, loader)
+): T = getOrLoad(cacheName, key, ttl, jacksonTypeRef<T>(), loader)

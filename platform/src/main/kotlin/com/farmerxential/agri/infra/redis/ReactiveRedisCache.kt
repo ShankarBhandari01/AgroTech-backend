@@ -1,7 +1,9 @@
 package com.farmerxential.agri.infra.redis
 
 import com.farmerxential.agri.core.cache.CacheService
+import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.module.kotlin.jacksonTypeRef
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactor.awaitSingle
 import org.redisson.api.RedissonClient
@@ -40,7 +42,7 @@ class ReactiveRedisCache(
         cacheName: String,
         key: String,
         ttl: Duration,
-        type: Class<T>,
+        type: TypeReference<T>,
         loader: suspend () -> T,
     ): T {
         val cache = redisson.getMapCache<String, T>(cacheName, mapCodec(type, objectMapper))
@@ -58,7 +60,7 @@ class ReactiveRedisCache(
     /** Removes a single entry. Safe no-op if absent. */
     override suspend fun evict(cacheName: String, key: String) {
         // Same codec as [getOrLoad], or the key hashes to different bytes and the removal misses.
-        runCatching { redisson.getMapCache<String, Any>(cacheName, mapCodec(Any::class.java, objectMapper)).fastRemove(key).awaitSingle() }
+        runCatching { redisson.getMapCache<String, Any>(cacheName, mapCodec(jacksonTypeRef<Any>(), objectMapper)).fastRemove(key).awaitSingle() }
             .onFailure { logger.warn("Cache evict failed for {}:{}: {}", cacheName, key, it.message) }
     }
 
@@ -72,10 +74,17 @@ class ReactiveRedisCache(
 /**
  * Codec for an `RMapCache<String, V>`.
  *
- * The two-Class overload is the only one that binds the *map* value type. `TypedJsonJacksonCodec(v,
- * mapper)` looks right and is not: it fills `mapKeyClass`, leaves `mapValueClass` null, and the map
- * value decoder then falls back to untyped Jackson — every read comes back a `LinkedHashMap` and
- * blows up on the caller's cast.
+ * Two separate traps live here, and only the first was closed before.
+ *
+ * The three-argument overload is the only one that binds the *map* value type.
+ * `TypedJsonJacksonCodec(v, mapper)` looks right and is not: it fills `mapKeyClass`, leaves
+ * `mapValueClass` null, and the map value decoder falls back to untyped Jackson.
+ *
+ * And the value type must be a [TypeReference], not a `Class`. A Class cannot express
+ * `List<Foo>` — the best a caller can pass is the raw `java.util.List`, which leaves Jackson with
+ * no element type and decodes every element as a LinkedHashMap. Both mistakes produce the same
+ * symptom, a ClassCastException from a LinkedHashMap at the point of first use, which is why the
+ * Class overload is gone rather than merely discouraged.
  */
-internal fun mapCodec(valueType: Class<*>, mapper: ObjectMapper) =
-    TypedJsonJacksonCodec(String::class.java, valueType, mapper)
+internal fun mapCodec(valueType: TypeReference<*>, mapper: ObjectMapper) =
+    TypedJsonJacksonCodec(jacksonTypeRef<String>(), valueType, mapper)

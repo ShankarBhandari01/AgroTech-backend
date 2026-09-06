@@ -1,5 +1,6 @@
 package com.farmerxential.agri.weather
 
+import com.fasterxml.jackson.core.type.TypeReference
 import com.farmerxential.agri.core.cache.CacheService
 import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.infra.weather.impl.ExternalWeatherApiClientImpl
@@ -25,7 +26,7 @@ class ExternalWeatherApiClientImplTest {
             cacheName: String,
             key: String,
             ttl: Duration,
-            type: Class<T>,
+            type: TypeReference<T>,
             loader: suspend () -> T,
         ): T = throw boom
 

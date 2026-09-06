@@ -1,5 +1,6 @@
 package com.farmerxential.agri.audit
 
+import com.fasterxml.jackson.core.type.TypeReference
 import com.farmerxential.agri.contracts.observability.GeoLocation
 import com.farmerxential.agri.core.cache.CacheService
 import com.farmerxential.agri.core.observability.HttpGeoLocator
@@ -34,7 +35,7 @@ class HttpGeoLocatorTest {
             cacheName: String,
             key: String,
             ttl: Duration,
-            type: Class<T>,
+            type: TypeReference<T>,
             loader: suspend () -> T,
         ): T = stored.getOrPut(key) { loads++; loader() } as T
 

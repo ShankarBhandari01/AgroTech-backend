@@ -2,6 +2,8 @@ package com.farmerxential.agri.core.cache
 
 import com.farmerxential.agri.core.security.TenantContext
 import org.springframework.stereotype.Component
+import com.fasterxml.jackson.core.type.TypeReference
+import com.fasterxml.jackson.module.kotlin.jacksonTypeRef
 import java.time.Duration
 
 /**
@@ -31,7 +33,7 @@ class TenantScopedCache(
         cacheName: String,
         key: String,
         ttl: Duration,
-        type: Class<T>,
+        type: TypeReference<T>,
         loader: suspend () -> T,
     ): T {
         val tenant = TenantContext.currentOrNull() ?: return loader()
@@ -51,4 +53,4 @@ suspend inline fun <reified T : Any> TenantScopedCache.getOrLoad(
     key: String,
     ttl: Duration,
     noinline loader: suspend () -> T,
-): T = getOrLoad(cacheName, key, ttl, T::class.java, loader)
+): T = getOrLoad(cacheName, key, ttl, jacksonTypeRef<T>(), loader)

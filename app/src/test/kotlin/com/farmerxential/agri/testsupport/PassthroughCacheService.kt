@@ -1,6 +1,7 @@
 package com.farmerxential.agri.testsupport
 
 import com.farmerxential.agri.core.cache.CacheService
+import com.fasterxml.jackson.core.type.TypeReference
 import java.time.Duration
 
 /**
@@ -23,7 +24,7 @@ class PassthroughCacheService : CacheService {
         cacheName: String,
         key: String,
         ttl: Duration,
-        type: Class<T>,
+        type: TypeReference<T>,
         loader: suspend () -> T,
     ): T = loader()
 

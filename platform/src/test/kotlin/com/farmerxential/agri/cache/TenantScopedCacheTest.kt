@@ -1,5 +1,7 @@
 package com.farmerxential.agri.cache
 
+import com.fasterxml.jackson.module.kotlin.jacksonTypeRef
+import com.fasterxml.jackson.core.type.TypeReference
 import com.farmerxential.agri.core.cache.CacheService
 import com.farmerxential.agri.core.cache.TenantScopedCache
 import com.farmerxential.agri.core.security.TenantContext
@@ -28,7 +30,7 @@ class TenantScopedCacheTest {
             cacheName: String,
             key: String,
             ttl: Duration,
-            type: Class<T>,
+            type: TypeReference<T>,
             loader: suspend () -> T,
         ): T {
             keys += "$cacheName/$key"
@@ -45,10 +47,10 @@ class TenantScopedCacheTest {
         val cache = TenantScopedCache(delegate)
 
         val a = TenantContext.withTenant("11111111-1111-1111-1111-111111111111") {
-            cache.getOrLoad("dash", "overview", ttl, String::class.java) { "tenant-a-figures" }
+            cache.getOrLoad("dash", "overview", ttl, jacksonTypeRef<String>()) { "tenant-a-figures" }
         }
         val b = TenantContext.withTenant("22222222-2222-2222-2222-222222222222") {
-            cache.getOrLoad("dash", "overview", ttl, String::class.java) { "tenant-b-figures" }
+            cache.getOrLoad("dash", "overview", ttl, jacksonTypeRef<String>()) { "tenant-b-figures" }
         }
 
         // Same caller-supplied key, different stored entries.
@@ -71,7 +73,7 @@ class TenantScopedCacheTest {
 
         repeat(2) {
             TenantContext.withTenant("11111111-1111-1111-1111-111111111111") {
-                cache.getOrLoad("dash", "overview", ttl, String::class.java) { loads++; "figures" }
+                cache.getOrLoad("dash", "overview", ttl, jacksonTypeRef<String>()) { loads++; "figures" }
             }
         }
 
@@ -84,7 +86,7 @@ class TenantScopedCacheTest {
         val cache = TenantScopedCache(delegate)
         var loads = 0
 
-        repeat(2) { cache.getOrLoad("dash", "overview", ttl, String::class.java) { loads++; "figures" } }
+        repeat(2) { cache.getOrLoad("dash", "overview", ttl, jacksonTypeRef<String>()) { loads++; "figures" } }
 
         // A shared "no tenant" bucket is exactly the bucket that would leak, so there isn't one:
         // the loader runs every time and the delegate is never touched.
@@ -99,8 +101,8 @@ class TenantScopedCacheTest {
         val a = "11111111-1111-1111-1111-111111111111"
         val b = "22222222-2222-2222-2222-222222222222"
 
-        TenantContext.withTenant(a) { cache.getOrLoad("dash", "overview", ttl, String::class.java) { "a" } }
-        TenantContext.withTenant(b) { cache.getOrLoad("dash", "overview", ttl, String::class.java) { "b" } }
+        TenantContext.withTenant(a) { cache.getOrLoad("dash", "overview", ttl, jacksonTypeRef<String>()) { "a" } }
+        TenantContext.withTenant(b) { cache.getOrLoad("dash", "overview", ttl, jacksonTypeRef<String>()) { "b" } }
         TenantContext.withTenant(a) { cache.evict("dash", "overview") }
 
         assertEquals(null, delegate.store["dash/$a:overview"])

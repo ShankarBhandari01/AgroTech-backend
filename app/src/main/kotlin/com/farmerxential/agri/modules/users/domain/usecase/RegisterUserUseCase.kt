@@ -17,6 +17,7 @@ import com.farmerxential.agri.modules.users.extensionagents.domain.port.Extensio
 import com.farmerxential.agri.modules.users.extensionagents.dto.request.ExtensionWorkerProfileRequest
 import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
 import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerReviewRepositoryPort
 import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerProfileRequest
 import com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
 import com.farmerxential.agri.contracts.prediction.FarmerPredictionQueue
@@ -46,6 +47,7 @@ class RegisterUserUseCase(
     private val tenantResolver: TenantResolver,
     private val tenantDirectory: TenantDirectory,
     private val farmerRepository: FarmerRepositoryPort,
+    private val reviewRequests: FarmerReviewRepositoryPort,
     private val farmService: FarmService,
     private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
     private val officeUserProfileRepository: OfficeUserProfileRepositoryPort,
@@ -258,10 +260,18 @@ class RegisterUserUseCase(
             userRepository.findById(userId)?.let { userRepository.saveChanged(it, it.copy(status = "disabled")) }
         }
 
-        // A farmer that wasn't auto-approved needs admin review — publish a domain event; the
-        // @EventListener (see PredictionEvents) turns it into a realtime, admin-targeted notification.
+        // A farmer that wasn't auto-approved needs admin review — put them in the queue, and publish
+        // a domain event; the @EventListener (see PredictionEvents) turns it into a realtime,
+        // admin-targeted notification.
         // Skipped for edit-time create-on-role-add (an admin is already acting on the record).
+        //
+        // The queue row is written INSIDE this transaction, unlike the notification: it is the
+        // record that this registration asked for a review, so a rollback must take it with the
+        // farmer it describes. Not wrapped in runCatching for the same reason — a registration that
+        // silently never reaches the queue is worse than one that fails loudly.
         if (!autoApprove && newRegistration) {
+            reviewRequests.open(tenantId = tenantId, farmerId = savedFarmer.userId, submittedBy = createdByUuid)
+
             try {
                 val name = userRepository.findById(userId)?.let { "${it.firstName} ${it.lastName}".trim() }
                 eventPublisher.publishEvent(

@@ -20,5 +20,9 @@ interface FarmerService {
     ): PagedResponse<RankedFarmerResponse>
     
     suspend fun getFarmerByUserId(userId: UUID): Farmer
+    /**
+     * Records the review decision. Telling the worker who submitted the farmer is deliberately NOT
+     * part of this — see NotifyFarmerReviewOutcomeUseCase for why it cannot be.
+     */
     suspend fun updateVerificationStatus(farmerId: UUID, request: UpdateFarmerStatusRequest): Farmer
 }

@@ -89,7 +89,7 @@ class RegisterFishFarmerTest {
 
         useCase = RegisterUserUseCase(
             userRepository, roleRepository, tenantResolver, tenantDirectory,
-            farmerRepository, farmService, extensionWorkerRepository,
+            farmerRepository, mockk(relaxed = true), farmService, extensionWorkerRepository,
             officeUserProfileRepository, predictionService, mediaService,
             mockk(relaxed = true),
             mockk<com.farmerxential.agri.modules.auth.domain.usecase.ReferenceNumberService>().also {

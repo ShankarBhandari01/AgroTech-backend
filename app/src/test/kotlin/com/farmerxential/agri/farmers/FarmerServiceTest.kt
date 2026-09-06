@@ -36,7 +36,7 @@ class FarmerServiceTest {
         registerUserUseCase = mockk()
         userRepository = mockk()
         farmService = mockk()
-        farmerService = FarmerServiceImpl(farmerRepository, tenantResolver, registerUserUseCase, userRepository, farmService, jacksonObjectMapper(), mockk(relaxed = true))
+        farmerService = FarmerServiceImpl(farmerRepository, mockk(relaxed = true), tenantResolver, registerUserUseCase, userRepository, farmService, jacksonObjectMapper(), mockk(relaxed = true))
     }
 
     @Test

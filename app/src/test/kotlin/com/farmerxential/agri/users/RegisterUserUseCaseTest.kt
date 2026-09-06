@@ -72,7 +72,7 @@ class RegisterUserUseCaseTest {
 
         useCase = RegisterUserUseCase(
             userRepository, roleRepository, tenantResolver, tenantDirectory,
-            farmerRepository, farmService, extensionWorkerRepository,
+            farmerRepository, mockk(relaxed = true), farmService, extensionWorkerRepository,
             officeUserProfileRepository, predictionService, mediaService, eventPublisher,
             referenceNumberService,
             jacksonObjectMapper(),

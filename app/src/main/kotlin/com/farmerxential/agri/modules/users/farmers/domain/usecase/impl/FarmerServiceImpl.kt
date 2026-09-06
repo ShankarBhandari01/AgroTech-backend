@@ -2,6 +2,7 @@ package com.farmerxential.agri.modules.users.farmers.domain.usecase.impl
 
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.enums.RoleEnum
+import com.farmerxential.agri.core.security.CurrentUserContext
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.core.utils.paginationOffset
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
@@ -9,6 +10,7 @@ import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
 import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
 import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
 import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerReviewRepositoryPort
 import com.farmerxential.agri.modules.users.farmers.domain.usecase.FarmerService
 import com.farmerxential.agri.modules.users.farmers.dto.response.RankedFarmerResponse
 import com.farmerxential.agri.modules.users.farmers.dto.response.RankedFarmerRow
@@ -34,6 +36,7 @@ import java.util.UUID
 @Service
 class FarmerServiceImpl(
     private val farmerRepository: FarmerRepositoryPort,
+    private val reviewRequests: FarmerReviewRepositoryPort,
     private val tenantResolver: TenantResolver,
     private val registerUserUseCase: RegisterUserUseCase,
     private val userRepository: UserRepositoryPort,
@@ -136,6 +139,19 @@ class FarmerServiceImpl(
             rejectionReason = if (request.status.equals("REJECTED", ignoreCase = true)) request.reason else null
         )
         val saved = farmerRepository.update(updated)
+
+        // Closes the queue entry in the SAME transaction as the profile it decides. Split them and
+        // a rollback leaves a farmer marked APPROVED with a request still sitting in the queue, or
+        // the reverse — and the two screens that read them would disagree with no way to tell which
+        // is right. A replayed decision closes nothing and is a no-op (see closeOpen).
+        reviewRequests.close(
+            farmerId = profile.userId,
+            status = saved.verificationStatus,
+            rejectionReason = saved.rejectionReason,
+            // Null in a background context, which is exactly what the column then means: nobody
+            // recorded. Better than attributing the decision to whoever happens to be handy.
+            reviewedBy = CurrentUserContext.getOrNull()?.userId
+        )
 
         // Keep the account status in lock-step with the verification decision: approving a pending farmer
         // activates the account (it was disabled at registration); rejecting keeps it disabled.

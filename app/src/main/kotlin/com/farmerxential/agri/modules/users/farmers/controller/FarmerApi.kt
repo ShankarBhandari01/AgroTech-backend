@@ -4,7 +4,9 @@ import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.security.Authz
 import com.farmerxential.agri.core.security.CurrentTenant
+import com.farmerxential.agri.core.security.CurrentUser
 import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
+import com.farmerxential.agri.modules.users.farmers.domain.model.FarmerReviewRequest
 import com.farmerxential.agri.modules.users.farmers.dto.response.RankedFarmerResponse
 import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerStatusRequest
 import io.swagger.v3.oas.annotations.Operation
@@ -43,6 +45,26 @@ interface FarmerApi {
         @RequestParam(required = false) minRiskScore: Double? = null,
         @RequestParam(required = false) createdBy: UUID? = null
     ): ApiResponse<PagedResponse<RankedFarmerResponse>>
+
+    @Operation(
+        summary = "List the farmers the caller submitted for verification",
+        description = "Always the CALLER's own submissions — there is no parameter to read another " +
+            "worker's queue. Reviewers see the whole pending queue through " +
+            "GET /farmers/pagination?verificationStatus=PENDING instead."
+    )
+    // Mapped before /{userId} on purpose: "review-requests" would otherwise be parsed as a userId
+    // and 400 on the UUID conversion.
+    @GetMapping("/review-requests")
+    // FARMERS_CREATE, not FARMERS_READ: the people who need this are the ones who can register a
+    // farmer, and it exposes nothing beyond what they submitted themselves.
+    @PreAuthorize(Authz.FARMERS_CREATE)
+    @ResponseStatus(HttpStatus.OK)
+    suspend fun listMyReviewRequests(
+        user: CurrentUser,
+        @RequestParam(required = false) status: String? = null,
+        @RequestParam(defaultValue = "1") page: Int,
+        @RequestParam(defaultValue = "20") limit: Int
+    ): ApiResponse<PagedResponse<FarmerReviewRequest>>
 
     @Operation(summary = "Get farmer by user ID")
     @GetMapping("/{userId}")

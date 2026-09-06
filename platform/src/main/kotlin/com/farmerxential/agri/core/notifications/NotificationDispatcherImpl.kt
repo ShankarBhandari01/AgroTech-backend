@@ -180,7 +180,7 @@ class NotificationDispatcherImpl(
             // to retry a provider that failed transiently — has nothing to do for them. dispatch()
             // treats an empty channel list as success when writesToInbox or a realtime payload is
             // present, rather than as a NO_CHANNEL dead letter.
-            is FarmerPendingReview, is FarmerReviewDecided, is HighRiskFarmerDetected,
+            is FarmerPendingReview, is FarmerSubmittedForReview, is UserAccountStatusChanged, is FarmerReviewDecided, is HighRiskFarmerDetected,
             is PredictionRunning, is PredictionCompleted, is PredictionFailed -> emptyList()
         }
 
@@ -236,7 +236,7 @@ class NotificationDispatcherImpl(
         is PasswordResetRequested -> userId
         // Audience-targeted rather than addressed to one person, so there is no single recipient
         // to resolve an email or phone number from.
-        is FarmerPendingReview, is FarmerReviewDecided, is HighRiskFarmerDetected,
+        is FarmerPendingReview, is FarmerSubmittedForReview, is UserAccountStatusChanged, is FarmerReviewDecided, is HighRiskFarmerDetected,
         is PredictionRunning, is PredictionCompleted, is PredictionFailed -> null
     }
 

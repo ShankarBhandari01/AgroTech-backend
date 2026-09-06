@@ -27,7 +27,7 @@ class NotificationTemplates(
             is PasswordResetRequested -> renderPasswordReset(event, channel)
             // Inbox-only events never reach this outbox dispatcher (see NotificationDispatcher);
             // this branch exists only to keep the `when` exhaustive.
-            is FarmerPendingReview, is FarmerReviewDecided, is HighRiskFarmerDetected,
+            is FarmerPendingReview, is FarmerSubmittedForReview, is UserAccountStatusChanged, is FarmerReviewDecided, is HighRiskFarmerDetected,
             is PredictionRunning, is PredictionCompleted, is PredictionFailed ->
                 RenderedMessage(subject = event.inboxTitle, body = event.inboxBody)
         }

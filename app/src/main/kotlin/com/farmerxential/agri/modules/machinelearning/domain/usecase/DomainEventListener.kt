@@ -2,6 +2,7 @@ package com.farmerxential.agri.modules.machinelearning.domain.usecase
 
 import com.farmerxential.agri.core.events.HighRiskFarmerDetectedEvent
 import com.farmerxential.agri.core.events.FarmerPendingReviewEvent
+import com.farmerxential.agri.core.notifications.FarmerSubmittedForReview
 import com.farmerxential.agri.core.events.PredictionCompletedEvent
 import com.farmerxential.agri.core.events.PredictionFailedEvent
 import com.farmerxential.agri.core.events.PredictionStartedEvent
@@ -186,9 +187,32 @@ class DomainEventListener(
                     FarmerPendingReview(
                         tenantId = tenantUuid,
                         farmerId = farmerUuid,
-                        farmerName = event.farmerName
+                        farmerName = event.farmerName,
+                        submittedByName = event.submittedByName
                     )
                 )
+
+                // The other half: tell the worker who submitted them. Skipped when nobody did —
+                // a self-registration has no submitter waiting on an answer.
+                //
+                // Dispatched inside the same withTenant block because it writes an inbox row too,
+                // and RLS refuses that insert without app.tenant_id on the connection. Failing this
+                // one must not lose the reviewers' alert, so it is guarded separately: the queue
+                // alert is the one that keeps the farmer from being forgotten.
+                event.submittedById?.toUuidOrNull()?.let { workerUuid ->
+                    runCatching {
+                        notificationDispatcher.dispatch(
+                            FarmerSubmittedForReview(
+                                tenantId = tenantUuid,
+                                farmerId = farmerUuid,
+                                farmerName = event.farmerName,
+                                workerId = workerUuid
+                            )
+                        )
+                    }.onFailure {
+                        logger.warn("Could not notify submitter $workerUuid of farmer ${event.farmerId}", it)
+                    }
+                }
             }
         }.onFailure { logger.error("Inbox dispatch failed for pending review ${event.farmerId}", it) }
     }

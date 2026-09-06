@@ -29,5 +29,14 @@ class UserDirectoryService(
         users.findAllByTenantAndRoles(tenantId, roles).toList().mapNotNull { it.toBrief() }
 
     private fun com.farmerxential.agri.modules.auth.domain.model.User.toBrief(): UserBrief? =
-        id?.let { UserBrief(id = it, firstName = firstName, lastName = lastName, email = email, phone = phone) }
+        id?.let {
+            UserBrief(
+                id = it,
+                firstName = firstName,
+                lastName = lastName,
+                email = email,
+                phone = phone,
+                createdBy = createdBy,
+            )
+        }
 }

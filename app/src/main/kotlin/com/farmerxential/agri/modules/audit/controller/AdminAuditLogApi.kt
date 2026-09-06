@@ -3,6 +3,7 @@ package com.farmerxential.agri.modules.audit.controller
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.security.Authz
+import com.farmerxential.agri.core.security.CurrentUser
 import com.farmerxential.agri.modules.audit.domain.model.UserActivityLog
 import com.farmerxential.agri.modules.audit.dto.response.AuditLogResponse
 import io.swagger.v3.oas.annotations.Operation
@@ -13,6 +14,8 @@ import java.util.UUID
 
 @Tag(name = "Admin Audit Logs", description = "System-wide admin audit log filtering and user activity timelines")
 @RequestMapping("/admin-dashboard")
+// Permission-first: holding audit:read is enough to ask. What comes back is scoped in the
+// controller — a caller without users:read sees only the trail of farmers they registered.
 @PreAuthorize(Authz.AUDIT_READ)
 interface AdminAuditLogApi {
 
@@ -31,13 +34,15 @@ interface AdminAuditLogApi {
         @RequestParam(defaultValue = "15") limit: Int,
         @RequestParam(required = false) userId: String?,
         @RequestParam(required = false) actionType: String?,
-        @RequestParam(required = false) entityType: String?
+        @RequestParam(required = false) entityType: String?,
+        user: CurrentUser
     ): ApiResponse<PagedResponse<AuditLogResponse>>
 
     @Operation(summary = "Get activity log timeline for specific user")
     @GetMapping("/users/{userId}/activity")
     suspend fun getUserActivity(
         @PathVariable userId: UUID,
-        @RequestParam(defaultValue = "20") limit: Int
+        @RequestParam(defaultValue = "20") limit: Int,
+        user: CurrentUser
     ): ApiResponse<List<UserActivityLog>>
 }

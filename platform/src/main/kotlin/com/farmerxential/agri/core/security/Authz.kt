@@ -79,7 +79,24 @@ object Authz {
     const val FIELD_TRACKING_READ = CHECK + ADMINS + "', 'field:track')"
 
     // audit & reports
-    const val AUDIT_READ = CHECK + ADMINS + "', 'audit:read', 'reports:read')"
+    // Reading a trail is PERMISSION-FIRST (not role-gated), the same shape as USERS_DIRECTORY_READ,
+    // so an extension worker — or any custom role — granted audit:read can read one with no code
+    // change. It was `check(ADMINS, 'audit:read', 'reports:read')`, and `check` is a CONJUNCTION: it
+    // refuses on the role list before it ever looks at the permissions. Combined with the fact that
+    // no `audit:read` permission row was ever seeded and `reports:read` was granted to nobody, that
+    // made every audit endpoint unreachable for everyone except the `*:*` wildcard holders
+    // (OWNER, SUPER_ADMIN). Even ADMIN got a 403. V51 seeds the permission; this opens the gate.
+    //
+    // This only decides who may ask. AdminAuditLogController decides what they get back: a caller
+    // without users:read is scoped to the trail of farmers they registered themselves.
+    // MUST be a single reactive Mono (see USERS_DIRECTORY_READ note).
+    const val AUDIT_READ =
+        "@permissionChecker.hasAny(authentication, 'audit:read', 'reports:read')"
+
+    // The unscoped, tenant-wide dump and the write path. No createdBy scoping exists on these, so
+    // they keep the original admin conjunction — permission-first here would hand a worker holding
+    // audit:read every row in the tenant, which is the opposite of the point.
+    const val AUDIT_ADMIN = CHECK + ADMINS + "', 'audit:read', 'reports:read')"
     const val REPORTS_READ = CHECK + STAFF + "', 'report:read', 'reports:read')"
     const val DASHBOARD_READ = CHECK + STAFF + "', 'dashboard:read')"
 

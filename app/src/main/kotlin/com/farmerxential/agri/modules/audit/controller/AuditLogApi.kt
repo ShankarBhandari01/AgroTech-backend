@@ -15,7 +15,10 @@ import org.springframework.web.bind.annotation.*
 
 @Tag(name = "Audit Logs", description = "Tenant activity audit logging operations")
 @RequestMapping("/audit-logs")
-@PreAuthorize(Authz.AUDIT_READ)
+// Deliberately NOT the permission-first Authz.AUDIT_READ. `getLogs` returns every row in the tenant
+// with no createdBy scoping, and `recordLog` writes the trail — neither is something an extension
+// worker holding audit:read should reach. The scoped read lives on AdminAuditLogApi.
+@PreAuthorize(Authz.AUDIT_ADMIN)
 interface AuditLogApi {
 
     @Operation(summary = "Get audit logs for tenant")

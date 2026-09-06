@@ -23,4 +23,23 @@ object GeoUtils {
         }
         return inside
     }
+
+    /**
+     * Great-circle distance in metres.
+     *
+     * Haversine rather than the planar approximation [pointInPolygon] uses, because this one is
+     * asked about distances between a photo and a phone that may be a state apart, where treating
+     * a degree of longitude as a fixed length is wrong by hundreds of kilometres. A sphere is still
+     * an approximation of the ellipsoid — good to about 0.5%, which at the scale any caller here
+     * cares about is metres.
+     */
+    fun distanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val earthRadius = 6_371_008.8
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2)
+        return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+    }
 }

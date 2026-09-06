@@ -47,6 +47,16 @@ sealed interface NotificationEvent {
     val audienceRoles: List<String> get() = emptyList()
 
     /**
+     * One person, by id, when the audience is "this user and nobody else" — something a role can
+     * never express. Set, it REPLACES the role fan-out for the inbox and narrows the socket push
+     * to that user's own sessions; null (the default) leaves [audienceRoles] in charge.
+     *
+     * This is the per-user delivery path AdminAudience points at: the answer to "tell the worker
+     * who submitted this farmer, and only them" is an id, not adding their role to a broadcast.
+     */
+    val audienceUserId: UUID? get() = null
+
+    /**
      * The live message for this event, or null if it is not pushed over the socket.
      *
      * Returning the wire type directly keeps each event's realtime shape in one place instead of

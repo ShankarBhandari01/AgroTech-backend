@@ -5,7 +5,7 @@ import com.farmerxential.agri.contracts.identity.UserDirectory
 import com.farmerxential.agri.contracts.notification.InboxEntry
 import com.farmerxential.agri.contracts.notification.NotificationInboxWriter
 import com.farmerxential.agri.core.notifications.FarmerPendingReview
-import com.farmerxential.agri.core.notifications.NotificationDispatcher
+import com.farmerxential.agri.core.notifications.NotificationDispatcherImpl
 import com.farmerxential.agri.core.notifications.UserInvited
 import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxR2dbcRepository
 import com.farmerxential.agri.infra.notifications.outbox.OutboxStatus
@@ -47,7 +47,7 @@ class NotificationDispatcherInboxTest {
         val written = slot<List<InboxEntry>>()
         coEvery { inbox.write(capture(written)) } returns 3
 
-        val dispatcher = NotificationDispatcher(
+        val dispatcher = NotificationDispatcherImpl(
             users = users,
             tenants = mockk(relaxed = true),
             templates = mockk(relaxed = true),
@@ -71,7 +71,7 @@ class NotificationDispatcherInboxTest {
     fun `an event that does not write to the inbox never calls the writer`() = runTest {
         val users: UserDirectory = mockk(relaxed = true)
         val inbox: NotificationInboxWriter = mockk()   // NOT relaxed: any call fails the test
-        val dispatcher = NotificationDispatcher(
+        val dispatcher = NotificationDispatcherImpl(
             users = users,
             tenants = mockk(relaxed = true),
             templates = mockk(relaxed = true),
@@ -102,7 +102,7 @@ class NotificationDispatcherInboxTest {
 
         coEvery { users.findByRolesInTenant(tenantId, event.audienceRoles) } returns emptyList()
 
-        val dispatcher = NotificationDispatcher(
+        val dispatcher = NotificationDispatcherImpl(
             users = users,
             tenants = mockk(relaxed = true),
             templates = mockk(relaxed = true),
@@ -139,7 +139,7 @@ class NotificationDispatcherInboxTest {
             )
         } returns 1L
 
-        val dispatcher = NotificationDispatcher(
+        val dispatcher = NotificationDispatcherImpl(
             users = users,
             tenants = mockk(relaxed = true),
             templates = mockk(relaxed = true),

@@ -249,10 +249,12 @@ class AppNotificationWebSocketHandler(
     private data class Conn(val ctx: SessionCtx, val sink: Sinks.Many<NotificationPayload>) {
         /**
          * Same rule as the filter this replaced: the payload's tenant must match, and an empty or
-         * absent audience means everyone in that tenant.
+         * absent audience means everyone in that tenant. A targetUserId narrows further — ANDed,
+         * so aiming a message at one person can never widen it to everyone holding their role.
          */
         fun accepts(payload: NotificationPayload): Boolean =
             payload.tenantId == ctx.tenantId &&
+                (payload.targetUserId == null || payload.targetUserId == ctx.userId) &&
                 (payload.audienceRoles.isNullOrEmpty() || payload.audienceRoles.any { it in ctx.roles })
     }
 }

@@ -69,11 +69,17 @@ CREATE INDEX IF NOT EXISTS idx_farmer_review_requests_farmer
 -- MUST run before RLS is enabled below. FORCE ROW LEVEL SECURITY applies to the table owner too,
 -- and the migration connection carries no app.tenant_id — so an insert after the ALTER would be
 -- rejected row by row, leaving an empty table and a green migration.
+-- submitted_by is resolved through a LEFT JOIN rather than copied straight from users.created_by,
+-- and that is not defensive tidiness — it is load-bearing. created_by carries no foreign key of its
+-- own, so it has accumulated ids of users who no longer exist (three of them in the development
+-- database, which is how this was found: the straight copy failed the FK on this table and rolled
+-- the whole migration back). A creator who cannot be resolved becomes NULL, which is exactly the
+-- value ON DELETE SET NULL above would have produced had the deletion gone through this table.
 INSERT INTO farmer_review_requests
     (tenant_id, farmer_id, submitted_by, status, rejection_reason, reviewed_at, created_at, updated_at)
 SELECT fp.tenant_id,
        fp.user_id,
-       u.created_by,
+       creator.id,
        fp.verification_status,
        fp.rejection_reason,
        CASE WHEN fp.verification_status = 'PENDING' THEN NULL ELSE fp.updated_at END,
@@ -81,6 +87,7 @@ SELECT fp.tenant_id,
        fp.updated_at
 FROM farmer_profiles fp
 INNER JOIN users u ON u.id = fp.user_id
+LEFT JOIN users creator ON creator.id = u.created_by
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------- row-level security

@@ -11,7 +11,18 @@ import org.springframework.context.annotation.Configuration
 @Configuration
 @ConfigurationProperties(prefix = "app.storage")
 class FileStorageProperties {
+    /**
+     * Which [com.farmerxential.agri.infra.storage.FileStoragePort] implementation runs: `local` or `gcs`.
+     *
+     * Defaults to local so a developer checkout, a test and a CI run all work with no cloud
+     * credentials and no network. Production sets `gcs`, at which point uploads stop living on the
+     * VM's disk — where they neither survive losing the machine nor allow a second one to serve the
+     * same files.
+     */
+    var provider: String = "local"
+
     var local: Local = Local()
+    var gcs: Gcs = Gcs()
     var maxFileSizeBytes: Long = 8_388_608          // 8 MB
     var maxImageDimension: Int = 6000               // px per side — guards decompression bombs
     var allowedContentTypes: List<String> = listOf("image/jpeg", "image/png")
@@ -29,5 +40,17 @@ class FileStorageProperties {
 
     class Local {
         var basePath: String = "./data/uploads"
+    }
+
+    class Gcs {
+        /** Bucket holding both prefixes. Required when provider=gcs. */
+        var bucket: String = ""
+
+        /**
+         * Key prefixes, mirroring the on-disk layout so a key means the same thing in both adapters
+         * and a migration is a copy rather than a rename.
+         */
+        var stagingPrefix: String = "staging/"
+        var permanentPrefix: String = "permanent/"
     }
 }

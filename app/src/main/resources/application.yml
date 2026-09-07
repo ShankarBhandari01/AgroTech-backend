@@ -213,6 +213,12 @@ app:
     # login fails silently without the escape hatch. Drop it the moment nginx has a cert.
     cookie-secure: ${COOKIE_SECURE:true}
   storage:
+    # local | gcs. Local keeps uploads on this machine's disk — fine for development, and the reason
+    # production sets gcs: files on a VM disk neither survive losing the machine nor allow a second
+    # one to serve them.
+    provider: ${STORAGE_PROVIDER:local}
+    gcs:
+      bucket: ${STORAGE_GCS_BUCKET:}
     # Pluggable file storage. `local` writes under base-path; an S3 adapter can replace it via config
     # with no service changes (FileStoragePort). Staged uploads live under base-path/staging until an
     # entity save promotes them to base-path/permanent; a sweep GCs un-promoted staging past the TTL.

@@ -5,14 +5,21 @@
 # the real recovery point was "whenever anyone last thought about it". Custom format (-Fc) so
 # pg_restore can do selective/parallel restores rather than only replaying a plain SQL file.
 #
-# Deliberately NOT clever: no S3, no encryption, no incremental WAL archiving. A dump on the same
-# disk as the database survives the failure that actually happens most (a bad migration, a wrong
-# DELETE, a truncate) and none of the ones that need offsite copies. That gap is stated in the
-# runbook rather than hidden behind a script that looks more thorough than it is.
+# A local dump survives the failure that happens most (a bad migration, a wrong DELETE, a truncate).
+# It survives none of the ones that take the machine with it, which is why the copy below exists:
+# losing the VM used to mean losing the database AND every backup of it in the same instant.
+#
+# Still deliberately not clever: no encryption at rest beyond what the bucket does, no incremental
+# WAL archiving. Offsite is the gap worth closing first; point-in-time recovery is a bigger project
+# and the runbook says so rather than this script pretending otherwise.
 set -euo pipefail
 
 BACKUP_DIR=/opt/agri/backups
 RETENTION_DAYS=14
+
+# Offsite copy. Unset BACKUP_BUCKET and the script behaves exactly as before — local dump, local
+# retention — so a machine without the bucket configured still gets backed up rather than failing.
+BACKUP_BUCKET="${BACKUP_BUCKET:-}"
 CONTAINER=agri-postgres-1
 DB=agrotech
 USER=postgres
@@ -40,5 +47,25 @@ fi
 size=$(du -h "$target" | cut -f1)
 echo "$(date -Is) backup ok: $target ($size)"
 
-# Prune only VERIFIED old dumps. .partial files are left alone so a failed run stays visible.
+# Offsite, and only AFTER the verification above: copying a dump we have not proved readable would
+# fill a bucket with archives that restore no better than the disk we were trying to escape.
+#
+# The VM's own service account authenticates this — no key file on the box. It needs
+# roles/storage.objectCreator on the bucket, nothing wider; a compromised VM should be able to add
+# a backup, never to read or delete the history.
+if [ -n "$BACKUP_BUCKET" ]; then
+  if gcloud storage cp "$target" "gs://$BACKUP_BUCKET/postgres/$(basename "$target")" >/dev/null 2>&1; then
+    echo "$(date -Is) offsite ok: gs://$BACKUP_BUCKET/postgres/$(basename "$target")"
+  else
+    # Loud, but not fatal: the local dump is already taken and verified, and failing the whole job
+    # here would turn a network blip into a night with no backup at all.
+    echo "$(date -Is) WARNING: offsite copy to gs://$BACKUP_BUCKET failed; local dump is intact" >&2
+  fi
+else
+  echo "$(date -Is) WARNING: BACKUP_BUCKET unset — this dump exists only on the machine it backs up" >&2
+fi
+
+# Prune only VERIFIED old dumps, and only LOCALLY. The bucket's own lifecycle rule owns retention
+# offsite — deleting remote history from the machine being protected would hand a compromised or
+# confused VM the ability to erase every copy, which is the failure this whole file exists to avoid.
 find "$BACKUP_DIR" -name 'agrotech-*.dump' -type f -mtime +$RETENTION_DAYS -print -delete

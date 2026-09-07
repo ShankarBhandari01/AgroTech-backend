@@ -4,6 +4,7 @@ import com.farmerxential.agri.infra.storage.FileStoragePort
 import com.farmerxential.agri.core.config.FileStorageProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import java.nio.file.Files
 import java.nio.file.Path
@@ -13,9 +14,14 @@ import java.util.UUID
 /**
  * On-disk [FileStoragePort]: `<base>/staging/<key>` for freshly uploaded files, `<base>/permanent/<key>`
  * once promoted. All filesystem work runs on the IO dispatcher so it never blocks the WebFlux event loop.
- * This is the single-node/dev implementation; an S3 adapter can replace it without touching callers.
+ * The single-node and development implementation. GcsFileStorageAdapter replaces it in production
+ * without touching a single caller — which is what FileStoragePort was for.
+ *
+ * matchIfMissing: with app.storage.provider unset this is what you get, so a fresh checkout, a test
+ * and a CI run all work with no cloud credentials and no network.
  */
 @Component
+@ConditionalOnProperty(name = ["app.storage.provider"], havingValue = "local", matchIfMissing = true)
 class LocalDiskFileStorageAdapter(
     private val props: FileStorageProperties
 ) : FileStoragePort {

@@ -32,26 +32,30 @@ class FarmServiceImpl(
 
     /**
      * Adopt a plot's uploaded photo (if any) and verify its location: promote the staged file, then
-     * check the photo's server-extracted EXIF GPS against the mapped boundary. Returns a triple of
-     * (photoLat, photoLng, verified) — verified is null when the photo carries no GPS or no usable
-     * boundary was drawn (unknown), true/false otherwise. A farmPhoto that isn't an upload key (e.g. a
-     * legacy URL) simply promotes to nothing and yields nulls, keeping old data working.
+     * check the photo's server-extracted EXIF GPS against the mapped boundary.
+     *
+     * Returns the verdict only. The coordinates used to be stored alongside it and are not any more
+     * (V55) — uploaded_media holds them against the same key, and two copies of one fact drift. The
+     * VERDICT is kept because it is not a copy: it records the answer against the boundary as drawn
+     * at capture, which recomputing later against an edited boundary would silently change.
+     *
+     * Null means unknown — no photo, no GPS on it, or no usable boundary drawn — as distinct from
+     * false. A farmPhoto that isn't an upload key (e.g. a legacy URL) promotes to nothing and yields
+     * null, keeping old data working.
      */
-    private suspend fun resolvePhotoVerification(req: FarmRequest, farmerProfileId: UUID): Triple<Double?, Double?, Boolean?> {
+    private suspend fun resolvePhotoVerification(req: FarmRequest, farmerProfileId: UUID): Boolean? {
         // Attributed to the FARMER, not the plot — see MediaOwner. A farm photo reused across two
         // farmers is the fraud; the same photo on two of one farmer's own fields is not.
         val media = mediaService.promote(req.farmPhoto, MediaOwner.USER, farmerProfileId)
-            ?: return Triple(null, null, null)
-        val lat = media.exifLat
-        val lng = media.exifLng
-        if (lat == null || lng == null) return Triple(null, null, null)
+            ?: return null
+        val lat = media.exifLat ?: return null
+        val lng = media.exifLng ?: return null
         val polygon = req.farmCoordinates?.mapNotNull { p ->
             val plat = p["lat"] ?: p["latitude"]
             val plng = p["lng"] ?: p["longitude"]
             if (plat != null && plng != null) plat to plng else null
         } ?: emptyList()
-        val verified = if (polygon.size >= 3) GeoUtils.pointInPolygon(lat, lng, polygon) else null
-        return Triple(lat, lng, verified)
+        return if (polygon.size >= 3) GeoUtils.pointInPolygon(lat, lng, polygon) else null
     }
 
     /**
@@ -72,8 +76,13 @@ class FarmServiceImpl(
         return regionRepository.findByName(candidate)?.id ?: regionRepository.findByName(state)?.id
     }
 
-    override suspend fun listFarmsForFarmer(farmerProfileId: UUID): List<FarmResponse> =
-        farmRepository.findByFarmerProfileId(farmerProfileId).map { FarmResponse.from(it) }.toList()
+    override suspend fun listFarmsForFarmer(farmerProfileId: UUID): List<FarmResponse> {
+        val farms = farmRepository.findByFarmerProfileId(farmerProfileId).toList()
+        // The photo's position comes from the media row it is stored against, not from the farm.
+        // Resolved for the whole set at once so a farmer with several plots costs one pass.
+        val gps = mediaService.gpsFor(farms.mapNotNull { it.farmPhoto })
+        return farms.map { FarmResponse.from(it, it.farmPhoto?.let { key -> gps[key] }) }
+    }
 
     /**
      * Resolve a plot's production type, or refuse the whole request.
@@ -175,7 +184,7 @@ class FarmServiceImpl(
 
         return typed.map { (req, productionType) ->
         val existingId = req.id?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        val (photoLat, photoLng, photoVerified) = resolvePhotoVerification(req, farmerProfileId)
+        val photoVerified = resolvePhotoVerification(req, farmerProfileId)
         val farm = Farm(
             id = existingId,
             farmerProfileId = farmerProfileId,
@@ -189,8 +198,6 @@ class FarmServiceImpl(
             lga = req.lga,
             landTenure = req.landTenure,
             farmPhoto = req.farmPhoto,
-            photoLat = photoLat,
-            photoLng = photoLng,
             photoVerified = photoVerified,
             // JSONB columns: serialize to valid JSON text (adapter wraps as Json.of(...)).
             farmCoordinates = req.farmCoordinates?.let { objectMapper.writeValueAsString(it) },

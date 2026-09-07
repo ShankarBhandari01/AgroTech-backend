@@ -40,7 +40,12 @@ data class FarmResponse(
     val updatedAt: LocalDateTime?
 ) {
     companion object {
-        fun from(farm: Farm): FarmResponse = FarmResponse(
+        /**
+         * [photoGps] is the photo's EXIF position, read from the media row rather than the farm —
+         * farms.photo_lat/photo_lng were dropped in V55 because uploaded_media already held them
+         * against the same key. Null when there is no photo, or it carried no GPS.
+         */
+        fun from(farm: Farm, photoGps: Pair<Double, Double>? = null): FarmResponse = FarmResponse(
             id = farm.id,
             farmerProfileId = farm.farmerProfileId,
             farmSize = farm.farmSize,
@@ -52,8 +57,8 @@ data class FarmResponse(
             lga = farm.lga,
             landTenure = farm.landTenure,
             farmPhoto = farm.farmPhoto,
-            photoLat = farm.photoLat,
-            photoLng = farm.photoLng,
+            photoLat = photoGps?.first,
+            photoLng = photoGps?.second,
             photoVerified = farm.photoVerified,
             farmCoordinates = farm.farmCoordinates,
             productionType = farm.productionType.name,

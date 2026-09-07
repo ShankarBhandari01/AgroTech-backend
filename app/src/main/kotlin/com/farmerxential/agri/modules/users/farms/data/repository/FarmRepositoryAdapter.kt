@@ -203,8 +203,7 @@ class FarmRepositoryAdapter(
     private fun FarmEntity.toDomain() = Farm(
         id = id, farmerProfileId = farmerProfileId, tenantId = tenantId, regionId = regionId, farmSize = farmSize,
         latitude = latitude, longitude = longitude, location = location, state = state, lga = lga,
-        landTenure = landTenure, farmPhoto = farmPhoto, photoLat = photoLat, photoLng = photoLng,
-        photoVerified = photoVerified,
+        landTenure = landTenure, farmPhoto = farmPhoto, photoVerified = photoVerified,
         farmCoordinates = farmCoordinates?.asString(),
         productionType = ProductionType.valueOf(productionType),
         createdAt = createdAt, updatedAt = updatedAt
@@ -213,8 +212,7 @@ class FarmRepositoryAdapter(
     private fun Farm.toEntity() = FarmEntity(
         id = id, farmerProfileId = farmerProfileId, tenantId = tenantId, regionId = regionId, farmSize = farmSize,
         latitude = latitude, longitude = longitude, location = location, state = state, lga = lga,
-        landTenure = landTenure, farmPhoto = farmPhoto, photoLat = photoLat, photoLng = photoLng,
-        photoVerified = photoVerified,
+        landTenure = landTenure, farmPhoto = farmPhoto, photoVerified = photoVerified,
         farmCoordinates = farmCoordinates?.let { Json.of(it) },
         productionType = productionType.name,
         createdAt = createdAt, updatedAt = updatedAt

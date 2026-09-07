@@ -75,4 +75,15 @@ interface MediaService {
      * yet true and may never be.
      */
     suspend fun retain(keys: Collection<String>, until: OffsetDateTime)
+
+    /**
+     * Server-extracted EXIF GPS for the given storage keys, as `key -> (lat, lng)`.
+     *
+     * For callers that REFERENCE a file rather than copying its metadata onto their own row. A farm
+     * stores farm_photo and nothing else about the photo; where it was taken is a property of the
+     * file and is read from here, so the two can never disagree.
+     *
+     * Keys with no GPS, or that do not exist, are simply absent from the map.
+     */
+    suspend fun gpsFor(keys: Collection<String>): Map<String, Pair<Double, Double>>
 }

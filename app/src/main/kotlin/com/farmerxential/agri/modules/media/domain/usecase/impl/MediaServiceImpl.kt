@@ -276,6 +276,19 @@ class MediaServiceImpl(
      * which is a claim that the entity referencing it exists. A draft is precisely the case where it
      * does not yet, and where it may never.
      */
+    override suspend fun gpsFor(keys: Collection<String>): Map<String, Pair<Double, Double>> {
+        val clean = keys.filter { it.isNotBlank() }.toSet()
+        if (clean.isEmpty()) return emptyMap()
+        // ponytail: one findById per key. Callers ask about a single farmer's plots, so this is a
+        // handful of lookups; add a findAllByIds to the port if a list screen ever needs it.
+        return clean.mapNotNull { key ->
+            val media = mediaRepo.findById(key) ?: return@mapNotNull null
+            val lat = media.exifLat ?: return@mapNotNull null
+            val lng = media.exifLng ?: return@mapNotNull null
+            key to (lat to lng)
+        }.toMap()
+    }
+
     override suspend fun retain(keys: Collection<String>, until: OffsetDateTime) {
         val clean = keys.filter { it.isNotBlank() }.toSet()
         if (clean.isEmpty()) return

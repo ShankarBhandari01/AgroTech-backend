@@ -28,8 +28,6 @@ data class Farm(
     val farmPhoto: String? = null,
     // Farm-photo location verification (computed server-side at save from the photo's EXIF GPS vs the
     // mapped boundary). photoVerified is null = unknown (no GPS in photo), false = GPS outside boundary.
-    val photoLat: Double? = null,
-    val photoLng: Double? = null,
     val photoVerified: Boolean? = null,
     val farmCoordinates: String? = null,
     /**

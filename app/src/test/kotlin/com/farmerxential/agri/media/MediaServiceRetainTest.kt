@@ -24,7 +24,8 @@ class MediaServiceRetainTest {
     private val repo: UploadedMediaRepositoryPort = mockk(relaxed = true)
     private val service = MediaServiceImpl(
         storage, repo, mockk<TenantResolver>(relaxed = true), FileStorageProperties(),
-        mockk(relaxed = true), com.fasterxml.jackson.databind.ObjectMapper()
+        mockk(relaxed = true), com.fasterxml.jackson.databind.ObjectMapper(),
+        mockk(relaxed = true)
     )
 
     @Test

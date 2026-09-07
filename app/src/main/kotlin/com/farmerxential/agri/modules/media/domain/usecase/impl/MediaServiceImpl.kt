@@ -5,6 +5,7 @@ import com.drew.metadata.exif.ExifSubIFDDirectory
 import com.drew.metadata.exif.GpsDirectory
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.media.domain.usecase.MediaService
+import com.farmerxential.agri.contracts.tenant.PlatformPolicy
 import com.farmerxential.agri.modules.media.domain.usecase.PhotoAuthenticityUseCase
 import com.farmerxential.agri.modules.media.dto.response.UploadedMediaResponse
 import com.farmerxential.agri.modules.media.dto.response.VerificationDocumentResponse
@@ -47,7 +48,8 @@ class MediaServiceImpl(
     private val tenantResolver: TenantResolver,
     private val props: FileStorageProperties,
     private val photoAuthenticity: PhotoAuthenticityUseCase,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val platformPolicy: PlatformPolicy
 ) : MediaService {
     private val logger = LoggerFactory.getLogger(MediaServiceImpl::class.java)
 
@@ -259,10 +261,14 @@ class MediaServiceImpl(
             // Ordered: attach first, so the duplicate scan's "anything not already this farmer's"
             // exclusion sees this row as belonging to them and cannot match the photo against
             // itself. check() is best-effort by contract and never throws.
-            // TODO: gate this per tenant, so a platform owner can turn the reuse check off.
-            // (The interface half of this note is done — callers now depend on MediaService, and
-            // this class is the only thing that knows it is MediaServiceImpl.)
-            photoAuthenticity.check(record, ownerId)
+            //
+            // Platform-wide, not per-tenant: this is a fraud control, and a per-tenant switch would
+            // hand the organisation whose staff were reusing photographs the ability to disable the
+            // detection. Reading it fails safe — an unreadable settings row yields the default,
+            // which is enabled.
+            if (platformPolicy.photoAuthenticityEnabled()) {
+                photoAuthenticity.check(record, ownerId)
+            }
         }
         return record
     }

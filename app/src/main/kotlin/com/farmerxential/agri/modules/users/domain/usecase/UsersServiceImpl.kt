@@ -28,6 +28,7 @@ import com.farmerxential.agri.modules.users.dto.response.AdminUserResponse
 import com.farmerxential.agri.modules.users.dto.response.ExtensionWorkerDetail
 import com.farmerxential.agri.modules.users.dto.response.FarmerProfileDetail
 import com.farmerxential.agri.modules.users.dto.response.OfficeProfileDetail
+import com.farmerxential.agri.modules.users.dto.response.ReviewHistoryEntry
 import com.farmerxential.agri.modules.users.dto.response.UserDetailResponse
 import com.farmerxential.agri.modules.users.dto.response.UserStatsResponse
 import kotlinx.coroutines.async
@@ -233,10 +234,18 @@ class UsersServiceImpl(
         val farmer = farmerEntity?.let { fp ->
             val farms: List<FarmResponse> = farmService.listFarmsForFarmer(userId)
             FarmerProfileDetail(
-                gender = fp.gender, nin = fp.nin, dateOfBirth = fp.dateOfBirth,
-                householdSize = fp.householdSize, dependents = fp.dependents, educationLevel = fp.educationLevel,
-                incomeBand = fp.incomeBand, supportReceived = fp.supportReceived, marketAccess = fp.marketAccess,
-                verificationStatus = fp.verificationStatus, farms = farms,
+                gender = fp.gender,
+                nin = fp.nin,
+                dateOfBirth = fp.dateOfBirth,
+                householdSize = fp.householdSize,
+                dependents = fp.dependents,
+                educationLevel = fp.educationLevel,
+                incomeBand = fp.incomeBand,
+                supportReceived = fp.supportReceived,
+                marketAccess = fp.marketAccess,
+                verificationStatus = fp.verificationStatus,
+                rejectionReason = fp.rejectionReason,
+                farms = farms,
             )
         }
 
@@ -255,9 +264,33 @@ class UsersServiceImpl(
             )
         }
 
-        // The review lookup is asked only for a farmer: farmer_review_requests holds no row for a
-        // worker or an office user, so for them it would be a guaranteed miss on every profile open.
-        val reviewedByName = farmerEntity?.let { userRepository.displayNameOf(reviewRequests.findLatestByFarmer(userId)?.reviewedBy) }
+        // Asked only for a farmer: farmer_review_requests holds no row for a worker or an office
+        // user, so for them this would be a guaranteed miss on every profile open.
+        //
+        // The whole trail, not just the latest row. A farmer rejected once and approved after
+        // correction has two decisions and one status, and the profile is where somebody asks what
+        // actually happened — which the status column can never answer.
+        val reviewHistory = if (farmerEntity == null) emptyList() else {
+            val requests = reviewRequests.findAllByFarmer(userId, REVIEW_HISTORY_LIMIT).toList()
+            // One lookup for every submitter and reviewer across the trail, rather than two per row.
+            val names = userRepository.displayNamesByIds(
+                requests.flatMap { listOf(it.submittedBy, it.reviewedBy) }
+            )
+            requests.map { r ->
+                ReviewHistoryEntry(
+                    status = r.status,
+                    rejectionReason = r.rejectionReason,
+                    submittedByName = r.submittedBy?.let { names[it] },
+                    reviewedByName = r.reviewedBy?.let { names[it] },
+                    reviewedAt = r.reviewedAt,
+                    submittedAt = r.createdAt
+                )
+            }
+        }
+
+        // Derived from the trail rather than queried again — findAllByFarmer orders newest first
+        // with the same key findLatestByFarmer used, so the head IS the latest decision.
+        val reviewedByName = reviewHistory.firstOrNull { it.reviewedByName != null }?.reviewedByName
 
         // Farm pictures DO ship: FarmResponse.farmPhoto (plus photoLat/photoLng/photoVerified) rides
         // in `farmer.farms[]`, which farmService.listFarmsForFarmer built above. A farm photo belongs
@@ -269,11 +302,24 @@ class UsersServiceImpl(
         // caller of this endpoint the identity papers the separate route exists to protect, so the
         // gate would be widened by accident rather than by decision.
         return UserDetailResponse(
-            id = user.id, firstName = user.firstName, lastName = user.lastName, email = user.email,
-            phone = user.phone, address = user.address, state = user.state, lga = user.lga,
-            profilePicture = user.profilePicture, referenceNo = user.referenceNo, status = user.status,
-            roles = roles, createdByName = userRepository.displayNameOf(user.createdBy), reviewedByName = reviewedByName,
-            farmer = farmer, extensionWorker = extension, officeProfile = office,
+            id = user.id,
+            firstName = user.firstName,
+            lastName = user.lastName,
+            email = user.email,
+            phone = user.phone,
+            address = user.address,
+            state = user.state,
+            lga = user.lga,
+            profilePicture = user.profilePicture,
+            referenceNo = user.referenceNo,
+            status = user.status,
+            roles = roles,
+            createdByName = userRepository.displayNameOf(user.createdBy),
+            reviewedByName = reviewedByName,
+            reviewHistory = reviewHistory,
+            farmer = farmer,
+            extensionWorker = extension,
+            officeProfile = office,
         )
     }
 
@@ -665,6 +711,12 @@ class UsersServiceImpl(
          * auditDiff drops password/token/secret fields regardless of what is passed, so this is
          * defence in depth rather than the only guard.
          */
+        /**
+         * How many verification rounds the profile shows. Farmers reach two or three; the cap is
+         * there so a pathological correction loop cannot return unbounded rows to a screen.
+         */
+        const val REVIEW_HISTORY_LIMIT = 20
+
         val DIFFED_USER_FIELDS = mapOf<String, (User) -> Any?>(
             "firstName" to { u -> u.firstName },
             "lastName" to { u -> u.lastName },

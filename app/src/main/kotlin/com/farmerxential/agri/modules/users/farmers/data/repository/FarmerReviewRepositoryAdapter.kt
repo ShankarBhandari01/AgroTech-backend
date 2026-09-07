@@ -28,6 +28,9 @@ class FarmerReviewRepositoryAdapter(
     override suspend fun findLatestByFarmer(farmerId: UUID): FarmerReviewRequest? =
         repository.findLatestByFarmer(farmerId)?.toDomain()
 
+    override fun findAllByFarmer(farmerId: UUID, limit: Int): Flow<FarmerReviewRequest> =
+        repository.findAllByFarmer(farmerId, limit).map { it.toDomain() }
+
     override fun findBySubmitter(
         submittedBy: UUID,
         status: String?,

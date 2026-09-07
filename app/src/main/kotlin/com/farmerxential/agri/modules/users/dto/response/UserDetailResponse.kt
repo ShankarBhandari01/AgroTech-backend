@@ -32,6 +32,14 @@ data class UserDetailResponse(
      * non-farmer, and for the historical rows the V52 backfill could not attribute.
      */
     val reviewedByName: String? = null,
+    /**
+     * Every verification round this person has been through, newest first. Empty for a non-farmer.
+     *
+     * Carried on the detail response rather than behind its own endpoint because the profile screen
+     * already makes this call and the trail is worthless split across two round trips — a reader
+     * comparing "who submitted" against "who rejected" wants both on screen together.
+     */
+    val reviewHistory: List<ReviewHistoryEntry> = emptyList(),
     val farmer: FarmerProfileDetail? = null,
     val extensionWorker: ExtensionWorkerDetail? = null,
     val officeProfile: OfficeProfileDetail? = null,

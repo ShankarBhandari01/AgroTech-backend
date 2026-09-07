@@ -71,6 +71,32 @@ interface FarmerReviewRequestR2dbcRepository : CoroutineCrudRepository<FarmerRev
     )
     suspend fun findLatestByFarmer(farmerId: UUID): FarmerReviewRequestRow?
 
+    /**
+     * Every review this farmer has been through, newest first.
+     *
+     * The reason the table exists rather than a status column: a farmer rejected in March and
+     * approved in May has two decisions and one status, and the profile is where somebody asks what
+     * happened. Bounded because a pathological correction loop should not return unbounded rows to
+     * a profile screen.
+     *
+     * Same `created_at DESC, id` ordering as findLatestByFarmer, so the first row here IS that row —
+     * two resubmissions inside one clock tick would otherwise order differently between the two.
+     */
+    @Query(
+        """
+        SELECT r.id, r.tenant_id, r.farmer_id,
+               NULLIF(TRIM(CONCAT_WS(' ', u.first_name, u.last_name)), '') AS farmer_name,
+               r.submitted_by, r.status, r.rejection_reason, r.reviewed_by, r.reviewed_at,
+               r.created_at, r.updated_at
+          FROM farmer_review_requests r
+          INNER JOIN users u ON u.id = r.farmer_id
+         WHERE r.farmer_id = :farmerId
+         ORDER BY r.created_at DESC, r.id
+         LIMIT :limit
+        """
+    )
+    fun findAllByFarmer(farmerId: UUID, limit: Int): Flow<FarmerReviewRequestRow>
+
     @Query(
         """
         SELECT r.id, r.tenant_id, r.farmer_id,

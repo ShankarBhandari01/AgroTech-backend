@@ -14,5 +14,10 @@ data class FarmerProfileDetail(
     val supportReceived: String?,
     val marketAccess: String?,
     val verificationStatus: String,
+    /**
+     * Why the current status is REJECTED. The status alone tells somebody they were turned down
+     * without telling them what to fix, which is the whole point of asking.
+     */
+    val rejectionReason: String? = null,
     val farms: List<FarmResponse>,
 )

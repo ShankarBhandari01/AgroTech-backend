@@ -34,6 +34,9 @@ interface FarmerReviewRepositoryPort {
     /** The most recent request for one farmer, whatever its state, or null if there is none. */
     suspend fun findLatestByFarmer(farmerId: UUID): FarmerReviewRequest?
 
+    /** Every review this farmer has been through, newest first, capped at [limit]. */
+    fun findAllByFarmer(farmerId: UUID, limit: Int): Flow<FarmerReviewRequest>
+
     /** One worker's submissions, newest first. [status] null means every state. */
     fun findBySubmitter(submittedBy: UUID, status: String?, limit: Int, offset: Int): Flow<FarmerReviewRequest>
 

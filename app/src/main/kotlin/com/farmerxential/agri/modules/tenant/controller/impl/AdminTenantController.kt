@@ -8,7 +8,6 @@ import com.farmerxential.agri.core.security.CurrentTenant
 import com.farmerxential.agri.modules.tenant.controller.AdminTenantApi
 import com.farmerxential.agri.modules.tenant.domain.model.Tenant
 import com.farmerxential.agri.modules.tenant.domain.model.TenantSettings
-import com.farmerxential.agri.modules.tenant.domain.usecase.TenantManagementService
 import com.farmerxential.agri.modules.tenant.domain.usecase.TenantService
 import com.farmerxential.agri.modules.tenant.domain.usecase.TenantSettingsService
 import com.farmerxential.agri.modules.tenant.dto.request.*
@@ -22,7 +21,6 @@ import java.util.UUID
 class AdminTenantController(
     private val tenantService: TenantService,
     private val tenantSettingsService: TenantSettingsService,
-    private val tenantManagementService: TenantManagementService
 ) : AdminTenantApi {
 
     override suspend fun getSettings(@CurrentTenant tenantId: String): ApiResponse<TenantSettings> {
@@ -50,17 +48,17 @@ class AdminTenantController(
         @RequestParam(required = false) status: TenantStatus?,
         @RequestParam(required = false) type: TenantType?
     ): ApiResponse<PagedResponse<TenantManageSummary>> {
-        val result = tenantManagementService.listTenants(page, limit, search, status, type)
+        val result = tenantService.listTenants(page, limit, search, status, type)
         return ApiResponse(success = true, message = "Tenants fetched successfully.", data = result)
     }
 
     override suspend fun getTenantManageById(@PathVariable id: UUID): ApiResponse<TenantManageSummary> {
-        val tenant = tenantManagementService.getTenantById(id)
+        val tenant = tenantService.getTenantById(id)
         return ApiResponse(success = true, message = "Tenant details fetched successfully.", data = tenant)
     }
 
     override suspend fun createTenantManage(@Valid @RequestBody request: CreateTenantManageRequest): ApiResponse<Tenant> {
-        val tenant = tenantManagementService.createTenant(request)
+        val tenant = tenantService.createTenant(request)
         return ApiResponse(success = true, message = "Tenant created successfully.", data = tenant)
     }
 
@@ -68,7 +66,7 @@ class AdminTenantController(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateTenantManageRequest
     ): ApiResponse<Tenant> {
-        val tenant = tenantManagementService.updateTenant(id, request)
+        val tenant = tenantService.updateTenant(id, request)
         return ApiResponse(success = true, message = "Tenant updated successfully.", data = tenant)
     }
 
@@ -76,12 +74,12 @@ class AdminTenantController(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateTenantStatusRequest
     ): ApiResponse<Tenant> {
-        val tenant = tenantManagementService.updateTenantStatus(id, request.status)
+        val tenant = tenantService.updateTenantStatus(id, request.status)
         return ApiResponse(success = true, message = "Tenant status updated to ${request.status}.", data = tenant)
     }
 
     override suspend fun deleteTenantManage(@PathVariable id: UUID): ApiResponse<Nothing> {
-        tenantManagementService.deleteTenant(id)
+        tenantService.deleteTenant(id)
         return ApiResponse(success = true, message = "Tenant deleted successfully.")
     }
 }

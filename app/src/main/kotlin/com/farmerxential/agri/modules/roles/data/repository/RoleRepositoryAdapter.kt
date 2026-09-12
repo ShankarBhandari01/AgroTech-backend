@@ -29,7 +29,7 @@ class RoleRepositoryAdapter(
      * Both statements are INSERT ... SELECT that read the PLATFORM tenant's roles as the template.
      * Tenant creation runs under the NEW tenant's context, and V36 put `roles` under row-level
      * security — so the template rows are invisible to the SELECT, nothing is copied, and
-     * TenantManagementServiceImpl.seedRoles throws "no roles were seeded". Signup failed for every
+     * TenantServiceImpl.seedRoles throws "no roles were seeded". Signup failed for every
      * new organisation from V36 onward; it went unnoticed because no tenant was created after that
      * migration landed.
      *

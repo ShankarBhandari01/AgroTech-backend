@@ -29,7 +29,7 @@ import java.util.Locale.getDefault
  */
 @Service
 class TenantSignupServiceImpl(
-    private val tenantManagementService: TenantManagementService,
+    private val tenantService: TenantService,
     private val userRepository: UserRepositoryPort,
     private val roleRepository: RoleRepositoryPort,
     private val transactionalOperator: TransactionalOperator
@@ -71,7 +71,7 @@ class TenantSignupServiceImpl(
         val type = if (request.type == TenantType.PLATFORM) TenantType.COMPANY else request.type
         if (request.organisationEmail.isNullOrBlank()) throw IllegalArgumentException("Email is required")
 
-        val tenant = tenantManagementService.signupTenant(
+        val tenant = tenantService.signupTenant(
             name = request.organisationName.trim(),
             type = type,
             email = request.organisationEmail!!.lowercase(getDefault()),

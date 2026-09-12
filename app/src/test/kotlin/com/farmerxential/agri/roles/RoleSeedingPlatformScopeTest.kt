@@ -18,7 +18,7 @@ import kotlin.coroutines.coroutineContext
  * Seeding a new tenant's roles copies them from the PLATFORM tenant. V36 put `roles` under
  * row-level security, and tenant creation runs under the NEW tenant's context — so without an
  * explicit platform scope the template rows are invisible to the INSERT ... SELECT, nothing is
- * copied, and TenantManagementServiceImpl.seedRoles throws "no roles were seeded".
+ * copied, and TenantServiceImpl.seedRoles throws "no roles were seeded".
  *
  * That is not hypothetical: it was reproduced against Postgres with V36's policy. Under the new
  * tenant's scope the statement seeded 0 roles; under platform scope it seeded 3. Signup was broken
@@ -78,7 +78,7 @@ class RoleSeedingPlatformScopeTest {
         coEvery { repository.seedRolesFromPlatformTemplate(tenantId) } returns 3L
         coEvery { repository.seedRolePermissionsFromPlatformTemplate(tenantId) } returns 12L
 
-        // TenantManagementServiceImpl throws when this is 0 — the count must survive the wrapper.
+        // TenantServiceImpl throws when this is 0 — the count must survive the wrapper.
         assertEquals(3, adapter.seedRolesForTenant(tenantId))
     }
 }

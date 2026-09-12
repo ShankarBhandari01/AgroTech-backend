@@ -1,16 +1,23 @@
 package com.farmerxential.agri.tenant
 
+import com.farmerxential.agri.modules.audit.domain.port.AuditLogRepositoryPort
+import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
 import com.farmerxential.agri.modules.tenant.domain.model.Tenant
 import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
-import com.farmerxential.agri.modules.tenant.dto.request.CreateTenantRequest
+import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
+import com.farmerxential.agri.contracts.tenant.TenantType
+import com.farmerxential.agri.modules.tenant.dto.request.CreateTenantManageRequest
+import com.farmerxential.agri.modules.tenant.dto.request.UpdateTenantManageRequest
+import com.farmerxential.agri.modules.tenant.domain.usecase.TenantCodeAllocator
 import com.farmerxential.agri.modules.tenant.domain.usecase.TenantService
 import com.farmerxential.agri.modules.tenant.domain.usecase.TenantServiceImpl
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
-import io.mockk.slot
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.util.UUID
@@ -18,45 +25,63 @@ import java.util.UUID
 class TenantServiceTest {
 
     private lateinit var tenantRepository: TenantRepositoryPort
+    private lateinit var roleRepository: RoleRepositoryPort
     private lateinit var tenantService: TenantService
 
     @BeforeEach
     fun setUp() {
         tenantRepository = mockk()
-        tenantService = TenantServiceImpl(tenantRepository)
+        roleRepository = mockk()
+        // Seeding succeeds unless a test says otherwise; createTenant throws when it returns 0.
+        coEvery { roleRepository.seedRolesForTenant(any()) } returns 5
+        tenantService = TenantServiceImpl(
+            tenantRepository = tenantRepository,
+            userRepository = mockk<UserRepositoryPort>(),
+            tenantSettingsRepository = mockk<TenantSettingsRepositoryPort>(),
+            roleRepository = roleRepository,
+            auditLogRepository = mockk<AuditLogRepositoryPort>(),
+            // A real allocator over the same mocked repository, not a mock of it: the code-derivation
+            // assertions below are about what gets allocated, and stubbing the allocator would leave
+            // them asserting the stub.
+            tenantCodeAllocator = TenantCodeAllocator(tenantRepository),
+        )
+    }
+
+    private fun stubInsert() {
+        coEvery {
+            tenantRepository.insertTenant(any(), any(), any(), any(), any(), any(), any())
+        } answers {
+            Tenant(id = UUID.randomUUID(), name = firstArg(), slug = secondArg(), code = thirdArg())
+        }
     }
 
     @Test
     fun `createTenant derives a unique code from the slug when none supplied`() = runTest {
         val name = "Kaduna Agriculture Board"
         val slug = "kaduna-agri"
-        val codeSlot = slot<String>()
         coEvery { tenantRepository.findBySlug(slug) } returns null
         coEvery { tenantRepository.findByCode(any()) } returns null
-        coEvery {
-            tenantRepository.insertTenant(name, slug, capture(codeSlot), any(), any())
-        } answers { Tenant(id = UUID.randomUUID(), name = name, slug = slug, code = codeSlot.captured) }
+        stubInsert()
 
-        val result = tenantService.createTenant(CreateTenantRequest(name, slug))
+        val result = tenantService.createTenant(CreateTenantManageRequest(name = name, slug = slug))
 
         assertEquals("KADU", result.code)   // upper(alnum(slug))[:4]
-        coVerify(exactly = 1) { tenantRepository.insertTenant(name, slug, "KADU", any(), any()) }
+        coVerify(exactly = 1) {
+            tenantRepository.insertTenant(name, slug, "KADU", any(), any(), any(), any())
+        }
     }
 
     @Test
     fun `createTenant suffixes the code on collision`() = runTest {
-        val name = "Kaduna Two"
         val slug = "kaduna-two"
         coEvery { tenantRepository.findBySlug(slug) } returns null
         // "KADU" taken, "KADU1" free
         coEvery { tenantRepository.findByCode("KADU") } returns
             Tenant(id = UUID.randomUUID(), name = "x", slug = "x", code = "KADU")
         coEvery { tenantRepository.findByCode("KADU1") } returns null
-        coEvery { tenantRepository.insertTenant(any(), any(), any(), any(), any()) } answers {
-            Tenant(id = UUID.randomUUID(), name = name, slug = slug, code = thirdArg())
-        }
+        stubInsert()
 
-        val result = tenantService.createTenant(CreateTenantRequest(name, slug))
+        val result = tenantService.createTenant(CreateTenantManageRequest(name = "Kaduna Two", slug = slug))
 
         assertEquals("KADU1", result.code)
     }
@@ -70,8 +95,93 @@ class TenantServiceTest {
 
         assertThrows(IllegalArgumentException::class.java) {
             kotlinx.coroutines.runBlocking {
-                tenantService.createTenant(CreateTenantRequest("Lagos", slug, code = "FX"))
+                tenantService.createTenant(CreateTenantManageRequest(name = "Lagos", slug = slug, code = "FX"))
             }
         }
+    }
+
+    /**
+     * The reason createTenant seeds roles at all: a tenant with none is unusable, because nobody in
+     * it can be assigned one. Left to a later step it is the kind of thing that gets forgotten.
+     */
+    @Test
+    fun `createTenant seeds the role set for the new tenant`() = runTest {
+        val slug = "abuja-agri"
+        coEvery { tenantRepository.findBySlug(slug) } returns null
+        coEvery { tenantRepository.findByCode(any()) } returns null
+        stubInsert()
+
+        val result = tenantService.createTenant(CreateTenantManageRequest(name = "Abuja Agri", slug = slug))
+
+        coVerify(exactly = 1) { roleRepository.seedRolesForTenant(result.id!!) }
+    }
+
+    @Test
+    fun `createTenant fails loudly when no roles could be seeded`() = runTest {
+        val slug = "kano-agri"
+        coEvery { tenantRepository.findBySlug(slug) } returns null
+        coEvery { tenantRepository.findByCode(any()) } returns null
+        coEvery { roleRepository.seedRolesForTenant(any()) } returns 0
+        stubInsert()
+
+        assertThrows(IllegalStateException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                tenantService.createTenant(CreateTenantManageRequest(name = "Kano Agri", slug = slug))
+            }
+        }
+    }
+
+    /**
+     * A second PLATFORM tenant is a second estate owner: its admins pass Authz.PLATFORM_OWNER over
+     * everyone else's data. The UI no longer offers the option, which is exactly why this has to be
+     * refused here as well.
+     */
+    @Test
+    fun `createTenant refuses to mint a second PLATFORM tenant`() = runTest {
+        val slug = "not-the-platform"
+        coEvery { tenantRepository.findBySlug(slug) } returns null
+        coEvery { tenantRepository.findByCode(any()) } returns null
+        stubInsert()
+
+        assertThrows(IllegalArgumentException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                tenantService.createTenant(
+                    CreateTenantManageRequest(name = "Not The Platform", slug = slug, type = TenantType.PLATFORM)
+                )
+            }
+        }
+        coVerify(exactly = 0) { tenantRepository.insertTenant(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    /** The same escalation, one PATCH later: create as COMPANY, then promote. */
+    @Test
+    fun `updateTenant refuses to promote an existing organisation to PLATFORM`() = runTest {
+        val id = UUID.randomUUID()
+        coEvery { tenantRepository.findById(id) } returns
+            Tenant(id = id, name = "Kaduna", slug = "kaduna", code = "KADU", type = TenantType.COMPANY)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                tenantService.updateTenant(id, UpdateTenantManageRequest(type = TenantType.PLATFORM))
+            }
+        }
+        coVerify(exactly = 0) {
+            tenantRepository.updateTenantRow(any(), any(), any(), any(), any(), any(), any())
+        }
+    }
+
+    /** But the platform tenant itself stays editable — renaming it re-sends its own type. */
+    @Test
+    fun `updateTenant still allows editing the tenant that is already PLATFORM`() = runTest {
+        val id = UUID.randomUUID()
+        val platform = Tenant(id = id, name = "farmerxential", slug = "farmerxential-org", code = "FX", type = TenantType.PLATFORM)
+        coEvery { tenantRepository.findById(id) } returns platform
+        coEvery {
+            tenantRepository.updateTenantRow(any(), any(), any(), any(), any(), any(), any())
+        } answers { platform.copy(name = secondArg()) }
+
+        val result = tenantService.updateTenant(id, UpdateTenantManageRequest(name = "FarmerXential", type = TenantType.PLATFORM))
+
+        assertEquals("FarmerXential", result.name)
     }
 }

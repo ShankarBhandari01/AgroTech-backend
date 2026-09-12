@@ -15,7 +15,11 @@ build/
 **/.DS_Store
 
 *.log
-data/uploads
+**/data/uploads/
 
 # Kotlin toolchain scratch (K2 build services), not build output
 .kotlin/
+
+# Postman CLI working copies: the tracked source of truth is postman/collections.
+postman/postman/
+postman/.postman/

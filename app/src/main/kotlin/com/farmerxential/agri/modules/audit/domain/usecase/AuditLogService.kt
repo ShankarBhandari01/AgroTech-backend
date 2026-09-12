@@ -12,4 +12,16 @@ interface AuditLogService {
     suspend fun recordLog(tenantId: String, request: CreateAuditLogRequest): UserActivityLog
     suspend fun getAuditLogs(page: Int, limit: Int, userId: String?, actionType: String?, entityType: String?): PagedResponse<AuditLogResponse>
     suspend fun getUserActivity(userId: UUID, limit: Int): List<UserActivityLog>
+
+    /**
+     * The audit trail for the whole estate, every organisation at once, each row naming the one it
+     * belongs to. For the platform console; guarded by Authz.PLATFORM_OWNER at the controller.
+     */
+    suspend fun getPlatformAuditLogs(
+        page: Int,
+        limit: Int,
+        userId: String?,
+        actionType: String?,
+        entityType: String?,
+    ): PagedResponse<AuditLogResponse>
 }

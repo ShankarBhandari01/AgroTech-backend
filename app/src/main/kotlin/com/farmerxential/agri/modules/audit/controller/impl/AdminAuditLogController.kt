@@ -33,6 +33,20 @@ class AdminAuditLogController(
         return ApiResponse(success = true, message = "Audit logs fetched successfully.", data = result)
     }
 
+    override suspend fun getPlatformAuditLogs(
+        @RequestParam(defaultValue = "1") page: Int,
+        @RequestParam(defaultValue = "25") limit: Int,
+        @RequestParam(required = false) userId: String?,
+        @RequestParam(required = false) actionType: String?,
+        @RequestParam(required = false) entityType: String?,
+    ): ApiResponse<PagedResponse<AuditLogResponse>> {
+        // No scopeToOwnFarmers here, deliberately. That narrowing exists so a worker holding
+        // audit:read sees only the farmers they registered; this route is reached only by the
+        // platform's own operator, for whom "everything" is the point.
+        val result = auditLogService.getPlatformAuditLogs(page, limit, userId, actionType, entityType)
+        return ApiResponse(success = true, message = "Estate audit trail fetched successfully.", data = result)
+    }
+
     override suspend fun getUserActivity(
         @PathVariable userId: UUID,
         @RequestParam(defaultValue = "20") limit: Int,

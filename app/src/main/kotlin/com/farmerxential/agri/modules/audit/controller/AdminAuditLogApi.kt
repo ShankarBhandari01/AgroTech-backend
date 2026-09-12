@@ -38,6 +38,25 @@ interface AdminAuditLogApi {
         user: CurrentUser
     ): ApiResponse<PagedResponse<AuditLogResponse>>
 
+    /**
+     * Every organisation's trail, not just the caller's.
+     *
+     * Its own route and its own guard rather than a flag on the one above. Authz.PLATFORM_OWNER
+     * tests the caller's tenant TYPE from the database, which is the only thing here a tenant admin
+     * cannot mint for themselves — Authz.AUDIT_READ, which guards this interface, is a permission a
+     * tenant can grant, and on its own would hand any organisation the whole estate's history.
+     */
+    @Operation(summary = "Get the audit trail across every organisation (platform operators only)")
+    @PreAuthorize(Authz.PLATFORM_OWNER)
+    @GetMapping("/platform-audit-logs")
+    suspend fun getPlatformAuditLogs(
+        @RequestParam(defaultValue = "1") page: Int,
+        @RequestParam(defaultValue = "25") limit: Int,
+        @RequestParam(required = false) userId: String?,
+        @RequestParam(required = false) actionType: String?,
+        @RequestParam(required = false) entityType: String?,
+    ): ApiResponse<PagedResponse<AuditLogResponse>>
+
     @Operation(summary = "Get activity log timeline for specific user")
     @GetMapping("/users/{userId}/activity")
     suspend fun getUserActivity(

@@ -3,6 +3,8 @@ package com.farmerxential.agri.modules.auth.domain.usecase
 import com.farmerxential.agri.core.cache.TenantScopedCache
 import com.farmerxential.agri.core.cache.getOrLoad
 import com.farmerxential.agri.core.config.CacheProperties
+import com.farmerxential.agri.contracts.identity.AccountKind
+import com.farmerxential.agri.contracts.tenant.TenantType
 import com.farmerxential.agri.modules.auth.dto.response.CurrentUserResponse
 import com.farmerxential.agri.modules.auth.dto.response.ExtensionWorkerProfileSummary
 import com.farmerxential.agri.modules.auth.dto.response.FarmerProfileSummary
@@ -62,6 +64,9 @@ class GetCurrentUserUseCase(
         val row = userRepository.getCurrentUserProfile(userUuid)
             ?: throw IllegalArgumentException("Not authenticated")
 
+        val tenant = row.tenant?.toObject<TenantSummary>()
+        val roles = row.roles.toObject<List<RoleWithPermissions>>()
+
         return CurrentUserResponse(
             userId = row.userId.toString(),
             email = row.email,
@@ -70,8 +75,14 @@ class GetCurrentUserUseCase(
             phone = row.phone,
             status = row.status,
             referenceNo = row.referenceNo,
-            tenant = row.tenant?.toObject<TenantSummary>(),
-            roles = row.roles.toObject<List<RoleWithPermissions>>(),
+            tenant = tenant,
+            // Computed here rather than stored, so it cannot go stale and cannot be granted. The
+            // tenant's type comes from the same profile row the database just returned.
+            accountKind = AccountKind.of(
+                tenantType = tenant?.type?.let { runCatching { TenantType.valueOf(it) }.getOrNull() },
+                roleNames = roles.map { it.name },
+            ),
+            roles = roles,
             extensionWorkerProfile = row.extensionWorker?.toObject<ExtensionWorkerProfileSummary>(),
             farmerProfile = row.farmer?.toObject<FarmerProfileSummary>(),
             officeProfile = row.officeProfile?.toObject<OfficeProfileSummary>()

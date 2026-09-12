@@ -1,0 +1,17 @@
+# The estate-wide trail. Needs a token for an admin of the PLATFORM tenant — seed one with
+# scripts/seed-platform-owner.sh; any other caller gets 403 whatever permissions they hold.
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/admin-dashboard/platform-audit-logs'
+order: 3500
+queryParams:
+  - key: page
+    value: '1'
+  - key: limit
+    value: '25'
+  - key: userId
+    value: ''
+  - key: actionType
+    value: ''
+  - key: entityType
+    value: ''

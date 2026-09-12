@@ -2,6 +2,7 @@ package com.farmerxential.agri.modules.audit.domain.usecase
 
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.contracts.identity.UserDirectory
+import com.farmerxential.agri.contracts.tenant.TenantDirectory
 import com.farmerxential.agri.core.security.TenantContext
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.audit.domain.model.UserActivityLog
@@ -19,7 +20,8 @@ import java.util.UUID
 class AuditLogServiceImpl(
     private val repository: AuditLogRepositoryPort,
     private val userDirectory: UserDirectory,
-    private val tenantResolver: TenantResolver
+    private val tenantResolver: TenantResolver,
+    private val tenantDirectory: TenantDirectory,
 ) : AuditLogService {
     override suspend fun getLogsByTenant(tenantId: String): Flow<UserActivityLog> {
         val tenantUuid = tenantResolver.resolve(tenantId) ?: return emptyFlow()
@@ -97,6 +99,45 @@ class AuditLogServiceImpl(
 
         return PagedResponse(
             logs.map { AuditLogResponse.from(it, it.userId?.let { id -> actors[id] }) },
+            page,
+            limit,
+            total
+        )
+    }
+
+    override suspend fun getPlatformAuditLogs(
+        page: Int,
+        limit: Int,
+        userId: String?,
+        actionType: String?,
+        entityType: String?,
+    ): PagedResponse<AuditLogResponse> {
+        val offset = (page - 1) * limit
+        val logs = repository.findAllFilteredAcrossTenants(userId, actionType, entityType, limit, offset)
+        val total = repository.countAllFilteredAcrossTenants(userId, actionType, entityType)
+
+        // Actors resolve across organisations without any special handling: `users` is not under
+        // row-level security, so one batched lookup covers a page drawn from several tenants.
+        val actorIds = logs.mapNotNull { it.userId }.distinct()
+        val actors = if (actorIds.isEmpty()) emptyMap() else {
+            userDirectory.findAllById(actorIds).associate { user ->
+                user.id to AuditLogActor(user.id, user.firstName, user.lastName, user.email)
+            }
+        }
+
+        // ponytail: one lookup per distinct organisation on the page, not one batched call — a page
+        // spans a handful of tenants at most. Add a findAllById to TenantDirectory if a page ever
+        // spans enough of them to notice.
+        val tenantNames = logs.mapNotNull { it.tenantId }.distinct().associateWith { id ->
+            tenantDirectory.findTenant(id)?.let { it.name ?: it.code }
+        }
+
+        return PagedResponse(
+            logs.map { log ->
+                AuditLogResponse
+                    .from(log, log.userId?.let { id -> actors[id] })
+                    .copy(tenantName = log.tenantId?.let { tenantNames[it] })
+            },
             page,
             limit,
             total

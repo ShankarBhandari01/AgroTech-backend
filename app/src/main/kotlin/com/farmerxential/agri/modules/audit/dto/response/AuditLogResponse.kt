@@ -9,6 +9,12 @@ data class AuditLogResponse(
     val userId: UUID?,
     val user: AuditLogActor?,
     val tenantId: UUID?,
+    /**
+     * The organisation this happened in. Filled only on the estate-wide read, where rows from
+     * different organisations sit in one list and an id alone would leave every line ambiguous.
+     * Null on the tenant-scoped read, where every row is necessarily the caller's own.
+     */
+    val tenantName: String? = null,
     val action: String,
     val resource: String,
     val featureKey: String?,

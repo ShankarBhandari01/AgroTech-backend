@@ -1,7 +1,7 @@
 plugins {
     // Applied per-module below, not here: only `app` produces a Spring Boot jar, and applying the
     // boot plugin to a library module makes it build one too.
-    id("org.springframework.boot") version "3.3.2" apply false
+    id("org.springframework.boot") version "3.5.16" apply false
     id("io.spring.dependency-management") version "1.1.7"
     kotlin("jvm") version "2.4.20" apply false
     kotlin("plugin.spring") version "2.4.20" apply false

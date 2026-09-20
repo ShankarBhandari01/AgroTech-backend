@@ -3,14 +3,21 @@ plugins {
     // boot plugin to a library module makes it build one too.
     id("org.springframework.boot") version "3.3.2" apply false
     id("io.spring.dependency-management") version "1.1.6"
-    kotlin("jvm") version "2.0.0" apply false
-    kotlin("plugin.spring") version "2.0.0" apply false
-    kotlin("plugin.serialization") version "2.0.0" apply false
+    kotlin("jvm") version "2.1.21" apply false
+    kotlin("plugin.spring") version "2.1.21" apply false
+    kotlin("plugin.serialization") version "2.1.21" apply false
 }
 
 allprojects {
     group = "com.farmerxential.agri"
     version = "1.2.0"
+
+    // Boot 3.3.2's BOM pins kotlin.version to 1.9.24, and the BOM is imported into every
+    // configuration below — including the Kotlin plugin's own internal ones. Left alone it hands
+    // the 2.1 plugin a 1.9 kotlin-build-tools-impl, which fails on a class that moved between the
+    // two. Overriding the BOM property keeps the compiler, the stdlib and the plugin on one
+    // version. Drop this line once the Boot version's own kotlin.version catches up.
+    extra["kotlin.version"] = "2.1.21"
 
     repositories {
         mavenCentral()

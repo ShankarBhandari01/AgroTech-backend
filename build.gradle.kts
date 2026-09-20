@@ -2,22 +2,29 @@ plugins {
     // Applied per-module below, not here: only `app` produces a Spring Boot jar, and applying the
     // boot plugin to a library module makes it build one too.
     id("org.springframework.boot") version "3.3.2" apply false
-    id("io.spring.dependency-management") version "1.1.6"
-    kotlin("jvm") version "2.1.21" apply false
-    kotlin("plugin.spring") version "2.1.21" apply false
-    kotlin("plugin.serialization") version "2.1.21" apply false
+    id("io.spring.dependency-management") version "1.1.7"
+    kotlin("jvm") version "2.4.20" apply false
+    kotlin("plugin.spring") version "2.4.20" apply false
+    kotlin("plugin.serialization") version "2.4.20" apply false
 }
 
 allprojects {
     group = "com.farmerxential.agri"
     version = "1.2.0"
 
-    // Boot 3.3.2's BOM pins kotlin.version to 1.9.24, and the BOM is imported into every
-    // configuration below — including the Kotlin plugin's own internal ones. Left alone it hands
-    // the 2.1 plugin a 1.9 kotlin-build-tools-impl, which fails on a class that moved between the
-    // two. Overriding the BOM property keeps the compiler, the stdlib and the plugin on one
-    // version. Drop this line once the Boot version's own kotlin.version catches up.
-    extra["kotlin.version"] = "2.1.21"
+    // Boot 3.3.2's BOM is imported into every configuration below, so anything it pins wins over
+    // what a dependency asks for — including the Kotlin plugin's own internal tooling. Both
+    // overrides below exist for that reason, and both come out when the Boot version catches up.
+    //
+    // kotlin: the BOM says 1.9.24. Left alone it hands the plugin a 1.9 kotlin-build-tools-impl,
+    // which fails on a class that moved, before a line is compiled.
+    extra["kotlin.version"] = "2.4.20"
+    // byte-buddy: the BOM says 1.14.18 and MockK asks for 1.18.2, so MockK was being silently
+    // downgraded four minor versions below what it was built against. It survives that on a Java
+    // 21 test JVM and does not on a 25 one, where every mocked suspend function fails to match
+    // its own signature — so this is pinned to what MockK actually asks for rather than left to
+    // be discovered again by whoever next moves the toolchain.
+    extra["byte-buddy.version"] = "1.18.2"
 
     repositories {
         mavenCentral()
@@ -107,7 +114,11 @@ subprojects {
         "testImplementation"("org.springframework.security:spring-security-test")
         "testImplementation"("io.projectreactor:reactor-test")
         "testImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
-        "testImplementation"("io.mockk:mockk:1.13.11")
+        "testImplementation"("io.mockk:mockk:1.14.11")
+        // Gradle 9 no longer puts the JUnit Platform launcher on the test runtime classpath by
+        // itself — 8.x did, and warned it would stop. Without it the test JVM starts and finds no
+        // platform to run. Version comes from the Boot BOM.
+        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
         // The migration tests drive Flyway over JDBC against a real Postgres (see
         // MigrationTestSupport). The driver is runtimeOnly for the application, which does its own
         // work over R2DBC, so tests need it on their compile classpath explicitly.

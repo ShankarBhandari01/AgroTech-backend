@@ -80,7 +80,7 @@ class AuthServiceTest {
             userId = userId,
             tenantId = tenantId,
             email = email,
-            passwordHash = passwordEncoder.encode(rawPassword),
+            passwordHash = passwordEncoder.encode(rawPassword)!!,
             roles = listOf("FARMER")
         )
 
@@ -112,7 +112,7 @@ class AuthServiceTest {
             userId = userId,
             tenantId = tenantId,
             email = email,
-            passwordHash = passwordEncoder.encode(rawPassword),
+            passwordHash = passwordEncoder.encode(rawPassword)!!,
             roles = listOf("FARMER")
         )
         coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
@@ -150,7 +150,7 @@ class AuthServiceTest {
             userId = userId,
             tenantId = tenantId,
             email = email,
-            passwordHash = passwordEncoder.encode("correctPassword"),
+            passwordHash = passwordEncoder.encode("correctPassword")!!,
             roles = listOf("FARMER")
         )
         coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
@@ -178,7 +178,7 @@ class AuthServiceTest {
             userId = UUID.randomUUID(),
             tenantId = tenantId,
             email = email,
-            passwordHash = passwordEncoder.encode("correctPassword"),
+            passwordHash = passwordEncoder.encode("correctPassword")!!,
             roles = listOf("FARMER")
         )
 

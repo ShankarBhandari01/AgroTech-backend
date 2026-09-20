@@ -75,9 +75,13 @@ class RateLimitingWebFilter(
             Mono.just(clientIp)
         } else {
             ReactiveSecurityContextHolder.getContext()
-                .map { it.authentication }
+                // mapNotNull, not map: Spring Security 7 types both the authentication and the
+                // token's subject as nullable, and a Mono cannot carry null. Dropping the element
+                // instead falls through to the switchIfEmpty below — an unauthenticated caller and
+                // one whose token has no subject are both rate-limited by IP, as before.
+                .mapNotNull { it.authentication }
                 .filter { it is JwtAuthenticationToken && it.isAuthenticated }
-                .map { (it as JwtAuthenticationToken).token.subject }
+                .mapNotNull { (it as JwtAuthenticationToken).token.subject }
                 .switchIfEmpty(Mono.just(clientIp))
         }
 

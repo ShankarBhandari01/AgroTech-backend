@@ -1,7 +1,7 @@
 plugins {
     // Applied per-module below, not here: only `app` produces a Spring Boot jar, and applying the
     // boot plugin to a library module makes it build one too.
-    id("org.springframework.boot") version "3.5.16" apply false
+    id("org.springframework.boot") version "4.1.1" apply false
     id("io.spring.dependency-management") version "1.1.7"
     kotlin("jvm") version "2.4.20" apply false
     kotlin("plugin.spring") version "2.4.20" apply false
@@ -52,12 +52,14 @@ subprojects {
     dependencies {
         // Spring Boot WebFlux & Coroutines
         "implementation"("org.springframework.boot:spring-boot-starter-webflux")
+        // Boot 4 split WebClient out of the webflux starter into its own module.
+        "implementation"("org.springframework.boot:spring-boot-starter-webclient")
         "implementation"("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
         "implementation"("org.jetbrains.kotlinx:kotlinx-coroutines-reactor:1.8.1")
         "implementation"("io.projectreactor.kotlin:reactor-kotlin-extensions")
 
         // AOP (RbacSecurityAspect, TraceAspect)
-        "implementation"("org.springframework.boot:spring-boot-starter-aop")
+        "implementation"("org.springframework.boot:spring-boot-starter-aspectj")
         // JavaMail, for the SMTP notification channel (Hostinger Business Email). Blocking by nature —
         // SmtpEmailChannel keeps it off the event loop with Dispatchers.IO.
         "implementation"("org.springframework.boot:spring-boot-starter-mail")
@@ -95,7 +97,15 @@ subprojects {
         "implementation"("io.github.resilience4j:resilience4j-kotlin:2.2.0")
 
         // JSON Serialization & Logging
+        // Boot 4 ships Jackson 3 (tools.jackson) and no longer auto-configures a Jackson 2
+        // ObjectMapper. 49 files here are on com.fasterxml.jackson, and this module brings the
+        // Jackson 2 autoconfiguration back — the Jackson 3 rewrite is its own piece of work.
+        "implementation"("org.springframework.boot:spring-boot-jackson2")
         "implementation"("com.fasterxml.jackson.module:jackson-module-kotlin")
+        // ...and the Jackson 3 Kotlin module for the HTTP codecs, which are Jackson 3 under Boot 4
+        // whatever the injected ObjectMapper is. Without it every request body that maps to a Kotlin
+        // data class fails to deserialize: "no Creators, like default constructor, exist".
+        "implementation"("tools.jackson.module:jackson-module-kotlin")
         "implementation"("org.jetbrains.kotlin:kotlin-reflect")
         "implementation"(
             "net.logstash.logback:logstash-logback-encoder:8.0"

@@ -2,7 +2,7 @@ package com.farmerxential.agri.core.config
 
 import io.netty.channel.ChannelOption
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.web.reactive.function.client.WebClientCustomizer
+import org.springframework.boot.webclient.WebClientCustomizer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.client.reactive.ReactorClientHttpConnector

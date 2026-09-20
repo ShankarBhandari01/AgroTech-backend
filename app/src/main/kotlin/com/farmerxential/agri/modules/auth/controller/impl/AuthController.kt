@@ -54,9 +54,18 @@ class AuthController(
 
     private val logger = LoggerFactory.getLogger(AuthController::class.java)
 
+    /**
+     * The caller's user id. Spring Security 7 types the `sub` claim as nullable, correctly — the JWT
+     * spec does not require it. Every token this service mints carries one, so a token without a
+     * subject is not one of ours and cannot identify a caller: 401, not a null threaded onward into
+     * a lookup that would fail further from the cause.
+     */
+    private val Jwt.userId: String
+        get() = subject ?: throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token carries no subject")
+
     override suspend fun getMe(@AuthenticationPrincipal jwt: Jwt): ApiResponse<CurrentUserResponse> {
         val user = try {
-            getCurrentUserUseCase.execute(jwt.subject)
+            getCurrentUserUseCase.execute(jwt.userId)
         } catch (e: IllegalArgumentException) {
             throw ResponseStatusException(HttpStatus.UNAUTHORIZED, e.message)
         }
@@ -189,7 +198,7 @@ class AuthController(
 
     override suspend fun getSessions(@AuthenticationPrincipal jwt: Jwt): ApiResponse<List<DeviceSessionInfo>> {
         val currentSessionId = jwt.getClaimAsString("sessionId")
-        val sessions = deviceSessionService.getUserSessions(jwt.subject, currentSessionId)
+        val sessions = deviceSessionService.getUserSessions(jwt.userId, currentSessionId)
         return ApiResponse(
             success = true,
             message = "Active sessions retrieved successfully.",
@@ -201,7 +210,7 @@ class AuthController(
         @AuthenticationPrincipal jwt: Jwt,
         @PathVariable id: String
     ): ApiResponse<Boolean> {
-        val revoked = deviceSessionService.revokeSessionForUser(jwt.subject, id)
+        val revoked = deviceSessionService.revokeSessionForUser(jwt.userId, id)
         return ApiResponse(
             success = true,
             message = if (revoked) "Session revoked successfully." else "Session not found or could not be revoked.",
@@ -210,8 +219,12 @@ class AuthController(
     }
 
     override suspend fun revokeAllOtherSessions(@AuthenticationPrincipal jwt: Jwt): ApiResponse<Nothing> {
+        // Required, not defaulted. "Revoke every session but this one" has no meaning if the caller
+        // cannot say which one is theirs, and the empty-string fallback used elsewhere would match
+        // no session id — revoking all of them, including the caller's, with a success message.
         val currentSessionId = jwt.getClaimAsString("sessionId")
-        deviceSessionService.revokeAllOtherSessions(jwt.subject, currentSessionId)
+            ?: throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token carries no session id")
+        deviceSessionService.revokeAllOtherSessions(jwt.userId, currentSessionId)
         return ApiResponse(
             success = true,
             message = "All other sessions revoked successfully."

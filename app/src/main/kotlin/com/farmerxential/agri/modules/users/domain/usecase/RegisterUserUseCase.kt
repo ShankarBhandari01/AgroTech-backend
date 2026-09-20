@@ -163,7 +163,10 @@ class RegisterUserUseCase(
                 // No password supplied means an invite is coming: set an unguessable placeholder so
                 // the account is never left open, and so nobody — including whoever created it —
                 // holds a working credential for it. The activation link replaces this.
-                passwordHash = passwordEncoder.encode(request.password ?: unguessablePlaceholder()),
+                // encode() is nullable under Spring Security 7's JSpecify annotations. A null hash
+                // stored here is an account with no working credential and no way to detect it, so
+                // this fails loudly instead.
+                passwordHash = passwordEncoder.encode(request.password ?: unguessablePlaceholder())!!,
                 createdBy = createdByUuid
             )
         )

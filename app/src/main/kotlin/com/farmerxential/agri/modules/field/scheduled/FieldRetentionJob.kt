@@ -114,7 +114,9 @@ class FieldRetentionJob(
     private suspend fun isRowSecurityEnforced(table: String): Boolean {
         return client.sql("SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = :table")
             .bind("table", table)
-            .map { row -> row.get(0, java.lang.Boolean::class.java)?.booleanValue() }
+            // A Mono cannot carry null, and an unreadable answer should mean "not enforced" so the
+            // idempotent ALTERs below run anyway — never "enforced", which would skip them.
+            .map { row -> row.get(0, java.lang.Boolean::class.java)?.booleanValue() ?: false }
             .first()
             .awaitSingleOrNull() == true
     }

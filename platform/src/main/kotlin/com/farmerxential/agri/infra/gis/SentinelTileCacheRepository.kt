@@ -22,7 +22,9 @@ class SentinelTileCacheRepository(
                 "WHERE z = :z AND x = :x AND y = :y AND layer = :layer AND date_key = :dateKey"
         )
             .bind("z", z).bind("x", x).bind("y", y).bind("layer", layer).bind("dateKey", dateKey)
-            .map { row -> row.get("png", ByteBuffer::class.java)?.toByteArray() }
+            // png is BYTEA NOT NULL (V8), so a row that exists has bytes. A Mono cannot carry null
+            // regardless — a cache miss is the absent row, which awaitSingleOrNull reports below.
+            .map { row -> row.get("png", ByteBuffer::class.java)!!.toByteArray() }
             .one()
             .awaitSingleOrNull()
 

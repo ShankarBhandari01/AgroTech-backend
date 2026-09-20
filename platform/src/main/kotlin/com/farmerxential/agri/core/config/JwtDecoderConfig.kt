@@ -36,7 +36,10 @@ class JwtDecoderConfig {
             .build()
 
         val audienceValidator = OAuth2TokenValidator<Jwt> { jwt ->
-            if (jwt.audience.contains(audience)) {
+            // Spring Security 7 types the aud claim as nullable: a token that carries no audience
+            // at all now reads as null rather than an empty list. It must fail this check, which is
+            // what `== true` gives — not `!= false`.
+            if (jwt.audience?.contains(audience) == true) {
                 OAuth2TokenValidatorResult.success()
             } else {
                 OAuth2TokenValidatorResult.failure(

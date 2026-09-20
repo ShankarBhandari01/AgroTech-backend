@@ -4,7 +4,7 @@ import com.farmerxential.agri.contracts.tenant.TenantType
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 
-data class CreateTenantManageRequest(
+data class CreateTenantRequest(
     @field:NotBlank(message = "Name is required")
     val name: String,
 

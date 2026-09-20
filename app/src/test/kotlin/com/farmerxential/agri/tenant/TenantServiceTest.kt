@@ -6,15 +6,18 @@ import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
 import com.farmerxential.agri.modules.tenant.domain.model.Tenant
 import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
 import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
+import com.farmerxential.agri.contracts.tenant.TenantStatus
 import com.farmerxential.agri.contracts.tenant.TenantType
-import com.farmerxential.agri.modules.tenant.dto.request.CreateTenantManageRequest
+import com.farmerxential.agri.modules.tenant.dto.request.CreateTenantRequest
 import com.farmerxential.agri.modules.tenant.dto.request.UpdateTenantManageRequest
 import com.farmerxential.agri.modules.tenant.domain.usecase.TenantCodeAllocator
+import com.farmerxential.agri.modules.tenant.domain.usecase.TenantOrigin
 import com.farmerxential.agri.modules.tenant.domain.usecase.TenantService
 import com.farmerxential.agri.modules.tenant.domain.usecase.TenantServiceImpl
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -63,7 +66,7 @@ class TenantServiceTest {
         coEvery { tenantRepository.findByCode(any()) } returns null
         stubInsert()
 
-        val result = tenantService.createTenant(CreateTenantManageRequest(name = name, slug = slug))
+        val result = tenantService.createTenant(CreateTenantRequest(name = name, slug = slug))
 
         assertEquals("KADU", result.code)   // upper(alnum(slug))[:4]
         coVerify(exactly = 1) {
@@ -81,7 +84,7 @@ class TenantServiceTest {
         coEvery { tenantRepository.findByCode("KADU1") } returns null
         stubInsert()
 
-        val result = tenantService.createTenant(CreateTenantManageRequest(name = "Kaduna Two", slug = slug))
+        val result = tenantService.createTenant(CreateTenantRequest(name = "Kaduna Two", slug = slug))
 
         assertEquals("KADU1", result.code)
     }
@@ -95,7 +98,7 @@ class TenantServiceTest {
 
         assertThrows(IllegalArgumentException::class.java) {
             kotlinx.coroutines.runBlocking {
-                tenantService.createTenant(CreateTenantManageRequest(name = "Lagos", slug = slug, code = "FX"))
+                tenantService.createTenant(CreateTenantRequest(name = "Lagos", slug = slug, code = "FX"))
             }
         }
     }
@@ -111,7 +114,7 @@ class TenantServiceTest {
         coEvery { tenantRepository.findByCode(any()) } returns null
         stubInsert()
 
-        val result = tenantService.createTenant(CreateTenantManageRequest(name = "Abuja Agri", slug = slug))
+        val result = tenantService.createTenant(CreateTenantRequest(name = "Abuja Agri", slug = slug))
 
         coVerify(exactly = 1) { roleRepository.seedRolesForTenant(result.id!!) }
     }
@@ -126,7 +129,7 @@ class TenantServiceTest {
 
         assertThrows(IllegalStateException::class.java) {
             kotlinx.coroutines.runBlocking {
-                tenantService.createTenant(CreateTenantManageRequest(name = "Kano Agri", slug = slug))
+                tenantService.createTenant(CreateTenantRequest(name = "Kano Agri", slug = slug))
             }
         }
     }
@@ -146,7 +149,7 @@ class TenantServiceTest {
         assertThrows(IllegalArgumentException::class.java) {
             kotlinx.coroutines.runBlocking {
                 tenantService.createTenant(
-                    CreateTenantManageRequest(name = "Not The Platform", slug = slug, type = TenantType.PLATFORM)
+                    CreateTenantRequest(name = "Not The Platform", slug = slug, type = TenantType.PLATFORM)
                 )
             }
         }
@@ -183,5 +186,57 @@ class TenantServiceTest {
         val result = tenantService.updateTenant(id, UpdateTenantManageRequest(name = "FarmerXential", type = TenantType.PLATFORM))
 
         assertEquals("FarmerXential", result.name)
+    }
+
+    /**
+     * Everything SELF_REGISTERED decides, in one place — because the point of folding the two
+     * creates into one was that these three can no longer disagree with each other.
+     */
+    @Test
+    fun `a self-registered organisation lands PENDING, gets no say in its code, and is told nothing`() = runTest {
+        val slug = "kaduna-agri"
+        val statusSlot = slot<String>()
+        coEvery { tenantRepository.findBySlug(slug) } returns null
+        coEvery { tenantRepository.findByCode(any()) } returns null
+        coEvery {
+            tenantRepository.insertTenant(any(), any(), any(), capture(statusSlot), any(), any(), any())
+        } answers { Tenant(id = UUID.randomUUID(), name = firstArg(), slug = secondArg(), code = thirdArg()) }
+
+        // The form carries a code; a public caller does not get to claim one.
+        val result = tenantService.createTenant(
+            CreateTenantRequest(name = "Kaduna Agri", slug = slug, code = "MINE"),
+            TenantOrigin.SELF_REGISTERED,
+        )
+
+        assertEquals(TenantStatus.PENDING.name, statusSlot.captured)
+        assertEquals("KADU", result.code)   // derived from the slug, not the code that was asked for
+
+        // And a clash tells an anonymous visitor nothing about which names are taken.
+        coEvery { tenantRepository.findBySlug(slug) } returns
+            Tenant(id = UUID.randomUUID(), name = "x", slug = slug, code = "KADU")
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                tenantService.createTenant(
+                    CreateTenantRequest(name = "Kaduna Agri", slug = slug),
+                    TenantOrigin.SELF_REGISTERED,
+                )
+            }
+        }
+        assertEquals("An organisation with this name is already registered", error.message)
+    }
+
+    @Test
+    fun `a provisioned organisation lands ACTIVE`() = runTest {
+        val slug = "kano-board"
+        val statusSlot = slot<String>()
+        coEvery { tenantRepository.findBySlug(slug) } returns null
+        coEvery { tenantRepository.findByCode(any()) } returns null
+        coEvery {
+            tenantRepository.insertTenant(any(), any(), any(), capture(statusSlot), any(), any(), any())
+        } answers { Tenant(id = UUID.randomUUID(), name = firstArg(), slug = secondArg(), code = thirdArg()) }
+
+        tenantService.createTenant(CreateTenantRequest(name = "Kano Board", slug = slug))
+
+        assertEquals(TenantStatus.ACTIVE.name, statusSlot.captured)
     }
 }

@@ -7,7 +7,7 @@ import com.farmerxential.agri.modules.tenant.domain.model.Tenant
 import com.farmerxential.agri.modules.audit.domain.port.AuditLogRepositoryPort
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
-import com.farmerxential.agri.modules.tenant.dto.request.CreateTenantManageRequest
+import com.farmerxential.agri.modules.tenant.dto.request.CreateTenantRequest
 import com.farmerxential.agri.modules.tenant.dto.request.UpdateTenantManageRequest
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
@@ -58,57 +58,33 @@ class TenantServiceImpl(
         return tenant.toSummary(userRepository.countByTenantId(id))
     }
 
-    override suspend fun createTenant(request: CreateTenantManageRequest): Tenant {
+    override suspend fun createTenant(request: CreateTenantRequest, origin: TenantOrigin): Tenant {
+        val selfRegistered = origin == TenantOrigin.SELF_REGISTERED
         val slug = slugify(request.slug ?: request.name)
-        if (tenantRepository.findBySlug(slug) != null) {
-            throw IllegalArgumentException("Tenant with slug $slug already exists")
-        }
-        return create(
-            request.name, slug, request.code, TenantStatus.ACTIVE,
-            request.type, request.email, request.location
-        )
-    }
 
-    /**
-     * Self-service organisation sign-up. Same creation path as the admin route, but the tenant
-     * starts PENDING: its users cannot log in until the platform owner approves it.
-     */
-    override suspend fun signupTenant(name: String, type: TenantType, email: String?, location: String?): Tenant {
-        val slug = slugify(name)
-        // Deliberately vague to the caller upstream: telling an anonymous visitor which
-        // organisation names are already registered is free reconnaissance. The admin route says
-        // plainly which slug clashed, which is why the check sits here and not in [create].
         if (tenantRepository.findBySlug(slug) != null) {
-            throw IllegalArgumentException("An organisation with this name is already registered")
+            // How much the clash may reveal depends on who is asking. An operator is authenticated
+            // and may list every organisation anyway, so they are told which slug collided. An
+            // anonymous visitor is not: telling a stranger which organisation names are registered
+            // is free reconnaissance, so they get the same sentence whatever went wrong.
+            throw IllegalArgumentException(
+                if (selfRegistered) "An organisation with this name is already registered"
+                else "Tenant with slug $slug already exists"
+            )
         }
-        // No caller-supplied code on the public path: a code is a permanent, globally unique handle,
-        // not something an anonymous form gets to claim.
-        return create(name, slug, null, TenantStatus.PENDING, type, email, location)
-    }
 
-    /**
-     * What creating an organisation actually is, for both entry points: allocate a code, insert the
-     * row, seed the role set.
-     *
-     * The two routes differ only in the status they start at and whether a code may be requested,
-     * so they share this rather than restating it. That is not tidiness — the last time this
-     * sequence existed in two copies, one of them omitted [seedRoles] and quietly produced
-     * organisations nobody could ever be added to.
-     */
-    private suspend fun create(
-        name: String,
-        slug: String,
-        requestedCode: String?,
-        status: TenantStatus,
-        type: TenantType,
-        email: String?,
-        location: String?,
-    ): Tenant {
-        rejectPlatformType(type)
+        rejectPlatformType(request.type)
+
+        // A code is a permanent, globally unique handle that leads every user reference number in
+        // the organisation. An operator may ask for one; a public form may not, and this drops the
+        // field rather than trusting the caller to have left it null.
+        val requestedCode = request.code.takeUnless { selfRegistered }
+        val status = if (selfRegistered) TenantStatus.PENDING else TenantStatus.ACTIVE
+
         val code = tenantCodeAllocator.allocate(requestedCode, slug)
         val tenant = tenantRepository.insertTenant(
-            name, slug, code, status.name, type.name,
-            email?.trim()?.lowercase(), location?.trim()
+            request.name, slug, code, status.name, request.type.name,
+            request.email?.trim()?.lowercase(), request.location?.trim()
         )
         seedRoles(tenant)
         return tenant

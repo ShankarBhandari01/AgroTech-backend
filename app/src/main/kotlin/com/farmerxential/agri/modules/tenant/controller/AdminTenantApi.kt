@@ -64,7 +64,7 @@ interface AdminTenantApi {
     @PreAuthorize(Authz.PLATFORM_OWNER)
     @PostMapping("/tenants-manage")
     @ResponseStatus(HttpStatus.CREATED)
-    suspend fun createTenantManage(@Valid @RequestBody request: CreateTenantManageRequest): ApiResponse<Tenant>
+    suspend fun createTenantManage(@Valid @RequestBody request: CreateTenantRequest): ApiResponse<Tenant>
 
     @Operation(summary = "Update tenant organization")
     @PreAuthorize(Authz.PLATFORM_OWNER)

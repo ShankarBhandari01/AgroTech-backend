@@ -9,6 +9,7 @@ import com.farmerxential.agri.core.utils.PasswordUtils
 import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.modules.tenant.dto.request.CreateTenantRequest
 import com.farmerxential.agri.contracts.tenant.TenantSignup
 import com.farmerxential.agri.contracts.tenant.TenantSignupRequest
 import com.farmerxential.agri.contracts.tenant.TenantSignupResponse
@@ -71,11 +72,16 @@ class TenantSignupServiceImpl(
         val type = if (request.type == TenantType.PLATFORM) TenantType.COMPANY else request.type
         if (request.organisationEmail.isNullOrBlank()) throw IllegalArgumentException("Email is required")
 
-        val tenant = tenantService.signupTenant(
-            name = request.organisationName.trim(),
-            type = type,
-            email = request.organisationEmail!!.lowercase(getDefault()),
-            location = request.location
+        // SELF_REGISTERED is what makes this PENDING, refuses any code the form might carry, and
+        // keeps the slug-clash message vague. One argument, because one fact decides all three.
+        val tenant = tenantService.createTenant(
+            CreateTenantRequest(
+                name = request.organisationName.trim(),
+                type = type,
+                email = request.organisationEmail!!.lowercase(getDefault()),
+                location = request.location,
+            ),
+            TenantOrigin.SELF_REGISTERED,
         )
         val tenantId = tenant.id ?: throw IllegalStateException("Tenant was created without an id")
 

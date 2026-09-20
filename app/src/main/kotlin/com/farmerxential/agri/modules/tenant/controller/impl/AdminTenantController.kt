@@ -57,7 +57,7 @@ class AdminTenantController(
         return ApiResponse(success = true, message = "Tenant details fetched successfully.", data = tenant)
     }
 
-    override suspend fun createTenantManage(@Valid @RequestBody request: CreateTenantManageRequest): ApiResponse<Tenant> {
+    override suspend fun createTenantManage(@Valid @RequestBody request: CreateTenantRequest): ApiResponse<Tenant> {
         val tenant = tenantService.createTenant(request)
         return ApiResponse(success = true, message = "Tenant created successfully.", data = tenant)
     }

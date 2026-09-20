@@ -1,6 +1,4 @@
 plugins {
-    // Applied per-module below, not here: only `app` produces a Spring Boot jar, and applying the
-    // boot plugin to a library module makes it build one too.
     id("org.springframework.boot") version "4.1.1" apply false
     id("io.spring.dependency-management") version "1.1.7"
     kotlin("jvm") version "2.4.20" apply false
@@ -11,19 +9,7 @@ plugins {
 allprojects {
     group = "com.farmerxential.agri"
     version = "1.2.0"
-
-    // Boot 3.3.2's BOM is imported into every configuration below, so anything it pins wins over
-    // what a dependency asks for — including the Kotlin plugin's own internal tooling. Both
-    // overrides below exist for that reason, and both come out when the Boot version catches up.
-    //
-    // kotlin: the BOM says 1.9.24. Left alone it hands the plugin a 1.9 kotlin-build-tools-impl,
-    // which fails on a class that moved, before a line is compiled.
     extra["kotlin.version"] = "2.4.20"
-    // byte-buddy: the BOM says 1.14.18 and MockK asks for 1.18.2, so MockK was being silently
-    // downgraded four minor versions below what it was built against. It survives that on a Java
-    // 21 test JVM and does not on a 25 one, where every mocked suspend function fails to match
-    // its own signature — so this is pinned to what MockK actually asks for rather than left to
-    // be discovered again by whoever next moves the toolchain.
     extra["byte-buddy.version"] = "1.18.2"
 
     repositories {
@@ -115,7 +101,7 @@ subprojects {
         "implementation"("com.drewnoakes:metadata-extractor:2.19.0")
 
         // OpenAPI / Swagger documentation support for API Contract Interfaces
-        "implementation"("org.springdoc:springdoc-openapi-starter-webflux-ui:2.6.0")
+        "implementation"("org.springdoc:springdoc-openapi-starter-webflux-ui:3.1.1")
 
         // Testing
         "testImplementation"("org.springframework.boot:spring-boot-starter-test") {

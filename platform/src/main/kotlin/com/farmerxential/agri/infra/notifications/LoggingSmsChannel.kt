@@ -6,12 +6,26 @@ import com.farmerxential.agri.core.notifications.Recipient
 import com.farmerxential.agri.core.notifications.RenderedMessage
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.core.env.Environment
+import org.springframework.core.env.Profiles
 import org.springframework.stereotype.Component
 
 @Component
 @ConditionalOnProperty(name = ["notifications.sms.provider"], havingValue = "log", matchIfMissing = true)
-class LoggingSmsChannel : NotificationChannel {
+class LoggingSmsChannel(environment: Environment) : NotificationChannel {
     private val logger = LoggerFactory.getLogger(LoggingSmsChannel::class.java)
+
+    init {
+        // This bean exists only because notifications.sms.provider resolved to `log`, and it
+        // resolves to `log` when nothing set it — so under prod that is not a choice anyone made,
+        // it is a missing variable. Refusing to start is the point: the alternative is an instance
+        // that accepts every sms and delivers none, which nothing downstream can detect now that
+        // the outbox no longer records a provider id for it.
+        require(!environment.acceptsProfiles(Profiles.of("prod"))) {
+            "notifications.sms.provider is 'log' under the prod profile, so no sms would be " +
+                "sent. Set NOTIFICATIONS_SMS_PROVIDER=termii (or run without the prod profile)."
+        }
+    }
     override val type = NotificationChannelType.SMS
     override fun canDeliver(recipient: Recipient) = !recipient.phone.isNullOrBlank()
 

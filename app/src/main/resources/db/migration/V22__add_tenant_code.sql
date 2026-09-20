@@ -1,7 +1,7 @@
 -- Short, globally-unique, immutable tenant code (e.g. "FX"). Leads the user reference number
 -- format CODE-PREFIX-SEQ (see V23) so it must contain no hyphens. Backfilled from the slug:
 -- uppercase, alphanumerics only, first 4 chars; collisions get the smallest numeric suffix.
--- Mirrors TenantCodeAllocator.defaultFromSlug so runtime-created and backfilled codes agree.
+-- Mirrors TenantCode.defaultFromSlug so runtime-created and backfilled codes agree.
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS code VARCHAR(6);
 
 WITH base AS (

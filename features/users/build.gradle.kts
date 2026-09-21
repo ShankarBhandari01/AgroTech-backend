@@ -12,4 +12,5 @@ dependencies {
     api(project(":features:tenant"))
 
     testImplementation(project(":features:machinelearning"))
+    testImplementation(testFixtures(project(":migrations")))
 }

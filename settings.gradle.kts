@@ -1,6 +1,6 @@
 rootProject.name = "agri-saas-kotlin-backend"
 
-include(":contracts", ":platform:shared", ":platform:core", ":platform:infra")
+include(":contracts", ":migrations", ":platform:shared", ":platform:core", ":platform:infra")
 
 include(
     ":features:alerts",

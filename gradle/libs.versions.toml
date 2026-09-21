@@ -52,6 +52,9 @@ jjwt-jackson = { module = "io.jsonwebtoken:jjwt-jackson", version.ref = "jjwt" }
 
 r2dbc-postgresql = { module = "org.postgresql:r2dbc-postgresql" }
 postgresql = { module = "org.postgresql:postgresql" }
+# The starter, not flyway-core: Boot 4 moved the autoconfiguration into its own module, and
+# without it Flyway is on the classpath but never runs.
+spring-boot-starter-flyway = { module = "org.springframework.boot:spring-boot-starter-flyway" }
 flyway-core = { module = "org.flywaydb:flyway-core" }
 flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
 
@@ -74,3 +77,5 @@ netty-resolver-dns-native-macos = { module = "io.netty:netty-resolver-dns-native
 
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api" }
+spring-r2dbc = { module = "org.springframework:spring-r2dbc" }

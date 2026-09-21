@@ -57,8 +57,9 @@ dependencies {
     implementation(libs.r2dbc.postgresql)
     runtimeOnly(libs.postgresql)
 
-    // Flyway runs over the JDBC driver above; R2DBC has no migration story.
-    implementation(libs.flyway.core)
+    // Flyway runs over the JDBC driver above; R2DBC has no migration story. The starter, because
+    // Boot 4 keeps the autoconfiguration in it — flyway-core alone never runs.
+    implementation(libs.spring.boot.starter.flyway)
     implementation(libs.flyway.postgresql)
 
     implementation(libs.spring.boot.starter.cache)

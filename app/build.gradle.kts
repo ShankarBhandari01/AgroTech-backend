@@ -4,6 +4,9 @@ plugins {
 }
 
 dependencies {
+    // The schema travels with the jar; Flyway finds db/migration on the classpath.
+    implementation(project(":migrations"))
+
     implementation(project(":features:alerts"))
     implementation(project(":features:audit"))
     implementation(project(":features:auth"))

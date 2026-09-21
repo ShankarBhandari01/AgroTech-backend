@@ -1,30 +1,28 @@
 package com.farmerxential.agri.modules.users.controller.impl
 
-import com.farmerxential.agri.core.aspect.Trace
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.dto.PagedResponse
-import com.farmerxential.agri.core.security.CurrentUser
-import com.farmerxential.agri.modules.auth.domain.model.User
-import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
 import com.farmerxential.agri.core.enums.RoleEnum
-import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
-import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
-import com.farmerxential.agri.modules.users.farmers.domain.usecase.FarmerService
-import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerStatusRequest
-import com.farmerxential.agri.modules.users.farmers.dto.response.RankedFarmerResponse
+import com.farmerxential.agri.core.security.CurrentUser
+import com.farmerxential.agri.core.security.PermissionChecker
+import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.users.controller.UsersApi
+import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
 import com.farmerxential.agri.modules.users.domain.usecase.UsersService
+import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
 import com.farmerxential.agri.modules.users.dto.request.ResetUserPasswordRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import com.farmerxential.agri.modules.users.dto.response.AdminUserResponse
 import com.farmerxential.agri.modules.users.dto.response.UserDetailResponse
 import com.farmerxential.agri.modules.users.dto.response.UserStatsResponse
-import com.farmerxential.agri.core.security.PermissionChecker
+import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
+import com.farmerxential.agri.modules.users.farmers.domain.usecase.FarmerService
+import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerStatusRequest
 import jakarta.validation.Valid
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.web.bind.annotation.*
-import java.util.UUID
+import java.util.*
 
 @RestController
 class UsersController(

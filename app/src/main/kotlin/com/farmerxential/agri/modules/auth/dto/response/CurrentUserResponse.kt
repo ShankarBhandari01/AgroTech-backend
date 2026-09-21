@@ -2,12 +2,6 @@ package com.farmerxential.agri.modules.auth.dto.response
 
 import com.farmerxential.agri.contracts.identity.AccountKind
 
-/**
- * Backs GET /auth/me. Mirrors the Drizzle `with: { tenant, roles: { role: { rolePermissions:
- * { permission } } }, extensionWorker: { region, specialties: { specialty } }, farmer: { region },
- * officeProfile }` join Nest uses — but assembled in a single Postgres function
- * (get_current_user_profile) rather than N sequential repository calls.
- */
 data class CurrentUserResponse(
     val userId: String,
     val email: String?,

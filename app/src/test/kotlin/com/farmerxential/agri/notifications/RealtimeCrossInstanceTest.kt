@@ -2,7 +2,7 @@ package com.farmerxential.agri.notifications
 
 import com.farmerxential.agri.contracts.identity.UserPresence
 import com.farmerxential.agri.infra.websocket.AppNotificationWebSocketHandler
-import com.farmerxential.agri.infra.websocket.NotificationPayload
+import com.farmerxential.agri.core.notifications.NotificationPayload
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.mockk.every
 import io.mockk.mockk

@@ -1,7 +1,8 @@
 rootProject.name = "agri-saas-kotlin-backend"
 
-// Three modules, in dependency order. The point of the split is that `platform` CANNOT see
-// `app`: the architecture ledger asserted that rule for the length of the migration, and from
-// here the compiler enforces it. `contracts` is what features are allowed to meet on, so it
-// depends on nothing at all.
-include(":contracts", ":platform", ":app")
+// In dependency order. `contracts` is what features meet on and depends on nothing; platform is
+// split so that core cannot see infra, which was a cycle before the dispatcher moved; nothing
+// under platform can see `app`.
+include(
+    ":contracts", ":platform:shared", ":platform:core", ":platform:infra", ":app"
+)

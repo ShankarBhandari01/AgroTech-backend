@@ -4,9 +4,9 @@ import com.farmerxential.agri.contracts.identity.UserDirectory
 import com.farmerxential.agri.contracts.notification.InboxEntry
 import com.farmerxential.agri.contracts.notification.NotificationInboxWriter
 import com.farmerxential.agri.core.notifications.FarmerReviewDecided
-import com.farmerxential.agri.core.notifications.NotificationDispatcherImpl
-import com.farmerxential.agri.infra.websocket.NotificationPayload
-import com.farmerxential.agri.infra.websocket.RealtimeNotificationPublisher
+import com.farmerxential.agri.infra.notifications.NotificationDispatcherImpl
+import com.farmerxential.agri.core.notifications.NotificationPayload
+import com.farmerxential.agri.core.notifications.RealtimeNotificationPublisher
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.mockk.coEvery
 import io.mockk.coVerify

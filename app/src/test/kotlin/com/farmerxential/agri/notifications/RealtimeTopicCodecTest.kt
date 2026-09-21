@@ -1,6 +1,6 @@
 package com.farmerxential.agri.notifications
 
-import com.farmerxential.agri.infra.websocket.NotificationPayload
+import com.farmerxential.agri.core.notifications.NotificationPayload
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import org.junit.jupiter.api.Assertions.assertEquals

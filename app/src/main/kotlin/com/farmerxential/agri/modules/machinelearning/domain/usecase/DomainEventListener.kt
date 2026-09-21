@@ -3,7 +3,7 @@ package com.farmerxential.agri.modules.machinelearning.domain.usecase
 import com.farmerxential.agri.core.events.HighRiskFarmerDetectedEvent
 import com.farmerxential.agri.core.events.FarmerPendingReviewEvent
 import com.farmerxential.agri.core.notifications.FarmerSubmittedForReview
-import com.farmerxential.agri.core.events.PredictionCompletedEvent
+import com.farmerxential.agri.infra.ml.PredictionCompletedEvent
 import com.farmerxential.agri.core.events.PredictionFailedEvent
 import com.farmerxential.agri.core.events.PredictionStartedEvent
 import com.farmerxential.agri.core.enums.PredictionStatus

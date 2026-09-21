@@ -5,7 +5,7 @@ import com.farmerxential.agri.contracts.identity.UserDirectory
 import com.farmerxential.agri.contracts.notification.InboxEntry
 import com.farmerxential.agri.contracts.notification.NotificationInboxWriter
 import com.farmerxential.agri.core.notifications.FarmerPendingReview
-import com.farmerxential.agri.core.notifications.NotificationDispatcherImpl
+import com.farmerxential.agri.infra.notifications.NotificationDispatcherImpl
 import com.farmerxential.agri.core.notifications.UserInvited
 import com.farmerxential.agri.infra.notifications.outbox.NotificationOutboxR2dbcRepository
 import com.farmerxential.agri.infra.notifications.outbox.OutboxStatus

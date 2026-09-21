@@ -4,7 +4,7 @@ plugins {
 }
 
 dependencies {
-    api(project(":platform"))
+    api(project(":platform:infra"))
     api(project(":contracts"))
 
     // `developmentOnly` is created by the Spring Boot plugin, which only this module applies.

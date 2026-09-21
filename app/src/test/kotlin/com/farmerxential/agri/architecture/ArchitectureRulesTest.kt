@@ -353,7 +353,7 @@ class ArchitectureRulesTest {
      */
     @Test
     fun `the walker sees every module`() {
-        assertEquals(3, SOURCE_ROOTS.size, "expected app, platform and contracts source roots, found $SOURCE_ROOTS")
+        assertEquals(5, SOURCE_ROOTS.size, "expected app, the three platform modules and contracts, found $SOURCE_ROOTS")
         val components = sourceFiles().map { it.component }.toSet()
         val expected = setOf("contracts", "core", "infra", "shared")
         assertEquals(
@@ -397,7 +397,7 @@ class ArchitectureRulesTest {
             var dir: File? = File("").absoluteFile
             while (dir != null && !File(dir, "settings.gradle.kts").exists()) dir = dir.parentFile
             val repo = requireNotNull(dir) { "could not find the repository root from ${File("").absolutePath}" }
-            listOf("app", "platform", "contracts")
+            listOf("app", "platform/shared", "platform/core", "platform/infra", "contracts")
                 .map { File(repo, "$it/src/main/kotlin/com/farmerxential/agri") }
                 .filter { it.isDirectory }
         }

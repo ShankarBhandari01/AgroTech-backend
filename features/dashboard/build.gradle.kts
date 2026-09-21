@@ -12,4 +12,6 @@ dependencies {
     api(project(":features:regions"))
     api(project(":features:specialties"))
     api(project(":features:users"))
+
+    testImplementation(testFixtures(project(":platform:core")))
 }

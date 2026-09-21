@@ -10,4 +10,6 @@ dependencies {
     api(project(":features:roles"))
     api(project(":features:specialties"))
     api(project(":features:tenant"))
+
+    testImplementation(project(":features:machinelearning"))
 }

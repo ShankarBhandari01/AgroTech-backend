@@ -1,6 +1,7 @@
 package com.farmerxential.agri.architecture
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertAll
 import java.io.File
@@ -353,7 +354,8 @@ class ArchitectureRulesTest {
      */
     @Test
     fun `the walker sees every module`() {
-        assertEquals(5, SOURCE_ROOTS.size, "expected app, the three platform modules and contracts, found $SOURCE_ROOTS")
+        // app has only AgriApplication left, so it contributes a root but almost no files.
+        assertTrue(SOURCE_ROOTS.size >= 20, "expected app, three platform modules, contracts and every feature, found $SOURCE_ROOTS")
         val components = sourceFiles().map { it.component }.toSet()
         val expected = setOf("contracts", "core", "infra", "shared")
         assertEquals(
@@ -397,7 +399,10 @@ class ArchitectureRulesTest {
             var dir: File? = File("").absoluteFile
             while (dir != null && !File(dir, "settings.gradle.kts").exists()) dir = dir.parentFile
             val repo = requireNotNull(dir) { "could not find the repository root from ${File("").absolutePath}" }
-            listOf("app", "platform/shared", "platform/core", "platform/infra", "contracts")
+            val fixed = listOf("app", "platform/shared", "platform/core", "platform/infra", "contracts")
+            val features = File(repo, "features").listFiles().orEmpty()
+                .filter { it.isDirectory }.map { "features/${it.name}" }.sorted()
+            (fixed + features)
                 .map { File(repo, "$it/src/main/kotlin/com/farmerxential/agri") }
                 .filter { it.isDirectory }
         }

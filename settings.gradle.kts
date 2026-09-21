@@ -1,8 +1,27 @@
 rootProject.name = "agri-saas-kotlin-backend"
 
-// In dependency order. `contracts` is what features meet on and depends on nothing; platform is
-// split so that core cannot see infra, which was a cycle before the dispatcher moved; nothing
-// under platform can see `app`.
+include(":contracts", ":platform:shared", ":platform:core", ":platform:infra")
+
 include(
-    ":contracts", ":platform:shared", ":platform:core", ":platform:infra", ":app"
+    ":features:alerts",
+    ":features:audit",
+    ":features:auth",
+    ":features:crops",
+    ":features:dashboard",
+    ":features:field",
+    ":features:gis",
+    ":features:interventions",
+    ":features:livestock",
+    ":features:machinelearning",
+    ":features:media",
+    ":features:notifications",
+    ":features:regions",
+    ":features:roles",
+    ":features:specialties",
+    ":features:systemhealth",
+    ":features:tenant",
+    ":features:users",
+    ":features:weather",
 )
+
+include(":app")

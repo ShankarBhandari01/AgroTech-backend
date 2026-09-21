@@ -110,5 +110,8 @@ tasks.withType<Test> {
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
     compilerOptions {
         freeCompilerArgs.addAll("-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi")
+        // Springdoc reads @PathVariable/@RequestParam names from here; without it 86 paths
+        // documented no parameters. The Boot plugin sets it, and only `app` applies that.
+        javaParameters.set(true)
     }
 }

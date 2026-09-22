@@ -21,7 +21,7 @@ class FarmerReviewServiceTest {
 
     // Relaxed: the photo verdict is an enrichment on top of the page, and these tests are about
     // the page. PhotoAuthenticityUseCaseTest covers what goes into a verdict.
-    private val media: com.farmerxential.agri.modules.media.domain.port.UploadedMediaRepositoryPort =
+    private val media: com.farmerxential.agri.contracts.media.MediaAttachments =
         mockk(relaxed = true)
     private val service = FarmerReviewServiceImpl(port, media)
 

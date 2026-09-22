@@ -3,7 +3,7 @@ package com.farmerxential.agri.interventions
 import com.farmerxential.agri.core.cache.TenantScopedCache
 import com.farmerxential.agri.core.observability.AuditRecorder
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.interventions.domain.InterventionCaches
+import com.farmerxential.agri.contracts.interventions.InterventionCaches
 import com.farmerxential.agri.modules.interventions.domain.model.Intervention
 import com.farmerxential.agri.modules.interventions.domain.model.InterventionFilters
 import com.farmerxential.agri.modules.interventions.domain.model.InterventionStatus

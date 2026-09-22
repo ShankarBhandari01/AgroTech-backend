@@ -1,12 +1,12 @@
 package com.farmerxential.agri.modules.auth.domain.usecase
 
 import com.farmerxential.agri.core.security.TenantContext
-import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
+import com.farmerxential.agri.contracts.observability.ActivityRecorder
 import com.farmerxential.agri.core.utils.PasswordUtils
 import com.farmerxential.agri.modules.auth.domain.model.InviteTokenPurpose
 import com.farmerxential.agri.modules.auth.domain.model.InviteToken
 import com.farmerxential.agri.modules.auth.domain.port.InviteTokenRepositoryPort
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.contracts.identity.CredentialStore
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
@@ -16,19 +16,12 @@ import java.time.OffsetDateTime
 import java.util.Base64
 import java.util.UUID
 
-/**
- * Mints and consumes activation / password-reset tokens.
- *
- * This is what replaces mailing a generated password. A password sent to someone persists in the
- * provider's message log, in their mailbox and on every device that syncs it, with no way to recall
- * it — and the admin who generated it knows it, which makes every audit row for that user
- * repudiable. A token expires, is single-use, and is never known to anybody but its recipient.
- */
+/** Mints and consumes activation / password-reset tokens: expiring, single-use, never mailed. */
 @Service
 class InviteTokenService(
     private val repository: InviteTokenRepositoryPort,
-    private val userRepository: UserRepositoryPort,
-    private val auditLogService: com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService,
+    private val credentialStore: CredentialStore,
+    private val activityRecorder: ActivityRecorder,
     @Value("\${notifications.invite-token-hours:72}") private val activationHours: Long,
     @Value("\${notifications.reset-token-minutes:45}") private val resetMinutes: Long
 ) {
@@ -96,31 +89,24 @@ class InviteTokenService(
         // is set — the alternative order would let a replayed link reset the password twice.
         if (repository.consume(tokenHash) == 0L) return null
 
-        val user = userRepository.findById(token.userId) ?: return null
-        userRepository.saveChanged(
-            user,
-            user.copy(
-                passwordHash = PasswordUtils.hashPassword(newPassword),
-                // Activation is also what enables the account: RegisterUserUseCase disables a
-                // pending user, and without this they would set a password and still be refused.
-                status = "active"
-            )
-        )
+        if (!credentialStore.setPasswordAndActivate(token.userId, PasswordUtils.hashPassword(newPassword))) {
+            return null
+        }
         logger.info("Token {} redeemed for user {}", token.purpose, token.userId)
 
-        // Setting a password from an emailed link is worth a record, and this is the only place
-        // that knows both who did it and which organisation they belong to — the request carries no
-        // JWT, so AuditLogWebFilter cannot attribute it. Best-effort: a failed audit write must
-        // never leave someone unable to activate their account.
+        // The request carries no JWT, so AuditLogWebFilter cannot attribute this; best-effort.
         runCatching {
-            auditLogService.recordLog(
-                token.tenantId.toString(),
-                CreateAuditLogRequest(
-                    userId = token.userId,
-                    action = if (token.purpose == InviteTokenPurpose.PASSWORD_RESET) "PASSWORD_RESET" else "ACTIVATE",
-                    resource = "auth/activate",
-                    status = "SUCCESS",
-                )
+            activityRecorder.record(
+                tenantId = token.tenantId.toString(),
+                userId = token.userId,
+                action = if (token.purpose == InviteTokenPurpose.PASSWORD_RESET) "PASSWORD_RESET" else "ACTIVATE",
+                resource = "auth/activate",
+                resourceId = null,
+                status = "SUCCESS",
+                ipAddress = null,
+                userAgent = null,
+                actionType = null,
+                entityType = null,
             )
         }.onFailure { logger.warn("Failed to audit {} for user {}: {}", token.purpose, token.userId, it.message) }
 

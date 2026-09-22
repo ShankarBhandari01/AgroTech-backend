@@ -1,7 +1,7 @@
 package com.farmerxential.agri.modules.users.domain.usecase
 
 import com.farmerxential.agri.core.dto.PagedResponse
-import com.farmerxential.agri.modules.auth.domain.model.User
+import com.farmerxential.agri.modules.users.domain.model.User
 import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
 import com.farmerxential.agri.modules.users.dto.request.ResetUserPasswordRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest

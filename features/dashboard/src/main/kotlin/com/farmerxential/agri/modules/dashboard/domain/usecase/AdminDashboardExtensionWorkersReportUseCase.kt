@@ -4,20 +4,22 @@ import com.farmerxential.agri.core.cache.TenantScopedCache
 import com.farmerxential.agri.core.cache.getOrLoad
 import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.contracts.farmer.FarmerStatsReader
+import com.farmerxential.agri.contracts.identity.UserDirectory
 import com.farmerxential.agri.modules.dashboard.dto.response.ExtensionWorkerReportItem
-import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
-import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
-import com.farmerxential.agri.modules.specialties.domain.port.SpecialtyRepositoryPort
+import com.farmerxential.agri.contracts.workers.ExtensionWorkerDirectory
+import com.farmerxential.agri.contracts.regions.RegionDirectory
+import com.farmerxential.agri.contracts.specialties.SpecialtyDirectory
 import kotlinx.coroutines.flow.toList
 import org.springframework.stereotype.Component
 
 @Component
 class AdminDashboardExtensionWorkersReportUseCase(
-    private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
-    private val specialtyRepository: SpecialtyRepositoryPort,
-    private val userRepository: UserRepositoryPort,
-    private val regionRepository: RegionRepositoryPort,
+    private val workerDirectory: ExtensionWorkerDirectory,
+    private val specialtyDirectory: SpecialtyDirectory,
+    private val userDirectory: UserDirectory,
+    private val farmerStats: FarmerStatsReader,
+    private val regionDirectory: RegionDirectory,
     private val tenantResolver: TenantResolver,
     private val cache: TenantScopedCache,
     private val cacheProperties: CacheProperties
@@ -27,35 +29,31 @@ class AdminDashboardExtensionWorkersReportUseCase(
      * fetched inside the `workers.map`, so the cost grows with the size of the directory while the
      * other lookups are batched.
      *
-     * The directory itself changes on the timescale of hiring, but `farmersRegistered` moves every
-     * time anyone registers a farmer, so the report now trails reality by up to the
-     * `dashboardReports` TTL — five minutes. That is deliberate rather than overlooked. Evicting on
-     * registration would mean `users` reaching into this module's cache key, and the feature graph
-     * already carries `dashboard -> users`; the reverse edge would close a cycle for the sake of
-     * five minutes on a figure nobody watches tick.
+     * `farmersRegistered` moves every time anyone registers a farmer, so the report trails reality
+     * by up to the `dashboardReports` TTL — five minutes. Deliberate: evicting on registration
+     * would mean `users` reaching into this module's cache key.
      */
     suspend fun execute(tenantId: String): List<ExtensionWorkerReportItem> =
         cache.getOrLoad(CACHE_NAME, CACHE_KEY, cacheProperties.dashboardReports) { build(tenantId) }
 
     private suspend fun build(tenantId: String): List<ExtensionWorkerReportItem> {
         val tenantUuid = tenantResolver.resolve(tenantId) ?: return emptyList()
-        val workers = extensionWorkerRepository.findAllByTenantId(tenantUuid).toList()
+        val workers = workerDirectory.findAllByTenantId(tenantUuid)
         if (workers.isEmpty()) return emptyList()
 
-        val usersById = userRepository.findAllById(workers.map { it.userId }.distinct())
+        val usersById = userDirectory.findAllById(workers.map { it.userId }.distinct())
             .toList()
             .associateBy { it.id }
-        val regionsById = regionRepository.findAllById(workers.map { it.regionId }.distinct())
+        val regionsById = regionDirectory.findAllById(workers.map { it.regionId }.distinct())
             .toList()
             .associateBy { it.id }
-        val farmersByCreator = userRepository.countFarmersByCreator(tenantUuid)
+        val farmersByCreator = farmerStats.countFarmersByCreator(tenantUuid)
 
         return workers.map { worker ->
             val user = usersById[worker.userId]
             val region = regionsById[worker.regionId]
-            val specialtyNames = extensionWorkerRepository.findSpecialtyIdsForWorker(worker.id!!)
-                .toList()
-                .mapNotNull { specialtyRepository.findById(it)?.name }
+            val specialtyNames = workerDirectory.findSpecialtyIdsForWorker(worker.id)
+                .mapNotNull { specialtyDirectory.nameOf(it) }
 
             ExtensionWorkerReportItem(
                 id = worker.id.toString(),

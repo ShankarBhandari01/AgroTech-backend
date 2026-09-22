@@ -5,7 +5,7 @@ import com.farmerxential.agri.core.observability.AuditRecorder
 import com.farmerxential.agri.core.observability.auditDiff
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.interventions.domain.InterventionCaches
+import com.farmerxential.agri.contracts.interventions.InterventionCaches
 import com.farmerxential.agri.modules.interventions.domain.model.Intervention
 import com.farmerxential.agri.modules.interventions.domain.model.InterventionFilters
 import com.farmerxential.agri.modules.interventions.domain.model.InterventionStatus

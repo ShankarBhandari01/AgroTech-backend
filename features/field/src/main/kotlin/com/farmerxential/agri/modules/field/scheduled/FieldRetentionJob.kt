@@ -116,7 +116,7 @@ class FieldRetentionJob(
             .bind("table", table)
             // A Mono cannot carry null, and an unreadable answer should mean "not enforced" so the
             // idempotent ALTERs below run anyway — never "enforced", which would skip them.
-            .map { row -> row.get(0, java.lang.Boolean::class.java)?.booleanValue() ?: false }
+            .map { row -> row.get(0, Boolean::class.java) ?: false }
             .first()
             .awaitSingleOrNull() == true
     }

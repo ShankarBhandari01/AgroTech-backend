@@ -17,7 +17,7 @@ import com.farmerxential.agri.core.notifications.PredictionRunning
 import com.farmerxential.agri.core.security.TenantContext
 import com.farmerxential.agri.infra.ml.dto.PythonMlResponse
 import com.farmerxential.agri.infra.ml.impl.FastApiMlClientImpl
-import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.contracts.farmer.FarmerRiskProfile
 import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.r2dbc.postgresql.codec.Json
@@ -50,7 +50,7 @@ import java.util.UUID
 @Component
 class DomainEventListener(
     private val predictionRepository: FarmerPredictionRepositoryPort,
-    private val farmerRepository: FarmerRepositoryPort,
+    private val farmerRiskProfile: FarmerRiskProfile,
     private val objectMapper: ObjectMapper,
     private val notificationDispatcher: NotificationDispatcher
 ) {
@@ -260,10 +260,8 @@ class DomainEventListener(
         val targetFarmerId = prediction.farmerId ?: prediction.entityId?.toUuidOrNull()
         if (targetFarmerId != null && riskScorePercent != null && !degraded) {
             try {
-                val farmer = farmerRepository.findByUserId(targetFarmerId) ?: farmerRepository.findById(targetFarmerId)
-                if (farmer != null) {
-                    farmerRepository.update(farmer.copy(vulnerabilityScore = riskScorePercent, updatedAt = LocalDateTime.now()))
-                    logger.info("[EVENT] Successfully updated farmer_profiles vulnerability_score=${riskScorePercent}% for farmer=${farmer.userId}")
+                if (farmerRiskProfile.recordVulnerabilityScore(targetFarmerId, riskScorePercent)) {
+                    logger.info("[EVENT] Successfully updated farmer_profiles vulnerability_score=${riskScorePercent}% for farmer=$targetFarmerId")
                 }
             } catch (e: Exception) {
                 logger.error("[EVENT] Failed to update farmer_profiles vulnerability_score for farmer=$targetFarmerId: ${e.message}")

@@ -6,15 +6,11 @@ import com.farmerxential.agri.modules.dashboard.controller.DashboardApi
 import com.farmerxential.agri.modules.dashboard.dto.request.ExportReportRequest
 import com.farmerxential.agri.modules.dashboard.dto.response.*
 import com.farmerxential.agri.modules.dashboard.domain.usecase.*
-import com.farmerxential.agri.modules.interventions.domain.model.Intervention
-import com.farmerxential.agri.modules.interventions.domain.usecase.InterventionService
-import com.farmerxential.agri.modules.interventions.dto.request.CreateInterventionRequest
 import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.*
 
 @RestController
 class DashboardController(
-    private val interventionService: InterventionService,
     private val statsUseCase: AdminDashboardStatsUseCase,
     private val activeAlertsUseCase: AdminDashboardActiveAlertsUseCase,
     private val cropHealthUseCase: AdminDashboardCropHealthUseCase,
@@ -46,14 +42,6 @@ class DashboardController(
         return ApiResponse(success = true, message = "Interventions retrieved", data = interventionsUseCase.execute(tenantId))
     }
 
-    override suspend fun createIntervention(
-        @CurrentTenant tenantId: String,
-        @Valid @RequestBody request: CreateInterventionRequest
-    ): ApiResponse<Intervention> {
-        val created = interventionService.create(tenantId, request)
-        return ApiResponse(success = true, message = "Intervention created successfully.", data = created)
-    }
-
     override suspend fun getWeatherToday(@CurrentTenant tenantId: String): ApiResponse<TodayWeatherSummary> {
         return ApiResponse(success = true, message = "Today's weather summary retrieved", data = weatherTodayUseCase.execute(tenantId))
     }
@@ -65,7 +53,7 @@ class DashboardController(
 
     override suspend fun getInterventionsReport(@CurrentTenant tenantId: String): ApiResponse<List<InterventionItem>> {
         val data = interventionsUseCase.execute(tenantId)
-        return ApiResponse(success = true, message = "Intervention report logs fetched successfully.", data = data)
+        return ApiResponse(success = true, message = "InterventionBrief report logs fetched successfully.", data = data)
     }
 
     override suspend fun getExtensionWorkersReport(@CurrentTenant tenantId: String): ApiResponse<List<ExtensionWorkerReportItem>> {

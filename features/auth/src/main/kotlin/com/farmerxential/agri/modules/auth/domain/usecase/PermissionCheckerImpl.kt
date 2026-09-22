@@ -2,11 +2,10 @@ package com.farmerxential.agri.modules.auth.domain.usecase
 
 import com.farmerxential.agri.core.security.CurrentUser
 import com.farmerxential.agri.core.security.PermissionChecker
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.contracts.identity.CredentialStore
 import com.farmerxential.agri.modules.auth.dto.response.RoleWithPermissions
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonTypeRef
-import io.r2dbc.postgresql.codec.Json
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactor.mono
 import org.slf4j.LoggerFactory
@@ -19,7 +18,7 @@ import java.util.UUID
 
 @Component("permissionChecker")
 class PermissionCheckerImpl(
-    private val userRepository: UserRepositoryPort,
+    private val credentialStore: CredentialStore,
     private val objectMapper: ObjectMapper
 ) : PermissionChecker {
     private val logger = LoggerFactory.getLogger(PermissionCheckerImpl::class.java)
@@ -59,7 +58,7 @@ class PermissionCheckerImpl(
     private suspend fun checkPermission(userId: UUID, required: List<String>): Boolean {
         if (required.isEmpty()) return true
 
-        val row = userRepository.getCurrentUserProfile(userId) ?: run {
+        val row = credentialStore.currentUserProfile(userId) ?: run {
             logger.warn("Permission check found no profile for user $userId")
             return false
         }
@@ -79,8 +78,8 @@ class PermissionCheckerImpl(
         }
     }
 
-    private inline fun <reified T> Json.toObject(): T =
-        objectMapper.readValue(asString(), jacksonTypeRef<T>())
+    private inline fun <reified T> String.toObject(): T =
+        objectMapper.readValue(this, jacksonTypeRef<T>())
 
     companion object {
         private const val PERMISSION_ALL_WILDCARD = "*:*"

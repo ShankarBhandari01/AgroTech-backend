@@ -1,7 +1,7 @@
 package com.farmerxential.agri.users.drafts
 
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.media.domain.usecase.MediaService
+import com.farmerxential.agri.contracts.media.MediaAttachments
 import com.farmerxential.agri.modules.users.drafts.domain.model.RegistrationDraft
 import com.farmerxential.agri.modules.users.drafts.domain.port.RegistrationDraftRepositoryPort
 import com.farmerxential.agri.modules.users.drafts.domain.usecase.impl.RegistrationDraftServiceImpl
@@ -26,9 +26,9 @@ import java.util.UUID
 class RegistrationDraftServiceTest {
 
     private val repository: RegistrationDraftRepositoryPort = mockk(relaxed = true)
-    private val mediaService: MediaService = mockk(relaxed = true)
+    private val mediaAttachments: MediaAttachments = mockk(relaxed = true)
     private val tenantResolver: TenantResolver = mockk()
-    private val service = RegistrationDraftServiceImpl(repository, mediaService, tenantResolver, ObjectMapper())
+    private val service = RegistrationDraftServiceImpl(repository, mediaAttachments, tenantResolver, ObjectMapper())
 
     private val tenantHeader = "acme"
     private val tenant = UUID.randomUUID()
@@ -81,7 +81,7 @@ class RegistrationDraftServiceTest {
         service.save(tenantHeader, owner, draftId, payload, currentStep = 1, expectedVersion = 1)
 
         coVerify(exactly = 1) {
-            mediaService.retain(setOf("pp.jpg", "one.jpg", "two.jpg"), saved.expiresAt)
+            mediaAttachments.retain(setOf("pp.jpg", "one.jpg", "two.jpg"), saved.expiresAt)
         }
     }
 
@@ -103,7 +103,7 @@ class RegistrationDraftServiceTest {
         service.save(tenantHeader, owner, draftId, payload, currentStep = 2, expectedVersion = 1)
 
         coVerify(exactly = 1) {
-            mediaService.retain(setOf("pp.jpg", "one.jpg", "two.jpg"), saved.expiresAt)
+            mediaAttachments.retain(setOf("pp.jpg", "one.jpg", "two.jpg"), saved.expiresAt)
         }
     }
 
@@ -149,6 +149,6 @@ class RegistrationDraftServiceTest {
 
         service.save(tenantHeader, owner, draftId, "not json", currentStep = 0, expectedVersion = 1)
 
-        coVerify(exactly = 0) { mediaService.retain(any(), any()) }
+        coVerify(exactly = 0) { mediaAttachments.retain(any(), any()) }
     }
 }

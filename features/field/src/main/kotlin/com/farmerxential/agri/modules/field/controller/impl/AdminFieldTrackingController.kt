@@ -2,8 +2,7 @@ package com.farmerxential.agri.modules.field.controller.impl
 
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.CurrentUser
-import com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
-import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
+import com.farmerxential.agri.contracts.observability.ActivityRecorder
 import com.farmerxential.agri.modules.field.controller.AdminFieldTrackingApi
 import com.farmerxential.agri.modules.field.domain.FieldTrackingService
 import com.farmerxential.agri.modules.field.dto.LocationFix
@@ -18,7 +17,7 @@ import java.util.UUID
 @RestController
 class AdminFieldTrackingController(
     private val fieldTrackingService: FieldTrackingService,
-    private val auditLogService: AuditLogService
+    private val activityRecorder: ActivityRecorder
 ) : AdminFieldTrackingApi {
 
     private val logger = LoggerFactory.getLogger(AdminFieldTrackingController::class.java)
@@ -62,19 +61,19 @@ class AdminFieldTrackingController(
         val (start, end) = parseWindow(from, to)
         val trail = fieldTrackingService.trail(user.tenantId, userId, start, end)
 
-        // Who looked at whose movements, and when. Tracking staff is lawful only with an access
-        // trail, and this is the record a regulator or the worker themselves would ask for.
-        // Best-effort: an audit failure must not deny a legitimate read, but it is logged loudly.
+        // Who looked at whose movements. Best-effort: never deny a legitimate read.
         try {
-            auditLogService.recordLog(
-                user.tenantId,
-                CreateAuditLogRequest(
-                    userId = user.userId,
-                    action = "FIELD_TRAIL_VIEW",
-                    resource = "field/workers/$userId/trail",
-                    resourceId = userId.toString(),
-                    status = "SUCCESS"
-                )
+            activityRecorder.record(
+                tenantId = user.tenantId,
+                userId = user.userId,
+                action = "FIELD_TRAIL_VIEW",
+                resource = "field/workers/$userId/trail",
+                resourceId = userId.toString(),
+                status = "SUCCESS",
+                ipAddress = null,
+                userAgent = null,
+                actionType = null,
+                entityType = null,
             )
         } catch (e: Exception) {
             logger.warn("Failed to audit trail view of $userId by ${user.userId}: ${e.message}")

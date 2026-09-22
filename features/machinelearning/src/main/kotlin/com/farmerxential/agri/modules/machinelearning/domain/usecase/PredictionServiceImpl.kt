@@ -4,7 +4,7 @@ import com.farmerxential.agri.core.enums.MLTaskType
 import com.farmerxential.agri.core.enums.PredictionStatus
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.infra.queue.PredictionTaskPublisher
-import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.contracts.farmer.FarmerRiskProfile
 import com.farmerxential.agri.modules.machinelearning.domain.model.FarmerPrediction
 import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort
 import com.farmerxential.agri.modules.machinelearning.dto.request.ColdstartPredictRequest
@@ -25,7 +25,7 @@ import com.farmerxential.agri.infra.ml.FastApiMlClient
 @Service
 class PredictionServiceImpl(
     private val predictionRepository: FarmerPredictionRepositoryPort,
-    private val farmerRepository: FarmerRepositoryPort,
+    private val farmerRiskProfile: FarmerRiskProfile,
     private val tenantResolver: TenantResolver,
     private val predictionTaskPublisher: PredictionTaskPublisher,
     private val mlClient: FastApiMlClient
@@ -79,15 +79,12 @@ class PredictionServiceImpl(
         )
     }
 
-    // Mirrors Nest's POST /ml/farmers/:farmerId/predict — an explicit, on-demand risk prediction
-    // for an existing farmer, distinct from enqueueFarmerPrediction's automatic one fired at
-    // registration time (different taskType, so PredictionQueueConsumer can tell them apart).
     override suspend fun enqueueFarmerRiskPrediction(
         tenantId: String,
         farmerId: UUID,
         request: FarmerPredictRequest
     ): PredictionJobResponse {
-        val farmer = farmerRepository.findByUserId(farmerId) ?: farmerRepository.findById(farmerId)
+        farmerRiskProfile.resolveFarmerUserId(farmerId)
             ?: throw IllegalArgumentException("Farmer not found with ID: $farmerId")
 
         val inputJson = buildString {

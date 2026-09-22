@@ -1,15 +1,15 @@
 package com.farmerxential.agri.modules.dashboard.domain.usecase
 
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.alerts.domain.model.Alert
-import com.farmerxential.agri.modules.alerts.domain.port.AlertRepositoryPort
+import com.farmerxential.agri.contracts.alerts.AlertBrief
+import com.farmerxential.agri.contracts.alerts.AlertReader
 import com.farmerxential.agri.modules.dashboard.dto.response.AlertTrendDatum
 import com.farmerxential.agri.modules.dashboard.dto.response.DashboardStats
 import com.farmerxential.agri.modules.dashboard.dto.response.InterventionTypeDatum
-import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
-import com.farmerxential.agri.modules.interventions.domain.model.Intervention
-import com.farmerxential.agri.modules.interventions.domain.port.InterventionRepositoryPort
-import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort
+import com.farmerxential.agri.contracts.farmer.FarmerStatsReader
+import com.farmerxential.agri.contracts.interventions.InterventionBrief
+import com.farmerxential.agri.contracts.interventions.InterventionReader
+import com.farmerxential.agri.contracts.prediction.PredictionStatsReader
 import kotlinx.coroutines.flow.toList
 import org.springframework.stereotype.Component
 import java.time.LocalDate
@@ -19,22 +19,22 @@ import kotlin.math.roundToInt
 
 @Component
 class AdminDashboardStatsUseCase(
-    private val farmerRepository: FarmerRepositoryPort,
-    private val predictionRepository: FarmerPredictionRepositoryPort,
-    private val alertRepository: AlertRepositoryPort,
-    private val interventionRepository: InterventionRepositoryPort,
+    private val farmerStats: FarmerStatsReader,
+    private val predictionStats: PredictionStatsReader,
+    private val alertReader: AlertReader,
+    private val interventionReader: InterventionReader,
     private val tenantResolver: TenantResolver
 ) {
     suspend fun execute(tenantId: String): DashboardStats {
         val tenantUuid = tenantResolver.resolve(tenantId) ?: return DashboardStats()
 
-        val totalFarmers = farmerRepository.countByTenantId(tenantUuid)
-        val highRiskFarmersCount = farmerRepository.countHighRiskByTenant(tenantUuid, HIGH_RISK_VULNERABILITY_THRESHOLD)
+        val totalFarmers = farmerStats.countByTenantId(tenantUuid)
+        val highRiskFarmersCount = farmerStats.countHighRiskByTenant(tenantUuid, HIGH_RISK_VULNERABILITY_THRESHOLD)
         // No dedicated NDVI store yet; average prediction confidence is the closest real proxy.
-        val averageConfidence = predictionRepository.averageConfidenceByTenant(tenantUuid) ?: DEFAULT_AVERAGE_NDVI
+        val averageConfidence = predictionStats.averageConfidenceByTenant(tenantUuid) ?: DEFAULT_AVERAGE_NDVI
 
-        val alerts = alertRepository.findAllForTenant(tenantUuid).toList()
-        val interventions = interventionRepository.findAllForTenant(tenantUuid).toList()
+        val alerts = alertReader.findAllForTenant(tenantUuid).toList()
+        val interventions = interventionReader.findAllForTenant(tenantUuid).toList()
 
         return DashboardStats(
             totalFarmers = totalFarmers,
@@ -47,8 +47,8 @@ class AdminDashboardStatsUseCase(
         )
     }
 
-    /** Share of each intervention category — feeds the "Intervention Mix" donut. */
-    private fun buildInterventionMix(interventions: List<Intervention>): List<InterventionTypeDatum> {
+    /** Share of each intervention category — feeds the "InterventionBrief Mix" donut. */
+    private fun buildInterventionMix(interventions: List<InterventionBrief>): List<InterventionTypeDatum> {
         if (interventions.isEmpty()) return emptyList()
         val total = interventions.size
         return interventions
@@ -66,7 +66,7 @@ class AdminDashboardStatsUseCase(
     }
 
     /** Last [TREND_WEEKS] weekly buckets of alerts by severity — feeds the incident-trend chart. */
-    private fun buildAlertTrend(alerts: List<Alert>): List<AlertTrendDatum> {
+    private fun buildAlertTrend(alerts: List<AlertBrief>): List<AlertTrendDatum> {
         val today = LocalDate.now()
         val criticals = IntArray(TREND_WEEKS)
         val highs = IntArray(TREND_WEEKS)

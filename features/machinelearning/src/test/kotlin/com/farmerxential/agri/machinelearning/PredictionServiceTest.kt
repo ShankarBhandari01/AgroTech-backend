@@ -2,10 +2,9 @@ package com.farmerxential.agri.machinelearning
 
 import com.farmerxential.agri.core.enums.PredictionStatus
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
 import com.farmerxential.agri.infra.ml.FastApiMlClient
 import com.farmerxential.agri.infra.queue.PredictionTaskPublisher
-import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.contracts.farmer.FarmerRiskProfile
 import com.farmerxential.agri.modules.machinelearning.domain.model.FarmerPrediction
 import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort
 import com.farmerxential.agri.modules.machinelearning.dto.request.ColdstartPredictRequest
@@ -25,7 +24,7 @@ import java.util.UUID
 class PredictionServiceTest {
 
     private lateinit var repository: FarmerPredictionRepositoryPort
-    private lateinit var farmerRepository: FarmerRepositoryPort
+    private lateinit var farmerRiskProfile: FarmerRiskProfile
     private lateinit var tenantResolver: TenantResolver
     private lateinit var predictionTaskProducer: PredictionTaskPublisher
     private lateinit var mlClient: FastApiMlClient
@@ -34,11 +33,11 @@ class PredictionServiceTest {
     @BeforeEach
     fun setUp() {
         repository = mockk()
-        farmerRepository = mockk()
+        farmerRiskProfile = mockk()
         tenantResolver = mockk()
         predictionTaskProducer = mockk()
         mlClient = mockk()
-        service = PredictionServiceImpl(repository, farmerRepository, tenantResolver, predictionTaskProducer, mlClient)
+        service = PredictionServiceImpl(repository, farmerRiskProfile, tenantResolver, predictionTaskProducer, mlClient)
     }
 
     @Test
@@ -82,8 +81,7 @@ class PredictionServiceTest {
     @Test
     fun `enqueueFarmerRiskPrediction throws when the farmer does not exist`() = runTest {
         val farmerId = UUID.randomUUID()
-        coEvery { farmerRepository.findByUserId(farmerId) } returns null
-        coEvery { farmerRepository.findById(farmerId) } returns null
+        coEvery { farmerRiskProfile.resolveFarmerUserId(farmerId) } returns null
 
         org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
             kotlinx.coroutines.runBlocking {
@@ -104,7 +102,7 @@ class PredictionServiceTest {
             status = PredictionStatus.QUEUED.dbValue, input = Json.of("{}")
         )
 
-        coEvery { farmerRepository.findByUserId(farmerId) } returns Farmer(userId = farmerId, tenantId = tenantUuid)
+        coEvery { farmerRiskProfile.resolveFarmerUserId(farmerId) } returns farmerId
         coEvery { tenantResolver.resolve(tenantIdHeader) } returns tenantUuid
         coEvery { repository.save(any()) } returns dummyEntity
         coEvery { predictionTaskProducer.publishPredictionJob(any(), any(), any(), any()) } returns true

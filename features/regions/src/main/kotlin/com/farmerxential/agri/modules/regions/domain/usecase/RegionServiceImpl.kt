@@ -109,8 +109,8 @@ class RegionServiceImpl(
         private val DIFFED_FIELDS = mapOf<String, (Region) -> Any?>(
             "name" to { r -> r.name },
             "district" to { r -> r.district },
-            "latitude" to { r -> r.latitude?.toString() },
-            "longitude" to { r -> r.longitude?.toString() },
+            "latitude" to { r -> r.latitude.toString() },
+            "longitude" to { r -> r.longitude.toString() },
             "areaHectares" to { r -> r.areaHectares },
             "farmersCount" to { r -> r.farmersCount },
         )

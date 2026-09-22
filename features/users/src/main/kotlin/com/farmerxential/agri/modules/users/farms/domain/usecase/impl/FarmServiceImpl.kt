@@ -2,12 +2,12 @@ package com.farmerxential.agri.modules.users.farms.domain.usecase.impl
 
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.utils.GeoUtils
-import com.farmerxential.agri.modules.media.domain.usecase.MediaService
-import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
+import com.farmerxential.agri.contracts.media.MediaAttachments
+import com.farmerxential.agri.contracts.regions.RegionDirectory
 import com.farmerxential.agri.modules.users.farms.domain.model.Farm
 import com.farmerxential.agri.modules.users.farms.domain.model.ProductionType
 import com.farmerxential.agri.modules.users.farms.domain.port.FarmRepositoryPort
-import com.farmerxential.agri.modules.media.domain.model.MediaOwner
+import com.farmerxential.agri.contracts.media.MediaOwner
 import com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
 import com.farmerxential.agri.modules.users.farms.dto.request.FarmRequest
 import com.farmerxential.agri.modules.users.farms.dto.response.FarmResponse
@@ -25,8 +25,8 @@ import java.util.UUID
 @Service
 class FarmServiceImpl(
     private val farmRepository: FarmRepositoryPort,
-    private val regionRepository: RegionRepositoryPort,
-    private val mediaService: MediaService,
+    private val regionDirectory: RegionDirectory,
+    private val mediaAttachments: MediaAttachments,
     private val objectMapper: ObjectMapper
 ) : FarmService {
 
@@ -46,7 +46,7 @@ class FarmServiceImpl(
     private suspend fun resolvePhotoVerification(req: FarmRequest, farmerProfileId: UUID): Boolean? {
         // Attributed to the FARMER, not the plot — see MediaOwner. A farm photo reused across two
         // farmers is the fraud; the same photo on two of one farmer's own fields is not.
-        val media = mediaService.promote(req.farmPhoto, MediaOwner.USER, farmerProfileId)
+        val media = mediaAttachments.promote(req.farmPhoto, MediaOwner.USER, farmerProfileId)
             ?: return null
         val lat = media.exifLat ?: return null
         val lng = media.exifLng ?: return null
@@ -73,14 +73,14 @@ class FarmServiceImpl(
             state.endsWith(" State", ignoreCase = true) -> state
             else -> "$state State"
         }
-        return regionRepository.findByName(candidate)?.id ?: regionRepository.findByName(state)?.id
+        return regionDirectory.findByName(candidate)?.id ?: regionDirectory.findByName(state)?.id
     }
 
     override suspend fun listFarmsForFarmer(farmerProfileId: UUID): List<FarmResponse> {
         val farms = farmRepository.findByFarmerProfileId(farmerProfileId).toList()
         // The photo's position comes from the media row it is stored against, not from the farm.
         // Resolved for the whole set at once so a farmer with several plots costs one pass.
-        val gps = mediaService.gpsFor(farms.mapNotNull { it.farmPhoto })
+        val gps = mediaAttachments.gpsFor(farms.mapNotNull { it.farmPhoto })
         return farms.map { FarmResponse.from(it, it.farmPhoto?.let { key -> gps[key] }) }
     }
 

@@ -8,10 +8,8 @@ import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
 import com.farmerxential.agri.modules.auth.dto.response.LoginResponse
 import com.farmerxential.agri.modules.auth.dto.response.RefreshTokenResponse
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
-import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
-import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.contracts.identity.CredentialStore
+import com.farmerxential.agri.contracts.roles.RoleDirectory
 import kotlinx.coroutines.flow.toList
 import org.slf4j.LoggerFactory
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
@@ -22,13 +20,12 @@ import com.farmerxential.agri.core.observability.AuditRecorder
 
 @Service
 class AuthServiceImpl(
-    private val userRepository: UserRepositoryPort,
-    private val roleRepository: RoleRepositoryPort,
+    private val credentialStore: CredentialStore,
+    private val roleDirectory: RoleDirectory,
     private val jwtTokenProvider: JwtTokenProvider,
     private val deviceSessionService: DeviceSessionService,
     private val tenantResolver: TenantResolver,
     private val tenantDirectory: com.farmerxential.agri.contracts.tenant.TenantDirectory,
-    private val auditLogService: AuditLogService,
     private val auditRecorder: AuditRecorder
 ) : AuthService {
     private val passwordEncoder = BCryptPasswordEncoder()
@@ -67,7 +64,7 @@ class AuthServiceImpl(
             )
         }
 
-        val user = userRepository.authenticateUser(tenantUuid, request.email.lowercase(getDefault()))
+        val user = credentialStore.authenticate(tenantUuid, request.email.lowercase(getDefault()))
         if (user == null) {
             // Unknown email: no user to attribute, but the attempt is still worth keeping — a burst
             // of these from one IP is the signal you want.
@@ -179,12 +176,12 @@ class AuthServiceImpl(
             throw IllegalArgumentException("Refresh token is invalid, expired, or has been revoked")
         }
 
-        val user = userRepository.findById(userUuid)
+        val user = credentialStore.findTokenSubject(userUuid)
             ?: throw IllegalArgumentException("Refresh token is invalid, expired, or has been revoked")
 
-        val roles = resolveUserRoles(user.id!!)
+        val roles = resolveUserRoles(user.userId)
         val token = issueAccessToken(
-            userId = user.id.toString(),
+            userId = user.userId.toString(),
             tenantId = user.tenantId.toString(),
             email = user.email ?: "",
             roles = roles,
@@ -195,7 +192,7 @@ class AuthServiceImpl(
     }
 
     private suspend fun resolveUserRoles(userId: UUID): List<RoleEnum> {
-        val roleNames = roleRepository.findRoleNamesByUserId(userId).toList()
+        val roleNames = roleDirectory.findRoleNamesByUserId(userId).toList()
         return resolveRoles(roleNames)
     }
 

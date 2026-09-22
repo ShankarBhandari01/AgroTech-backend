@@ -4,9 +4,9 @@ import com.farmerxential.agri.contracts.tenant.TenantStatus
 import com.farmerxential.agri.contracts.tenant.TenantType
 import com.farmerxential.agri.core.exception.TenantNotFoundException
 import com.farmerxential.agri.modules.tenant.domain.model.Tenant
-import com.farmerxential.agri.modules.audit.domain.port.AuditLogRepositoryPort
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.contracts.tenant.TenantPurgeParticipant
+import com.farmerxential.agri.contracts.identity.UserDirectory
+import com.farmerxential.agri.contracts.roles.RoleDirectory
 import com.farmerxential.agri.modules.tenant.dto.request.CreateTenantRequest
 import com.farmerxential.agri.modules.tenant.dto.request.UpdateTenantManageRequest
 import com.farmerxential.agri.core.dto.PagedResponse
@@ -30,10 +30,10 @@ import java.util.UUID
 @Service
 class TenantServiceImpl(
     private val tenantRepository: TenantRepositoryPort,
-    private val userRepository: UserRepositoryPort,
+    private val userDirectory: UserDirectory,
     private val tenantSettingsRepository: TenantSettingsRepositoryPort,
-    private val roleRepository: RoleRepositoryPort,
-    private val auditLogRepository: AuditLogRepositoryPort,
+    private val roleDirectory: RoleDirectory,
+    private val purgeParticipants: List<TenantPurgeParticipant>,
     private val tenantCodeAllocator: TenantCodeAllocator,
 ) : TenantService {
 
@@ -49,13 +49,13 @@ class TenantServiceImpl(
         val offset = (page - 1) * limit
         val tenants = tenantRepository.findAllFiltered(status?.name, type?.name, search, limit, offset).toList()
         val total = tenantRepository.countAllFiltered(status?.name, type?.name, search)
-        val summaries = tenants.map { it.toSummary(userRepository.countByTenantId(it.id!!)) }
+        val summaries = tenants.map { it.toSummary(userDirectory.countInTenant(it.id!!)) }
         return PagedResponse(summaries, page, limit, total)
     }
 
     override suspend fun getTenantById(id: UUID): TenantManageSummary {
         val tenant = tenantRepository.findById(id) ?: throw TenantNotFoundException("Tenant not found: $id")
-        return tenant.toSummary(userRepository.countByTenantId(id))
+        return tenant.toSummary(userDirectory.countInTenant(id))
     }
 
     override suspend fun createTenant(request: CreateTenantRequest, origin: TenantOrigin): Tenant {
@@ -119,7 +119,7 @@ class TenantServiceImpl(
      */
     private suspend fun seedRoles(tenant: Tenant) {
         val tenantId = tenant.id ?: throw IllegalStateException("Tenant was created without an id")
-        val seeded = roleRepository.seedRolesForTenant(tenantId)
+        val seeded = roleDirectory.seedRolesForTenant(tenantId)
         if (seeded == 0) {
             throw IllegalStateException(
                 "No roles were seeded for tenant ${tenant.name}: the PLATFORM tenant has no role template"
@@ -160,17 +160,14 @@ class TenantServiceImpl(
         ) ?: throw TenantNotFoundException("Tenant not found: $id")
     }
 
-    // Hard cascading delete, matching Nest's TenantRepository.deleteTenant exactly (settings ->
-    // activity logs -> users -> roles -> tenant) rather than using the TenantStatus.DELETED enum
-    // value as a soft-delete — the shipped Nest behavior really does remove the rows, and this is
-    // a SUPER_ADMIN/OWNER-only admin action, not something reachable by an ordinary user.
+    // Hard delete, not the TenantStatus.DELETED soft-delete: the rows really do go. Settings and
+    // the tenant row are ours; every other feature erases its own through TenantPurgeParticipant,
+    // in foreign-key order.
     @Transactional
     override suspend fun deleteTenant(id: UUID) {
         tenantRepository.findById(id) ?: throw TenantNotFoundException("Tenant not found: $id")
         tenantSettingsRepository.deleteByTenantId(id)
-        auditLogRepository.deleteAllByTenantId(id)
-        userRepository.deleteAllByTenantId(id)
-        roleRepository.deleteAllByTenantId(id)
+        purgeParticipants.sortedBy { it.order }.forEach { it.purge(id) }
         tenantRepository.deleteById(id)
     }
 

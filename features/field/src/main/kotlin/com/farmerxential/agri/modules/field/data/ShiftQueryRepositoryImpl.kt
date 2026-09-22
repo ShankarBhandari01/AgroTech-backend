@@ -109,7 +109,7 @@ class ShiftQueryRepositoryImpl(
                     // Read as Number rather than hard-casting — the driver's boxing is not something
                     // to assume (see ReferenceCounterRepository for that exact trap).
                     pointCount = (row.get("point_count") as? Number)?.toInt() ?: 0,
-                    autoClosed = row.get("auto_closed", java.lang.Boolean::class.java)?.booleanValue() ?: false,
+                    autoClosed = row.get("auto_closed", Boolean::class.java)?: false,
                     lastLatitude = (row.get("last_latitude") as? Number)?.toDouble(),
                     lastLongitude = (row.get("last_longitude") as? Number)?.toDouble()
                 )

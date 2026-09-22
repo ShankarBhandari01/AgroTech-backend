@@ -1,24 +1,24 @@
 package com.farmerxential.agri.modules.dashboard.domain.usecase
 
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.alerts.domain.port.AlertRepositoryPort
+import com.farmerxential.agri.contracts.alerts.AlertReader
 import com.farmerxential.agri.modules.dashboard.dto.response.ActiveAlertItem
 import kotlinx.coroutines.flow.toList
 import org.springframework.stereotype.Component
 
 /**
  * Active/acknowledged alerts for the tenant, read from the real `alerts` table (V10) and mapped to
- * the frontend Alert shape. Replaces the previous two hardcoded demo items that didn't match the
+ * the frontend AlertBrief shape. Replaces the previous two hardcoded demo items that didn't match the
  * frontend contract and so never rendered.
  */
 @Component
 class AdminDashboardActiveAlertsUseCase(
-    private val alertRepository: AlertRepositoryPort,
+    private val alertReader: AlertReader,
     private val tenantResolver: TenantResolver
 ) {
     suspend fun execute(tenantId: String): List<ActiveAlertItem> {
         val tenantUuid = tenantResolver.resolve(tenantId) ?: return emptyList()
-        return alertRepository.findActiveForTenant(tenantUuid).toList().map { a ->
+        return alertReader.findActiveForTenant(tenantUuid).toList().map { a ->
             ActiveAlertItem(
                 id = a.id.toString(),
                 regionId = a.regionId?.toString(),

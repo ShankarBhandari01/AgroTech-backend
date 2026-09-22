@@ -3,7 +3,7 @@ package com.farmerxential.agri.modules.dashboard.dto.response
 import com.fasterxml.jackson.annotation.JsonProperty
 
 /**
- * A dashboard alert, shaped to the frontend `Alert` type (AlertCard / DashboardAlertsInterventions
+ * A dashboard alert, shaped to the frontend `AlertBrief` type (AlertCard / DashboardAlertsInterventions
  * section read snake_case `level`/`status`/`region_name`/`affected_*`/…). Field names are pinned
  * with @JsonProperty because the rest of the API is camelCase — there's no global snake_case
  * strategy (see CropHealthRegionItem for the same pattern). Previously this was a 5-field demo

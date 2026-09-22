@@ -6,9 +6,9 @@ import com.farmerxential.agri.core.enums.FarmerVerificationStatus
 import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.modules.users.officeusers.domain.model.OfficeUserProfile
-import com.farmerxential.agri.modules.auth.domain.model.User
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.auth.domain.usecase.ReferenceNumberService
+import com.farmerxential.agri.modules.users.domain.model.User
+import com.farmerxential.agri.modules.users.domain.port.UserRepositoryPort
+import com.farmerxential.agri.contracts.identity.AccountLifecycle
 import com.farmerxential.agri.modules.users.officeusers.dto.request.OfficeUserProfileFields
 import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
 import com.farmerxential.agri.contracts.tenant.TenantDirectory
@@ -22,7 +22,7 @@ import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerProf
 import com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
 import com.farmerxential.agri.contracts.prediction.FarmerPredictionQueue
 import com.farmerxential.agri.core.events.FarmerPendingReviewEvent
-import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.contracts.roles.RoleDirectory
 import com.farmerxential.agri.modules.users.officeusers.domain.port.OfficeUserProfileRepositoryPort
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
 import java.util.UUID
 import com.farmerxential.agri.core.security.CurrentUserContext
-import com.farmerxential.agri.modules.media.domain.model.MediaOwner
+import com.farmerxential.agri.contracts.media.MediaOwner
 import java.util.Locale.getDefault
 
 /**
@@ -46,7 +46,7 @@ import java.util.Locale.getDefault
 @Component
 class RegisterUserUseCase(
     private val userRepository: UserRepositoryPort,
-    private val roleRepository: RoleRepositoryPort,
+    private val roleDirectory: RoleDirectory,
     private val tenantResolver: TenantResolver,
     private val tenantDirectory: TenantDirectory,
     private val farmerRepository: FarmerRepositoryPort,
@@ -55,9 +55,9 @@ class RegisterUserUseCase(
     private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
     private val officeUserProfileRepository: OfficeUserProfileRepositoryPort,
     private val predictionQueue: FarmerPredictionQueue,
-    private val mediaService: com.farmerxential.agri.modules.media.domain.usecase.MediaService,
+    private val mediaAttachments: com.farmerxential.agri.contracts.media.MediaAttachments,
     private val eventPublisher: org.springframework.context.ApplicationEventPublisher,
-    private val referenceNumberService: ReferenceNumberService,
+    private val accountLifecycle: AccountLifecycle,
     private val objectMapper: ObjectMapper,
     private val validator: jakarta.validation.Validator,
     private val registrationDrafts: com.farmerxential.agri.modules.users.drafts.domain.port.RegistrationDraftRepositoryPort,
@@ -147,7 +147,7 @@ class RegisterUserUseCase(
 
         val roles = request.roles.ifEmpty { listOf(RoleEnum.FARMER.name) }
         // Memorable per-user reference number, allocated inside this transaction (null for guests).
-        val referenceNo = referenceNumberService.generate(tenantUuid, roles)
+        val referenceNo = accountLifecycle.generateReferenceNumber(tenantUuid, roles)
         val newUser = userRepository.save(
             User(
                 tenantId = tenantUuid,
@@ -174,7 +174,7 @@ class RegisterUserUseCase(
         // Adopt the staged user-level profile-picture upload (no-op for a blank value / legacy URL).
         // Attributed to the user it depicts, which is what lets the authenticity check notice the
         // same portrait turning up on a second person.
-        mediaService.promote(request.profilePicture, MediaOwner.USER, userId)
+        mediaAttachments.promote(request.profilePicture, MediaOwner.USER, userId)
 
         roles.forEach { roleName -> assignRole(tenantUuid, userId, roleName) }
 
@@ -195,12 +195,12 @@ class RegisterUserUseCase(
     private suspend fun assignRole(tenantUuid: UUID, userId: UUID, roleName: String) {
         // Scoped to the user's OWN tenant. Unscoped, a role name resolved to whichever tenant
         // happened to own it, silently linking a new organisation's user to another tenant's role.
-        val role = roleRepository.findByTenantIdAndName(tenantUuid, roleName.uppercase())
-        if (role == null) {
+        val roleId = roleDirectory.findRoleIdByName(tenantUuid, roleName.uppercase())
+        if (roleId == null) {
             logger.warn("Skipping unknown role '$roleName' during registration of user $userId")
             return
         }
-        roleRepository.assignUserRole(userId, role.id!!)
+        roleDirectory.assignUserRole(userId, roleId)
     }
 
     /**
@@ -249,7 +249,7 @@ class RegisterUserUseCase(
         if (!autoApprove && createdByUuid != null) {
             // roles table stores bare names (ADMIN/SUPER_ADMIN/OWNER); the ROLE_ prefix only exists on
             // JWT authorities (see JwtDecoderConfig), so match the unprefixed name here.
-            val creatorRoles = roleRepository.findRoleNamesByUserId(createdByUuid).toList().map { it.uppercase() }
+            val creatorRoles = roleDirectory.findRoleNamesByUserId(createdByUuid).toList().map { it.uppercase() }
             if (creatorRoles.any { it == "ADMIN" || it == "SUPER_ADMIN" || it == "OWNER" }) {
                 autoApprove = true
             }
@@ -353,7 +353,7 @@ class RegisterUserUseCase(
      */
     suspend fun adoptDocuments(keys: List<String>?, userId: UUID) {
         keys.orEmpty().filter { it.isNotBlank() }.distinct().forEach { key ->
-            mediaService.promote(key, MediaOwner.USER, userId)
+            mediaAttachments.promote(key, MediaOwner.USER, userId)
         }
     }
 

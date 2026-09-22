@@ -4,12 +4,11 @@ import com.farmerxential.agri.contracts.tenant.TenantDirectory
 import com.farmerxential.agri.contracts.tenant.TenantPolicy
 import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.auth.domain.model.User
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.machinelearning.domain.usecase.PredictionService
-import com.farmerxential.agri.modules.media.domain.usecase.MediaService
-import com.farmerxential.agri.modules.roles.domain.model.Role
-import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.modules.users.domain.model.User
+import com.farmerxential.agri.modules.users.domain.port.UserRepositoryPort
+import com.farmerxential.agri.contracts.prediction.FarmerPredictionQueue
+import com.farmerxential.agri.contracts.media.MediaAttachments
+import com.farmerxential.agri.contracts.roles.RoleDirectory
 import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
 import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
 import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
@@ -41,15 +40,15 @@ import java.util.UUID
 class RegisterFishFarmerTest {
 
     private lateinit var userRepository: UserRepositoryPort
-    private lateinit var roleRepository: RoleRepositoryPort
+    private lateinit var roleDirectory: RoleDirectory
     private lateinit var tenantResolver: TenantResolver
     private lateinit var tenantDirectory: TenantDirectory
     private lateinit var farmerRepository: FarmerRepositoryPort
     private lateinit var extensionWorkerRepository: ExtensionWorkerRepositoryPort
     private lateinit var officeUserProfileRepository: OfficeUserProfileRepositoryPort
-    private lateinit var predictionService: PredictionService
+    private lateinit var predictionQueue: FarmerPredictionQueue
     private lateinit var farmService: FarmService
-    private lateinit var mediaService: MediaService
+    private lateinit var mediaAttachments: MediaAttachments
     private lateinit var useCase: RegisterUserUseCase
 
     private val tenantIdHeader = "farmerxential-org"
@@ -74,26 +73,26 @@ class RegisterFishFarmerTest {
     @BeforeEach
     fun setUp() {
         userRepository = mockk()
-        roleRepository = mockk()
+        roleDirectory = mockk()
         tenantResolver = mockk()
         tenantDirectory = mockk()
         farmerRepository = mockk()
         extensionWorkerRepository = mockk()
         officeUserProfileRepository = mockk()
-        predictionService = mockk()
+        predictionQueue = mockk()
         farmService = mockk()
-        mediaService = mockk()
+        mediaAttachments = mockk()
 
         coEvery { farmService.saveFarmsForFarmer(any(), any(), any()) } returns emptyList()
-        coEvery { mediaService.promote(any(), any(), any()) } returns null
+        coEvery { mediaAttachments.promote(any(), any(), any()) } returns null
 
         useCase = RegisterUserUseCase(
-            userRepository, roleRepository, tenantResolver, tenantDirectory,
+            userRepository, roleDirectory, tenantResolver, tenantDirectory,
             farmerRepository, mockk(relaxed = true), farmService, extensionWorkerRepository,
-            officeUserProfileRepository, predictionService, mediaService,
+            officeUserProfileRepository, predictionQueue, mediaAttachments,
             mockk(relaxed = true),
-            mockk<com.farmerxential.agri.modules.auth.domain.usecase.ReferenceNumberService>().also {
-                coEvery { it.generate(any(), any()) } returns "FX-FRM-000002"
+            mockk<com.farmerxential.agri.contracts.identity.AccountLifecycle>().also {
+                coEvery { it.generateReferenceNumber(any(), any()) } returns "FX-FRM-000002"
             },
             jacksonObjectMapper(),
             jakarta.validation.Validation.buildDefaultValidatorFactory().validator,
@@ -111,13 +110,13 @@ class RegisterFishFarmerTest {
         coEvery { userRepository.save(any()) } returns newUser
         coEvery { userRepository.findById(userId) } returns newUser
         coEvery { userRepository.saveChanged(any(), any()) } answers { secondArg() }
-        coEvery { roleRepository.findByTenantIdAndName(any(), RoleEnum.FARMER.name) } returns
-            Role(id = UUID.randomUUID(), tenantId = tenantId, name = "FARMER")
-        coEvery { roleRepository.assignUserRole(any(), any()) } returns Unit
+        coEvery { roleDirectory.findRoleIdByName(any(), RoleEnum.FARMER.name) } returns
+            UUID.randomUUID()
+        coEvery { roleDirectory.assignUserRole(any(), any()) } returns Unit
         coEvery { tenantDirectory.policyFor(tenantId) } returns
             TenantPolicy(autoApproveFarmers = false, sessionTimeoutMins = 60)
         coEvery { farmerRepository.create(any()) } answers { it.invocation.args[0] as Farmer }
-        coEvery { predictionService.enqueueFarmerPrediction(any(), any()) } returns "job-1"
+        coEvery { predictionQueue.enqueueFarmerPrediction(any(), any()) } returns "job-1"
     }
 
     private suspend fun register() = useCase.execute(
@@ -150,7 +149,7 @@ class RegisterFishFarmerTest {
         register()
 
         // The line that makes "one system, multiple farming types" true rather than aspirational.
-        coVerify(exactly = 1) { predictionService.enqueueFarmerPrediction(tenantId.toString(), userId) }
+        coVerify(exactly = 1) { predictionQueue.enqueueFarmerPrediction(tenantId.toString(), userId) }
     }
 
     @Test

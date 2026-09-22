@@ -5,22 +5,21 @@ import com.farmerxential.agri.core.enums.FarmerVerificationStatus
 import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.core.utils.paginationOffset
-import com.farmerxential.agri.modules.auth.domain.model.User
+import com.farmerxential.agri.modules.users.domain.model.User
 import com.farmerxential.agri.modules.users.dto.request.RegisterUserRequest
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.modules.users.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
 import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
 import com.farmerxential.agri.modules.users.farmers.dto.request.UpdateFarmerProfileRequest
 import com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
 import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
 import com.farmerxential.agri.modules.users.officeusers.domain.port.OfficeUserProfileRepositoryPort
-import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
-import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
-import com.farmerxential.agri.modules.specialties.domain.port.SpecialtyRepositoryPort
+import com.farmerxential.agri.contracts.roles.RoleDirectory
+import com.farmerxential.agri.contracts.regions.RegionDirectory
+import com.farmerxential.agri.contracts.specialties.SpecialtyDirectory
 import com.farmerxential.agri.modules.users.dto.response.FarmerSummary
 import com.farmerxential.agri.modules.users.dto.response.WorkerSummary
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
 import com.farmerxential.agri.core.utils.PasswordUtils
 import com.farmerxential.agri.modules.users.dto.request.ResetUserPasswordRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
@@ -42,12 +41,12 @@ import kotlinx.coroutines.flow.toList
 import com.farmerxential.agri.core.notifications.UserAccountStatusChanged
 import com.farmerxential.agri.core.notifications.UserInvited
 import com.farmerxential.agri.core.security.CurrentUserContext
-import com.farmerxential.agri.modules.auth.domain.model.InviteTokenPurpose
+import com.farmerxential.agri.contracts.identity.AccountLifecycle
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
-import com.farmerxential.agri.modules.media.domain.model.MediaOwner
-import com.farmerxential.agri.modules.media.domain.usecase.MediaService
+import com.farmerxential.agri.contracts.media.MediaOwner
+import com.farmerxential.agri.contracts.media.MediaAttachments
 import com.farmerxential.agri.modules.users.domain.displayNamesByIds
 import com.farmerxential.agri.modules.users.domain.displayNameOf
 import com.farmerxential.agri.core.observability.auditDiff
@@ -63,21 +62,19 @@ import com.farmerxential.agri.core.observability.auditDiff
 class UsersServiceImpl(
     private val userRepository: UserRepositoryPort,
     private val farmerRepository: FarmerRepositoryPort,
-    private val roleRepository: RoleRepositoryPort,
-    private val tenantSettingsRepository: TenantSettingsRepositoryPort,
+    private val roleDirectory: RoleDirectory,
     private val tenantResolver: TenantResolver,
     private val registerUserUseCase: RegisterUserUseCase,
     private val reviewRequests: com.farmerxential.agri.modules.users.farmers.domain.port.FarmerReviewRepositoryPort,
     private val farmService: FarmService,
     private val extensionWorkerRepository: ExtensionWorkerRepositoryPort,
     private val officeUserProfileRepository: OfficeUserProfileRepositoryPort,
-    private val regionRepository: RegionRepositoryPort,
-    private val specialtyRepository: SpecialtyRepositoryPort,
+    private val regionDirectory: RegionDirectory,
+    private val specialtyDirectory: SpecialtyDirectory,
     private val permissionChecker: com.farmerxential.agri.core.security.PermissionChecker,
-    private val deviceSessionService: com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionService,
-    private val mediaService: MediaService,
-    private val inviteTokenService: com.farmerxential.agri.modules.auth.domain.usecase.InviteTokenService,
-    private val tenantRepository: com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort,
+    private val mediaAttachments: MediaAttachments,
+    private val accountLifecycle: AccountLifecycle,
+    private val tenantDirectory: com.farmerxential.agri.contracts.tenant.TenantDirectory,
     private val notificationDispatcher: com.farmerxential.agri.core.notifications.NotificationDispatcher,
     private val objectMapper: ObjectMapper,
     private val auditRecorder: com.farmerxential.agri.core.observability.AuditRecorder
@@ -130,7 +127,7 @@ class UsersServiceImpl(
         // than a per-user lookup — so the directory's Roles column isn't empty.
         val userIds = data.mapNotNull { it.id }
         val rolesByUser: Map<UUID, List<String>> = if (userIds.isNotEmpty()) {
-            roleRepository.findRoleNamesByUserIds(userIds).toList()
+            roleDirectory.findRoleNamesByUserIds(userIds).toList()
                 .groupBy({ it.first }, { it.second })
         } else {
             emptyMap()
@@ -161,10 +158,10 @@ class UsersServiceImpl(
                     } else null
                     val workerSummary = if (userRoles.contains(RoleEnum.EXTENSION_WORKER.name)) {
                         val worker = extensionWorkerRepository.findByUserId(uid)
-                        val regionName = worker?.regionId?.let { regionRepository.findById(it)?.name }
+                        val regionName = worker?.regionId?.let { regionDirectory.findById(it)?.name }
                         val specialtyNames = worker?.id?.let { wid ->
                             extensionWorkerRepository.findSpecialtyIdsForWorker(wid).toList()
-                                .mapNotNull { specialtyRepository.findById(it)?.name }
+                                .mapNotNull { specialtyDirectory.nameOf(it) }
                         } ?: emptyList()
                         WorkerSummary(
                             regionName = regionName,
@@ -227,7 +224,7 @@ class UsersServiceImpl(
 
     override suspend fun getUserDetail(tenantIdStr: String, userId: UUID): UserDetailResponse {
         val user = getUserById(tenantIdStr, userId)
-        val roles = roleRepository.findRoleNamesByUserId(userId).toList()
+        val roles = roleDirectory.findRoleNamesByUserId(userId).toList()
 
         // Load each profile the user actually has (all nullable — a user may hold none, one, or many).
         val farmerEntity = farmerRepository.findByUserId(userId)
@@ -401,10 +398,10 @@ class UsersServiceImpl(
 
     private suspend fun inviteUser(user: User) {
         val userId = user.id ?: return
-        val token = inviteTokenService.issue(
+        val token = accountLifecycle.issueInvite(
             tenantId = user.tenantId,
             userId = userId,
-            purpose = InviteTokenPurpose.ACTIVATION,
+            purpose = AccountLifecycle.PURPOSE_ACTIVATION,
             createdBy = CurrentUserContext.getOrNull()?.userId
         )
         notificationDispatcher.dispatch(
@@ -414,7 +411,7 @@ class UsersServiceImpl(
                 firstName = user.firstName,
                 activationToken = token.rawToken,
                 expiresAt = token.expiresAt.toInstant(),
-                organizationName = tenantRepository.findById(user.tenantId)?.name ?: "your organisation"
+                organizationName = tenantDirectory.findTenant(user.tenantId)?.name ?: "your organisation"
             )
         )
     }
@@ -440,7 +437,7 @@ class UsersServiceImpl(
 
         // A changed avatar comes in as a new upload key — adopt it so the GC sweep won't reclaim it.
         if (request.profilePicture != null)
-            mediaService.promote(request.profilePicture, MediaOwner.USER, userId)
+            mediaAttachments.promote(request.profilePicture, MediaOwner.USER, userId)
 
         val updated = user.copy(
             firstName = request.firstName ?: user.firstName,
@@ -464,7 +461,7 @@ class UsersServiceImpl(
         // Role reconciliation: assign any newly-selected roles. Roles left out are intentionally NOT
         // revoked here — removing a role keeps its profile + data; access revocation is a separate action.
         val actorId = actor?.userId
-        val currentRoles = roleRepository.findRoleNamesByUserId(userId).toList().map { it.uppercase() }.toSet()
+        val currentRoles = roleDirectory.findRoleNamesByUserId(userId).toList().map { it.uppercase() }.toSet()
         val requestedRoles = request.roles?.map { it.uppercase() }?.toSet() ?: currentRoles
         val newlyAdded = requestedRoles - currentRoles
         // Privilege-escalation guard — PERMISSION-DRIVEN, mirroring createUser: a non-admin editor may
@@ -497,8 +494,8 @@ class UsersServiceImpl(
         newlyAdded.forEach { roleName ->
             // user.tenantId, not the caller's: the role must come from the tenant the user being
             // edited belongs to. Resolving by name alone linked them to another tenant's role.
-            roleRepository.findByTenantIdAndName(user.tenantId, roleName)?.id
-                ?.let { roleId -> roleRepository.assignUserRole(userId, roleId) }
+            roleDirectory.findRoleIdByName(user.tenantId, roleName)
+                ?.let { roleId -> roleDirectory.assignUserRole(userId, roleId) }
         }
 
         // The merged profile blob updates each profile the user already has, OR creates one for a role
@@ -655,7 +652,7 @@ class UsersServiceImpl(
         // logged in with the compromised password keeps their access, which is usually the exact
         // thing the reset is meant to stop. Access tokens still live until they expire; the
         // refresh tokens this kills are what stops them being renewed.
-        deviceSessionService.revokeAllSessionsForUser(userId.toString())
+        accountLifecycle.revokeAllSessions(userId.toString())
     }
 
     override suspend fun deleteUser(
@@ -674,7 +671,7 @@ class UsersServiceImpl(
 
         // The platform owner is not an ordinary directory row. Losing the last SUPER_ADMIN leaves
         // nobody able to manage roles, permissions or other admins.
-        val targetRoles = roleRepository.findRoleNamesByUserId(userId).toList()
+        val targetRoles = roleDirectory.findRoleNamesByUserId(userId).toList()
         if (RoleEnum.SUPER_ADMIN.name in targetRoles) {
             throw org.springframework.security.access.AccessDeniedException("Platform super admins cannot be deleted.")
         }

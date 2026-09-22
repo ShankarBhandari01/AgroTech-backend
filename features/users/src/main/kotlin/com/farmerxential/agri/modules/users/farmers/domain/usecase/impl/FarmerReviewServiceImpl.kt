@@ -3,8 +3,8 @@ package com.farmerxential.agri.modules.users.farmers.domain.usecase.impl
 import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.enums.FarmerVerificationStatus
 import com.farmerxential.agri.core.utils.paginationOffset
-import com.farmerxential.agri.modules.media.domain.model.MediaOwner
-import com.farmerxential.agri.modules.media.domain.port.UploadedMediaRepositoryPort
+import com.farmerxential.agri.contracts.media.MediaOwner
+import com.farmerxential.agri.contracts.media.MediaAttachments
 import com.farmerxential.agri.modules.users.farmers.domain.model.FarmerReviewRequest
 import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerReviewRepositoryPort
 import com.farmerxential.agri.modules.users.farmers.domain.usecase.FarmerReviewService
@@ -18,7 +18,7 @@ import java.util.UUID
 @Service
 class FarmerReviewServiceImpl(
     private val reviewRequests: FarmerReviewRepositoryPort,
-    private val media: UploadedMediaRepositoryPort
+    private val media: MediaAttachments
 ) : FarmerReviewService {
 
     private val logger = LoggerFactory.getLogger(FarmerReviewServiceImpl::class.java)
@@ -71,8 +71,8 @@ class FarmerReviewServiceImpl(
         return rows.map { row ->
             val verdict = verdicts[row.farmerId] ?: return@map row
             row.copy(
-                photoAuthenticity = verdict.first.name,
-                photoAuthenticityReasons = verdict.second.map { it.name }
+                photoAuthenticity = verdict.authenticity,
+                photoAuthenticityReasons = verdict.reasons
             )
         }
     }

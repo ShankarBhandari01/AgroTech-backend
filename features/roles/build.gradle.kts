@@ -5,6 +5,5 @@ plugins {
 dependencies {
     api(project(":platform:infra"))
 
-    testImplementation(project(":features:tenant"))
     testImplementation(testFixtures(project(":platform:core")))
 }

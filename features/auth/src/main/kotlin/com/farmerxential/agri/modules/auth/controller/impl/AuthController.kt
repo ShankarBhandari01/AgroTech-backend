@@ -7,10 +7,7 @@ import com.farmerxential.agri.contracts.tenant.TenantSignup
 import com.farmerxential.agri.core.dto.ApiResponse
 import com.farmerxential.agri.core.security.CurrentTenant
 import com.farmerxential.agri.core.security.JwtTokenProvider
-import com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
-import com.farmerxential.agri.modules.audit.dto.request.CreateAuditLogRequest
 import com.farmerxential.agri.modules.auth.controller.AuthApi
-import com.farmerxential.agri.modules.auth.domain.model.User
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
 import com.farmerxential.agri.contracts.tenant.TenantSignupRequest
 import com.farmerxential.agri.contracts.tenant.TenantSignupResponse
@@ -47,7 +44,6 @@ class AuthController(
     private val inviteTokenService: InviteTokenService,
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
     private val jwtTokenProvider: JwtTokenProvider,
-    private val auditLogService: AuditLogService,
     private val auditRecorder: AuditRecorder,
     @Value("\${app.security.cookie-secure:true}") private val cookieSecure: Boolean
 ) : AuthApi {

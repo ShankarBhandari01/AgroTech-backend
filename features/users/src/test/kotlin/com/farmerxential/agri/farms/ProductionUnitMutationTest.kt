@@ -1,7 +1,7 @@
 package com.farmerxential.agri.farms
 
-import com.farmerxential.agri.modules.media.domain.usecase.MediaService
-import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
+import com.farmerxential.agri.contracts.media.MediaAttachments
+import com.farmerxential.agri.contracts.regions.RegionDirectory
 import com.farmerxential.agri.modules.users.farms.domain.model.Farm
 import com.farmerxential.agri.modules.users.farms.domain.model.FeedAffordability
 import com.farmerxential.agri.modules.users.farms.domain.model.FishUnit
@@ -31,10 +31,10 @@ import java.util.UUID
 class ProductionUnitMutationTest {
 
     private val farmRepository = mockk<FarmRepositoryPort>()
-    private val regionRepository = mockk<RegionRepositoryPort>()
-    private val mediaService = mockk<MediaService>()
+    private val regionDirectory = mockk<RegionDirectory>()
+    private val mediaAttachments = mockk<MediaAttachments>()
     private val service = FarmServiceImpl(
-        farmRepository, regionRepository, mediaService, jacksonObjectMapper()
+        farmRepository, regionDirectory, mediaAttachments, jacksonObjectMapper()
     )
 
     private val tenantId = UUID.randomUUID()
@@ -50,8 +50,8 @@ class ProductionUnitMutationTest {
 
     @BeforeEach
     fun setUp() {
-        coEvery { mediaService.promote(any(), any(), any()) } returns null
-        coEvery { regionRepository.findByName(any()) } returns null
+        coEvery { mediaAttachments.promote(any(), any(), any()) } returns null
+        coEvery { regionDirectory.findByName(any()) } returns null
         coEvery { farmRepository.existingCropIds(any()) } answers { firstArg<Collection<UUID>>().toSet() }
     }
 

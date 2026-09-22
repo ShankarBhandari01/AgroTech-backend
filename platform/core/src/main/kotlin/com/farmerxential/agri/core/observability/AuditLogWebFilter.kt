@@ -105,11 +105,11 @@ class AuditLogWebFilter(
         // knows the tenant AND the user: login and refresh in AuthService, activation in
         // InviteTokenService, logout in AuthController. That is strictly better than what this
         // fallback produced — every row it wrote had user_id NULL.
-        val tenantIdStr = (if (validToken) jwtTokenProvider.getTenantIdFromToken(token!!) else null)
+        val tenantIdStr = (if (validToken) jwtTokenProvider.getTenantIdFromToken(token) else null)
             ?.takeIf { it.isNotBlank() }
             ?: return
 
-        val userId = if (validToken) jwtTokenProvider.getUserIdFromToken(token!!).toUuidOrNull() else null
+        val userId = if (validToken) jwtTokenProvider.getUserIdFromToken(token).toUuidOrNull() else null
         val resourceId = resource.substringAfterLast('/').toUuidOrNull()?.toString()
         val statusCode = exchange.response.statusCode?.value() ?: 0
 

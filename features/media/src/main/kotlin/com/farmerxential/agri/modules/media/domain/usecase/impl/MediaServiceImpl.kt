@@ -27,7 +27,7 @@ import com.farmerxential.agri.core.config.FileStorageProperties
 import com.farmerxential.agri.modules.media.domain.model.UploadedMedia
 import com.farmerxential.agri.modules.media.domain.port.UploadedMediaRepositoryPort
 import com.farmerxential.agri.modules.media.domain.model.DocumentType
-import com.farmerxential.agri.modules.media.domain.model.MediaOwner
+import com.farmerxential.agri.contracts.media.MediaOwner
 import com.farmerxential.agri.modules.media.domain.model.MediaKind
 import com.farmerxential.agri.modules.media.domain.model.ImageFingerprint
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -111,7 +111,7 @@ class MediaServiceImpl(
         val bytes = readAllBytes(filePart)
         if (bytes.isEmpty()) throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Empty file")
         if (bytes.size > props.maxFileSizeBytes) {
-            throw ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "File exceeds ${props.maxFileSizeBytes} bytes")
+            throw ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "File exceeds ${props.maxFileSizeBytes} bytes")
         }
 
         // Blocking image work off the event loop. Header-only dimension read validates it's a real

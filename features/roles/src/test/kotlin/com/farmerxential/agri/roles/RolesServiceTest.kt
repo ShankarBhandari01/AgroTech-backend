@@ -5,7 +5,6 @@ import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.testsupport.PassthroughCacheService
 import com.farmerxential.agri.contracts.tenant.TenantType
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.tenant.domain.model.Tenant
 import com.farmerxential.agri.modules.roles.domain.model.Permission
 import com.farmerxential.agri.modules.roles.domain.model.PlatformModule
 import com.farmerxential.agri.modules.roles.domain.model.Role
@@ -58,7 +57,6 @@ class RolesServiceTest {
         // Arrange
         val name = "AGRICULTURAL_OFFICER"
         val platformTenantId = UUID.randomUUID()
-        val platformTenant = Tenant(id = platformTenantId, name = "farmerxential", slug = "farmerxential-org", code = "FARM")
         val mockRole = Role(
             id = UUID.randomUUID(),
             tenantId = platformTenantId,

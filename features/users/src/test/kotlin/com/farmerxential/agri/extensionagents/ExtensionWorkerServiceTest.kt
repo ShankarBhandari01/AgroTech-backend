@@ -1,6 +1,6 @@
 package com.farmerxential.agri.extensionagents
 
-import com.farmerxential.agri.modules.auth.domain.model.User
+import com.farmerxential.agri.modules.users.domain.model.User
 import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
 import com.farmerxential.agri.modules.users.extensionagents.domain.model.ExtensionWorker
 import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort

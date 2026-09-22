@@ -1,13 +1,12 @@
 package com.farmerxential.agri.users
 
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.auth.domain.model.User
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.modules.users.domain.model.User
+import com.farmerxential.agri.modules.users.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
-import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
 import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
 import com.farmerxential.agri.modules.users.farmers.dto.response.RankedFarmerResponse
-import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.contracts.roles.RoleDirectory
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserRequest
 import com.farmerxential.agri.modules.users.dto.request.UpdateUserStatusRequest
 import com.farmerxential.agri.modules.users.domain.usecase.UsersService
@@ -24,23 +23,22 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.util.UUID
-import com.farmerxential.agri.modules.media.domain.usecase.MediaService
+import com.farmerxential.agri.contracts.media.MediaAttachments
 
 class UsersServiceTest {
 
     private lateinit var userRepository: UserRepositoryPort
     private lateinit var farmerRepository: FarmerRepositoryPort
-    private lateinit var roleRepository: RoleRepositoryPort
-    private lateinit var tenantSettingsRepository: TenantSettingsRepositoryPort
+    private lateinit var roleDirectory: RoleDirectory
     private lateinit var tenantResolver: TenantResolver
     private lateinit var registerUserUseCase: RegisterUserUseCase
     private lateinit var farmService: com.farmerxential.agri.modules.users.farms.domain.usecase.FarmService
     private lateinit var extensionWorkerRepository: com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
     private lateinit var officeUserProfileRepository: com.farmerxential.agri.modules.users.officeusers.domain.port.OfficeUserProfileRepositoryPort
-    private lateinit var regionRepository: com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
-    private lateinit var specialtyRepository: com.farmerxential.agri.modules.specialties.domain.port.SpecialtyRepositoryPort
+    private lateinit var regionDirectory: com.farmerxential.agri.contracts.regions.RegionDirectory
+    private lateinit var specialtyDirectory: com.farmerxential.agri.contracts.specialties.SpecialtyDirectory
     private lateinit var permissionChecker: com.farmerxential.agri.core.security.PermissionChecker
-    private lateinit var mediaService: com.farmerxential.agri.modules.media.domain.usecase.MediaService
+    private lateinit var mediaAttachments: com.farmerxential.agri.contracts.media.MediaAttachments
     private lateinit var objectMapper: com.fasterxml.jackson.databind.ObjectMapper
     private lateinit var usersService: UsersService
 
@@ -51,19 +49,24 @@ class UsersServiceTest {
     fun setUp() {
         userRepository = mockk()
         farmerRepository = mockk()
-        roleRepository = mockk()
-        tenantSettingsRepository = mockk()
+        roleDirectory = mockk()
         tenantResolver = mockk()
         registerUserUseCase = mockk()
         farmService = mockk()
         extensionWorkerRepository = mockk()
         officeUserProfileRepository = mockk()
-        regionRepository = mockk()
-        specialtyRepository = mockk()
+        regionDirectory = mockk()
+        specialtyDirectory = mockk()
         permissionChecker = mockk()
-        mediaService = mockk()
+        mediaAttachments = mockk()
         objectMapper = com.fasterxml.jackson.module.kotlin.jacksonObjectMapper()
-        usersService = UsersServiceImpl(userRepository, farmerRepository, roleRepository, tenantSettingsRepository, tenantResolver, registerUserUseCase, mockk(relaxed = true), farmService, extensionWorkerRepository, officeUserProfileRepository, regionRepository, specialtyRepository, permissionChecker, mockk(relaxed = true), mediaService, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), objectMapper, mockk(relaxed = true))
+        usersService = UsersServiceImpl(
+            userRepository, farmerRepository, roleDirectory, tenantResolver, registerUserUseCase,
+            mockk(relaxed = true), farmService, extensionWorkerRepository, officeUserProfileRepository,
+            regionDirectory, specialtyDirectory, permissionChecker, mediaAttachments,
+            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), objectMapper,
+            mockk(relaxed = true),
+        )
 
         coEvery { tenantResolver.resolve(tenantIdHeader) } returns tenantId
     }
@@ -86,7 +89,7 @@ class UsersServiceTest {
         coEvery { userRepository.findById(userId) } returns existingUser
         coEvery { userRepository.saveChanged(any(), any()) } returns updatedUser
         // updateUser reconciles roles: no roles requested here, so it just reads the current set.
-        every { roleRepository.findRoleNamesByUserId(userId) } returns flowOf()
+        every { roleDirectory.findRoleNamesByUserId(userId) } returns flowOf()
 
         // Act
         val result = usersService.updateUser(tenantIdHeader, userId, UpdateUserRequest(firstName = "Mustapha"))
@@ -156,7 +159,7 @@ class UsersServiceTest {
         every { userRepository.findAllByTenantFiltered(tenantId, null, null, null, null, null, null, null, 10, 0) } returns
             flowOf(mk(u1, "Ada"), mk(u2, "Bem"))
         coEvery { userRepository.countAllByTenantFiltered(tenantId, null, null, null, null, null, null) } returns 2
-        every { roleRepository.findRoleNamesByUserIds(any()) } returns
+        every { roleDirectory.findRoleNamesByUserIds(any()) } returns
             flowOf(u1 to "ADMIN", u1 to "SUPER_ADMIN", u2 to "FARMER")
         // u2 is a FARMER, so the row is enriched with a farmer summary (profile + farms).
         coEvery { farmerRepository.findByUserId(u2) } returns null

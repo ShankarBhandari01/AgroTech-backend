@@ -1,8 +1,7 @@
 package com.farmerxential.agri.tenant
 
-import com.farmerxential.agri.modules.audit.domain.port.AuditLogRepositoryPort
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.contracts.identity.UserDirectory
+import com.farmerxential.agri.contracts.roles.RoleDirectory
 import com.farmerxential.agri.modules.tenant.domain.model.Tenant
 import com.farmerxential.agri.modules.tenant.domain.port.TenantRepositoryPort
 import com.farmerxential.agri.modules.tenant.domain.port.TenantSettingsRepositoryPort
@@ -28,21 +27,21 @@ import java.util.UUID
 class TenantServiceTest {
 
     private lateinit var tenantRepository: TenantRepositoryPort
-    private lateinit var roleRepository: RoleRepositoryPort
+    private lateinit var roleDirectory: RoleDirectory
     private lateinit var tenantService: TenantService
 
     @BeforeEach
     fun setUp() {
         tenantRepository = mockk()
-        roleRepository = mockk()
+        roleDirectory = mockk()
         // Seeding succeeds unless a test says otherwise; createTenant throws when it returns 0.
-        coEvery { roleRepository.seedRolesForTenant(any()) } returns 5
+        coEvery { roleDirectory.seedRolesForTenant(any()) } returns 5
         tenantService = TenantServiceImpl(
             tenantRepository = tenantRepository,
-            userRepository = mockk<UserRepositoryPort>(),
+            userDirectory = mockk<UserDirectory>(),
             tenantSettingsRepository = mockk<TenantSettingsRepositoryPort>(),
-            roleRepository = roleRepository,
-            auditLogRepository = mockk<AuditLogRepositoryPort>(),
+            roleDirectory = roleDirectory,
+            purgeParticipants = emptyList(),
             // A real allocator over the same mocked repository, not a mock of it: the code-derivation
             // assertions below are about what gets allocated, and stubbing the allocator would leave
             // them asserting the stub.
@@ -116,7 +115,7 @@ class TenantServiceTest {
 
         val result = tenantService.createTenant(CreateTenantRequest(name = "Abuja Agri", slug = slug))
 
-        coVerify(exactly = 1) { roleRepository.seedRolesForTenant(result.id!!) }
+        coVerify(exactly = 1) { roleDirectory.seedRolesForTenant(result.id!!) }
     }
 
     @Test
@@ -124,7 +123,7 @@ class TenantServiceTest {
         val slug = "kano-agri"
         coEvery { tenantRepository.findBySlug(slug) } returns null
         coEvery { tenantRepository.findByCode(any()) } returns null
-        coEvery { roleRepository.seedRolesForTenant(any()) } returns 0
+        coEvery { roleDirectory.seedRolesForTenant(any()) } returns 0
         stubInsert()
 
         assertThrows(IllegalStateException::class.java) {

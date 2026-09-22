@@ -6,7 +6,7 @@ import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.infra.weather.ExternalWeatherApiClient
 import com.farmerxential.agri.modules.dashboard.dto.response.TodayWeatherSummary
 import com.farmerxential.agri.modules.dashboard.dto.response.WeatherRegionItem
-import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
+import com.farmerxential.agri.contracts.regions.RegionDirectory
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component
 @Component
 class AdminDashboardWeatherTodayUseCase(
     private val weatherApiClient: ExternalWeatherApiClient,
-    private val regionRepository: RegionRepositoryPort,
+    private val regionDirectory: RegionDirectory,
     private val cache: TenantScopedCache,
     private val cacheProperties: CacheProperties
 ) {
@@ -44,7 +44,7 @@ class AdminDashboardWeatherTodayUseCase(
 
     @Suppress("UNUSED_PARAMETER")
     private suspend fun build(tenantId: String): TodayWeatherSummary {
-        val regions = regionRepository.findAll().take(MAX_REGIONS).toList()
+        val regions = regionDirectory.findAll().take(MAX_REGIONS).toList()
 
         if (regions.isEmpty()) {
             val snapshot = weatherApiClient.fetchExternalSoilAndWeather(DEFAULT_LATITUDE, DEFAULT_LONGITUDE)

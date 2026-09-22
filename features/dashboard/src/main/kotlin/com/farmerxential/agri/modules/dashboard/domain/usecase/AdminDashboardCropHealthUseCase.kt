@@ -1,7 +1,7 @@
 package com.farmerxential.agri.modules.dashboard.domain.usecase
 
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.crops.domain.port.CropHealthRepositoryPort
+import com.farmerxential.agri.contracts.crops.CropHealthReader
 import com.farmerxential.agri.modules.dashboard.dto.response.CropHealthMetrics
 import com.farmerxential.agri.modules.dashboard.dto.response.CropHealthRegionItem
 import kotlinx.coroutines.flow.toList
@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component
 
 @Component
 class AdminDashboardCropHealthUseCase(
-    private val cropHealthRepository: CropHealthRepositoryPort,
+    private val cropHealthReader: CropHealthReader,
     private val tenantResolver: TenantResolver
 ) {
     suspend fun execute(tenantId: String): CropHealthMetrics {
@@ -17,7 +17,7 @@ class AdminDashboardCropHealthUseCase(
 
         // Single region-level read now backs both the per-region list the dashboard renders and the
         // tenant-wide aggregate (previously a second query that only summed NDVI).
-        val rows = cropHealthRepository.findRegionCropHealthForTenant(tenantUuid).toList()
+        val rows = cropHealthReader.findRegionCropHealthForTenant(tenantUuid).toList()
         if (rows.isEmpty()) return CropHealthMetrics()
 
         val averageNdvi = rows.sumOf { it.ndviScore } / rows.size

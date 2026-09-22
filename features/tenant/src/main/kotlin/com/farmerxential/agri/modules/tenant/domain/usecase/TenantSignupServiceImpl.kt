@@ -2,13 +2,10 @@ package com.farmerxential.agri.modules.tenant.domain.usecase
 
 import org.springframework.transaction.reactive.TransactionalOperator
 import org.springframework.transaction.reactive.executeAndAwait
-import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.contracts.tenant.TenantType
 import com.farmerxential.agri.core.security.TenantContext
-import com.farmerxential.agri.core.utils.PasswordUtils
-import com.farmerxential.agri.modules.auth.domain.model.User
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.contracts.tenant.NewTenantOwner
+import com.farmerxential.agri.contracts.tenant.TenantOwnerProvisioner
 import com.farmerxential.agri.modules.tenant.dto.request.CreateTenantRequest
 import com.farmerxential.agri.contracts.tenant.TenantSignup
 import com.farmerxential.agri.contracts.tenant.TenantSignupRequest
@@ -31,8 +28,7 @@ import java.util.Locale.getDefault
 @Service
 class TenantSignupServiceImpl(
     private val tenantService: TenantService,
-    private val userRepository: UserRepositoryPort,
-    private val roleRepository: RoleRepositoryPort,
+    private val ownerProvisioner: TenantOwnerProvisioner,
     private val transactionalOperator: TransactionalOperator
 ) : TenantSignup {
 
@@ -96,34 +92,18 @@ class TenantSignupServiceImpl(
         tenant: com.farmerxential.agri.modules.tenant.domain.model.Tenant,
         tenantId: java.util.UUID,
     ): TenantSignupResponse {
-        val email = request.email.trim().lowercase()
-        if (userRepository.findByTenantIdAndEmail(tenantId, email) != null) {
-            throw IllegalArgumentException("This email address is already registered")
-        }
-
-        val owner = userRepository.save(
-            User(
-                tenantId = tenantId,
-                firstName = request.firstName.trim(),
-                lastName = request.lastName.trim(),
-                email = email,
-                phone = request.phone.trim(),
-                // Hashed on the way in like every other credential — the plaintext never leaves
-                // this method.
-                passwordHash = PasswordUtils.hashPassword(request.password),
-                // Not "disabled": the tenant's PENDING state is what blocks login. Two independent
-                // switches meaning the same thing is how one of them ends up forgotten on approval.
-                status = "active"
-            )
+        val ownerId = ownerProvisioner.provisionOwner(
+            tenantId,
+            NewTenantOwner(
+                firstName = request.firstName,
+                lastName = request.lastName,
+                email = request.email,
+                phone = request.phone,
+                password = request.password,
+            ),
         )
 
-        // The role set was seeded when the tenant was created, so OWNER resolves within this
-        // tenant — not another one, which is what the old unscoped lookup did.
-        val ownerRole = roleRepository.findByTenantIdAndName(tenantId, RoleEnum.OWNER.name)
-            ?: throw IllegalStateException("OWNER role missing for newly created tenant $tenantId")
-        roleRepository.assignUserRole(owner.id!!, ownerRole.id!!)
-
-        logger.info("Organisation signup: ${tenant.name} (${tenant.slug}) pending approval, owner ${owner.id}")
+        logger.info("Organisation signup: ${tenant.name} (${tenant.slug}) pending approval, owner $ownerId")
 
         return TenantSignupResponse(
             organisationName = tenant.name,

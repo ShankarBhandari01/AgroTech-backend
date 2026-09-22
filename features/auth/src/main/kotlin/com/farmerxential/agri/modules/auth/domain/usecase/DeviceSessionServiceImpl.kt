@@ -22,8 +22,8 @@ class DeviceSessionServiceImpl(
     private val redissonClient: RedissonClient,
     private val userSessionRepository: DeviceSessionRepositoryPort,
     private val cacheProperties: CacheProperties,
-    private val userRepository: com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort,
-    private val roleRepository: com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort,
+    private val userDirectory: com.farmerxential.agri.contracts.identity.UserDirectory,
+    private val roleDirectory: com.farmerxential.agri.contracts.roles.RoleDirectory,
     private val tenantDirectory: com.farmerxential.agri.contracts.tenant.TenantDirectory,
     private val tenantResolver: com.farmerxential.agri.core.utils.TenantResolver,
     objectMapper: ObjectMapper
@@ -307,8 +307,8 @@ class DeviceSessionServiceImpl(
             .mapValues { (_, sessions) -> sessions.maxByOrNull { it.lastActiveAt } }
 
         val uuids = onlineIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
-        val users = userRepository.findAllById(uuids).toList().associateBy { it.id }
-        val rolesByUser = roleRepository.findRoleNamesByUserIds(uuids).toList()
+        val users = userDirectory.findAllById(uuids).associateBy { it.id }
+        val rolesByUser = roleDirectory.findRoleNamesByUserIds(uuids).toList()
             .groupBy({ it.first }, { it.second })
 
         return onlineIds.mapNotNull { id ->

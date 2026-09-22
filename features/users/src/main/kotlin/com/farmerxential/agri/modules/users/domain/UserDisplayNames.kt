@@ -1,7 +1,7 @@
 package com.farmerxential.agri.modules.users.domain
 
-import com.farmerxential.agri.modules.auth.domain.model.User
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.modules.users.domain.model.User
+import com.farmerxential.agri.modules.users.domain.port.UserRepositoryPort
 import kotlinx.coroutines.flow.toList
 import java.util.UUID
 

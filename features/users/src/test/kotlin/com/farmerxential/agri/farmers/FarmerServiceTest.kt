@@ -1,8 +1,8 @@
 package com.farmerxential.agri.farmers
 
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.auth.domain.model.User
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.modules.users.domain.model.User
+import com.farmerxential.agri.modules.users.domain.port.UserRepositoryPort
 import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
 import com.farmerxential.agri.modules.users.farmers.domain.model.Farmer
 import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort

@@ -5,7 +5,7 @@ import com.farmerxential.agri.core.dto.PagedResponse
 import com.farmerxential.agri.core.enums.RoleEnum
 import com.farmerxential.agri.core.security.CurrentUser
 import com.farmerxential.agri.core.security.PermissionChecker
-import com.farmerxential.agri.modules.auth.domain.model.User
+import com.farmerxential.agri.modules.users.domain.model.User
 import com.farmerxential.agri.modules.users.controller.UsersApi
 import com.farmerxential.agri.modules.users.domain.usecase.RegisterUserUseCase
 import com.farmerxential.agri.modules.users.domain.usecase.UsersService

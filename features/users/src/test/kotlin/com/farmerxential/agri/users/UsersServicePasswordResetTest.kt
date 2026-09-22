@@ -3,9 +3,9 @@ package com.farmerxential.agri.users
 import com.farmerxential.agri.core.security.CurrentUser
 import com.farmerxential.agri.core.utils.PasswordUtils
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.auth.domain.model.User
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
-import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionService
+import com.farmerxential.agri.modules.users.domain.model.User
+import com.farmerxential.agri.modules.users.domain.port.UserRepositoryPort
+import com.farmerxential.agri.contracts.identity.AccountLifecycle
 import com.farmerxential.agri.modules.users.domain.usecase.UsersServiceImpl
 import com.farmerxential.agri.modules.users.dto.request.ResetUserPasswordRequest
 import io.mockk.coEvery
@@ -29,8 +29,8 @@ class UsersServicePasswordResetTest {
 
     private lateinit var userRepository: UserRepositoryPort
     private lateinit var tenantResolver: TenantResolver
-    private lateinit var deviceSessionService: DeviceSessionService
-    private lateinit var roleRepository: com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+    private lateinit var accountLifecycle: AccountLifecycle
+    private lateinit var roleDirectory: com.farmerxential.agri.contracts.roles.RoleDirectory
     private lateinit var usersService: UsersServiceImpl
 
     private val tenantId = UUID.randomUUID()
@@ -49,26 +49,24 @@ class UsersServicePasswordResetTest {
     fun setUp() {
         userRepository = mockk()
         tenantResolver = mockk()
-        deviceSessionService = mockk()
-        roleRepository = mockk()
+        accountLifecycle = mockk()
+        roleDirectory = mockk()
         usersService = UsersServiceImpl(
             userRepository = userRepository,
             farmerRepository = mockk(relaxed = true),
-            roleRepository = roleRepository,
-            tenantSettingsRepository = mockk(relaxed = true),
+            roleDirectory = roleDirectory,
             tenantResolver = tenantResolver,
             registerUserUseCase = mockk(relaxed = true),
             farmService = mockk(relaxed = true),
             extensionWorkerRepository = mockk(relaxed = true),
             reviewRequests = mockk(relaxed = true),
             officeUserProfileRepository = mockk(relaxed = true),
-            regionRepository = mockk(relaxed = true),
-            specialtyRepository = mockk(relaxed = true),
+            regionDirectory = mockk(relaxed = true),
+            specialtyDirectory = mockk(relaxed = true),
             permissionChecker = mockk(relaxed = true),
-            deviceSessionService = deviceSessionService,
-            mediaService = mockk(relaxed = true),
-            inviteTokenService = mockk(relaxed = true),
-            tenantRepository = mockk(relaxed = true),
+            accountLifecycle = accountLifecycle,
+            mediaAttachments = mockk(relaxed = true),
+            tenantDirectory = mockk(relaxed = true),
             notificationDispatcher = mockk(relaxed = true),
             objectMapper = mockk(relaxed = true),
             auditRecorder = mockk(relaxed = true)
@@ -81,7 +79,7 @@ class UsersServicePasswordResetTest {
         coEvery { userRepository.findById(userId) } returns existingUser
         val saved = slot<User>()
         coEvery { userRepository.saveChanged(any(), capture(saved)) } answers { saved.captured }
-        coEvery { deviceSessionService.revokeAllSessionsForUser(any()) } returns Unit
+        coEvery { accountLifecycle.revokeAllSessions(any()) } returns Unit
 
         usersService.resetUserPassword(tenantId.toString(), userId, ResetUserPasswordRequest("new-password"))
 
@@ -90,7 +88,7 @@ class UsersServicePasswordResetTest {
         assertTrue(PasswordUtils.verifyPassword("new-password", stored), "new password must verify")
         assertFalse(PasswordUtils.verifyPassword("old-password", stored), "old password must stop working")
 
-        coVerify(exactly = 1) { deviceSessionService.revokeAllSessionsForUser(userId.toString()) }
+        coVerify(exactly = 1) { accountLifecycle.revokeAllSessions(userId.toString()) }
     }
 
     @Test
@@ -110,7 +108,7 @@ class UsersServicePasswordResetTest {
         val otherAdminId = UUID.randomUUID()
         coEvery { tenantResolver.resolve(any()) } returns tenantId
         coEvery { userRepository.findById(otherAdminId) } returns existingUser.copy(id = otherAdminId)
-        coEvery { roleRepository.findRoleNamesByUserId(otherAdminId) } returns flowOf("SUPER_ADMIN")
+        coEvery { roleDirectory.findRoleNamesByUserId(otherAdminId) } returns flowOf("SUPER_ADMIN")
         val caller = CurrentUser(userId = userId, tenantId = tenantId.toString(), email = "me@example.com", roles = setOf("ADMIN"), sessionId = null)
 
         assertThrows<AccessDeniedException> {
@@ -124,7 +122,7 @@ class UsersServicePasswordResetTest {
         val farmerId = UUID.randomUUID()
         coEvery { tenantResolver.resolve(any()) } returns tenantId
         coEvery { userRepository.findById(farmerId) } returns existingUser.copy(id = farmerId)
-        coEvery { roleRepository.findRoleNamesByUserId(farmerId) } returns flowOf("FARMER")
+        coEvery { roleDirectory.findRoleNamesByUserId(farmerId) } returns flowOf("FARMER")
         coEvery { userRepository.delete(any()) } returns Unit
         val caller = CurrentUser(userId = userId, tenantId = tenantId.toString(), email = "me@example.com", roles = setOf("ADMIN"), sessionId = null)
 
@@ -143,6 +141,6 @@ class UsersServicePasswordResetTest {
         }
 
         coVerify(exactly = 0) { userRepository.saveChanged(any(), any()) }
-        coVerify(exactly = 0) { deviceSessionService.revokeAllSessionsForUser(any()) }
+        coVerify(exactly = 0) { accountLifecycle.revokeAllSessions(any()) }
     }
 }

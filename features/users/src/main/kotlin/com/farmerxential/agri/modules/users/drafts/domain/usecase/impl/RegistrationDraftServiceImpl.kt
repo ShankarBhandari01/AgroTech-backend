@@ -1,7 +1,7 @@
 package com.farmerxential.agri.modules.users.drafts.domain.usecase.impl
 
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.media.domain.usecase.MediaService
+import com.farmerxential.agri.contracts.media.MediaAttachments
 import com.farmerxential.agri.modules.users.drafts.domain.model.RegistrationDraft
 import com.farmerxential.agri.modules.users.drafts.domain.model.RegistrationDraftSummary
 import com.farmerxential.agri.modules.users.drafts.domain.port.RegistrationDraftRepositoryPort
@@ -18,7 +18,7 @@ import java.util.UUID
 @Service
 class RegistrationDraftServiceImpl(
     private val repository: RegistrationDraftRepositoryPort,
-    private val mediaService: MediaService,
+    private val mediaAttachments: MediaAttachments,
     private val tenantResolver: TenantResolver,
     private val objectMapper: ObjectMapper
 ) : RegistrationDraftService {
@@ -100,7 +100,7 @@ class RegistrationDraftServiceImpl(
         val size = payload.toByteArray(Charsets.UTF_8).size
         if (size > MAX_PAYLOAD_BYTES) {
             throw ResponseStatusException(
-                HttpStatus.PAYLOAD_TOO_LARGE,
+                HttpStatus.CONTENT_TOO_LARGE,
                 "Draft payload is $size bytes; the limit is $MAX_PAYLOAD_BYTES"
             )
         }
@@ -108,7 +108,7 @@ class RegistrationDraftServiceImpl(
 
     private suspend fun retainReferencedMedia(draft: RegistrationDraft) {
         val keys = mediaKeysIn(draft.payload)
-        if (keys.isNotEmpty()) mediaService.retain(keys, draft.expiresAt)
+        if (keys.isNotEmpty()) mediaAttachments.retain(keys, draft.expiresAt)
     }
 
     /**
@@ -130,7 +130,7 @@ class RegistrationDraftServiceImpl(
         val keys = linkedSetOf<String>()
         fun walk(node: JsonNode) {
             when {
-                node.isObject -> node.fields().forEach { (name, child) ->
+                node.isObject -> node.properties().forEach { (name, child) ->
                     if (name in MEDIA_FIELDS && child.isTextual) {
                         child.asText().takeIf { it.isNotBlank() }?.let(keys::add)
                     } else {
@@ -172,7 +172,7 @@ class RegistrationDraftServiceImpl(
     /** First non-blank string held by a field of this name, wherever it sits. */
     private fun firstTextual(node: JsonNode, field: String): String? {
         if (node.isObject) {
-            node.fields().forEach { (name, child) ->
+            node.properties().forEach { (name, child) ->
                 if (name == field && child.isTextual) {
                     child.asText().takeIf { it.isNotBlank() }?.let { return it }
                 }
@@ -189,7 +189,7 @@ class RegistrationDraftServiceImpl(
         val roles = mutableListOf<String>()
         fun collect(node: JsonNode) {
             when {
-                node.isObject -> node.fields().forEach { (name, child) ->
+                node.isObject -> node.properties().forEach { (name, child) ->
                     if (name == "roles" && child.isArray) {
                         child.forEach { r -> if (r.isTextual) roles.add(r.asText()) }
                     } else {

@@ -1,6 +1,6 @@
 package com.farmerxential.agri.modules.users.dto.response
 
-import com.farmerxential.agri.modules.auth.domain.model.User
+import com.farmerxential.agri.modules.users.domain.model.User
 import java.time.LocalDateTime
 import java.util.UUID
 

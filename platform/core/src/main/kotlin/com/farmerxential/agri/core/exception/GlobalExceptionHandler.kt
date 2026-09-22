@@ -71,7 +71,7 @@ class GlobalExceptionHandler {
     @ExceptionHandler(ResponseStatusException::class)
     fun handleResponseStatusException(ex: ResponseStatusException): ResponseEntity<ApiResponse<Nothing>> {
         return ResponseEntity.status(ex.statusCode)
-            .body(ApiResponse(success = false, message = ex.reason ?: ex.message ?: "Request rejected"))
+            .body(ApiResponse(success = false, message = ex.reason ?: ex.message))
     }
 
     @ExceptionHandler(IllegalArgumentException::class)

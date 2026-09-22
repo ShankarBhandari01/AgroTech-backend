@@ -3,19 +3,19 @@ package com.farmerxential.agri.dashboard
 import com.farmerxential.agri.core.cache.TenantScopedCache
 import com.farmerxential.agri.core.config.CacheProperties
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.auth.domain.model.User
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.contracts.farmer.FarmerStatsReader
+import com.farmerxential.agri.contracts.identity.UserBrief
+import com.farmerxential.agri.contracts.identity.UserDirectory
+import com.farmerxential.agri.contracts.regions.RegionBrief
+import com.farmerxential.agri.contracts.regions.RegionDirectory
+import com.farmerxential.agri.contracts.specialties.SpecialtyDirectory
+import com.farmerxential.agri.contracts.workers.ExtensionWorkerBrief
+import com.farmerxential.agri.contracts.workers.ExtensionWorkerDirectory
 import com.farmerxential.agri.modules.dashboard.domain.usecase.AdminDashboardExtensionWorkersReportUseCase
-import com.farmerxential.agri.modules.regions.domain.model.Region
-import com.farmerxential.agri.modules.regions.domain.port.RegionRepositoryPort
-import com.farmerxential.agri.modules.specialties.domain.port.SpecialtyRepositoryPort
-import com.farmerxential.agri.modules.users.extensionagents.domain.model.ExtensionWorker
-import com.farmerxential.agri.modules.users.extensionagents.domain.port.ExtensionWorkerRepositoryPort
 import com.farmerxential.agri.testsupport.PassthroughCacheService
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -32,10 +32,11 @@ import java.util.UUID
  */
 class ExtensionWorkersReportCountTest {
 
-    private lateinit var workers: ExtensionWorkerRepositoryPort
-    private lateinit var specialties: SpecialtyRepositoryPort
-    private lateinit var users: UserRepositoryPort
-    private lateinit var regions: RegionRepositoryPort
+    private lateinit var workers: ExtensionWorkerDirectory
+    private lateinit var specialties: SpecialtyDirectory
+    private lateinit var users: UserDirectory
+    private lateinit var farmerStats: FarmerStatsReader
+    private lateinit var regions: RegionDirectory
     private lateinit var tenantResolver: TenantResolver
     private lateinit var useCase: AdminDashboardExtensionWorkersReportUseCase
 
@@ -50,45 +51,42 @@ class ExtensionWorkersReportCountTest {
         workers = mockk()
         specialties = mockk()
         users = mockk()
+        farmerStats = mockk()
         regions = mockk()
         tenantResolver = mockk()
         useCase = AdminDashboardExtensionWorkersReportUseCase(
-            workers, specialties, users, regions, tenantResolver,
+            workers, specialties, users, farmerStats, regions, tenantResolver,
             TenantScopedCache(PassthroughCacheService()), CacheProperties(),
         )
 
         coEvery { tenantResolver.resolve(any()) } returns tenant
-        every { workers.findAllByTenantId(tenant) } returns flowOf(
-            worker(busyUserId), worker(idleUserId),
-        )
-        every { workers.findSpecialtyIdsForWorker(any()) } returns emptyFlow()
-        every { users.findAllById(any()) } returns flowOf(person(busyUserId), person(idleUserId))
+        coEvery { workers.findAllByTenantId(tenant) } returns listOf(worker(busyUserId), worker(idleUserId))
+        coEvery { workers.findSpecialtyIdsForWorker(any()) } returns emptyList()
+        coEvery { users.findAllById(any()) } returns listOf(person(busyUserId), person(idleUserId))
         every { regions.findAllById(any()) } returns flowOf(
-            Region(regionId, "Kano", "North", BigDecimal.ONE, BigDecimal.ONE, 1, 1)
+            RegionBrief(regionId, "Kano", BigDecimal.ONE, BigDecimal.ONE)
         )
     }
 
-    private fun worker(userId: UUID) = ExtensionWorker(
+    private fun worker(userId: UUID) = ExtensionWorkerBrief(
         id = UUID.randomUUID(),
         userId = userId,
-        tenantId = tenant,
         regionId = regionId,
         // Deliberately non-zero: if the report ever reads this again the tests below fail.
         activeCases = 99,
     )
 
-    private fun person(id: UUID) = User(
+    private fun person(id: UUID) = UserBrief(
         id = id,
-        tenantId = tenant,
         firstName = "Jim",
         lastName = "Consider",
+        email = null,
         phone = "08000000000",
-        passwordHash = "x",
     )
 
     @Test
     fun `counts the farmers each worker registered`() = runTest {
-        coEvery { users.countFarmersByCreator(tenant) } returns mapOf(busyUserId to 3L)
+        coEvery { farmerStats.countFarmersByCreator(tenant) } returns mapOf(busyUserId to 3L)
 
         val report = useCase.execute(tenant.toString())
 
@@ -97,7 +95,7 @@ class ExtensionWorkersReportCountTest {
 
     @Test
     fun `a worker who registered nobody still appears, as zero`() = runTest {
-        coEvery { users.countFarmersByCreator(tenant) } returns mapOf(busyUserId to 3L)
+        coEvery { farmerStats.countFarmersByCreator(tenant) } returns mapOf(busyUserId to 3L)
 
         val report = useCase.execute(tenant.toString())
 
@@ -108,7 +106,7 @@ class ExtensionWorkersReportCountTest {
     /** The stored column is 99 on both workers; nothing may read it. */
     @Test
     fun `the hand-entered activeCases column is not what gets published`() = runTest {
-        coEvery { users.countFarmersByCreator(tenant) } returns emptyMap()
+        coEvery { farmerStats.countFarmersByCreator(tenant) } returns emptyMap()
 
         val report = useCase.execute(tenant.toString())
 

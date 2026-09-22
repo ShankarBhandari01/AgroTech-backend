@@ -5,8 +5,6 @@ import com.farmerxential.agri.core.security.Authz
 import com.farmerxential.agri.core.security.CurrentTenant
 import com.farmerxential.agri.modules.dashboard.dto.request.ExportReportRequest
 import com.farmerxential.agri.modules.dashboard.dto.response.*
-import com.farmerxential.agri.modules.interventions.domain.model.Intervention
-import com.farmerxential.agri.modules.interventions.dto.request.CreateInterventionRequest
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -38,15 +36,6 @@ interface DashboardApi {
     @Operation(summary = "Get recent intervention logs")
     @GetMapping("/interventions")
     suspend fun getInterventions(@CurrentTenant tenantId: String): ApiResponse<List<InterventionItem>>
-
-    @Operation(summary = "Create a new intervention log")
-    @PostMapping("/interventions")
-    @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize(Authz.FARMERS_MANAGE)
-    suspend fun createIntervention(
-        @CurrentTenant tenantId: String,
-        @Valid @RequestBody request: CreateInterventionRequest
-    ): ApiResponse<Intervention>
 
     @Operation(summary = "Get today's weather summary")
     @GetMapping("/weather-today")

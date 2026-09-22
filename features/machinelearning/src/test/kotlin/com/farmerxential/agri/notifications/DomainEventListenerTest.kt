@@ -33,7 +33,7 @@ class DomainEventListenerInboxTest {
 
     private val listener = DomainEventListener(
         predictionRepository = mockk(relaxed = true),
-        farmerRepository = mockk(relaxed = true),
+        farmerRiskProfile = mockk(relaxed = true),
         objectMapper = ObjectMapper(),
         notificationDispatcher = dispatcher
     )

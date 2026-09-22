@@ -30,8 +30,8 @@ class PlatformSettingsRepositoryAdapter(
                 """.trimIndent()
             ).map { row ->
                 PlatformSettings(
-                    photoAuthenticityEnabled = row.get("photo_authenticity_enabled", java.lang.Boolean::class.java)
-                        ?.booleanValue() ?: true,
+                    photoAuthenticityEnabled = row.get("photo_authenticity_enabled", Boolean::class.java)
+                       ?: true,
                     updatedAt = row.get("updated_at", OffsetDateTime::class.java),
                     updatedBy = row.get("updated_by", UUID::class.java)
                 )

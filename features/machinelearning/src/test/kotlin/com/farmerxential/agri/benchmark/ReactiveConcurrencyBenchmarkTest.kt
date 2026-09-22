@@ -4,7 +4,7 @@ import com.farmerxential.agri.core.enums.PredictionStatus
 import com.farmerxential.agri.core.utils.TenantResolver
 import com.farmerxential.agri.infra.ml.FastApiMlClient
 import com.farmerxential.agri.infra.queue.PredictionTaskPublisher
-import com.farmerxential.agri.modules.users.farmers.domain.port.FarmerRepositoryPort
+import com.farmerxential.agri.contracts.farmer.FarmerRiskProfile
 import com.farmerxential.agri.modules.machinelearning.domain.model.FarmerPrediction
 import com.farmerxential.agri.modules.machinelearning.domain.port.FarmerPredictionRepositoryPort
 import com.farmerxential.agri.modules.machinelearning.dto.request.ColdstartPredictRequest
@@ -41,7 +41,7 @@ import kotlin.system.measureTimeMillis
 class ReactiveConcurrencyBenchmarkTest {
 
     private lateinit var predictionRepository: FarmerPredictionRepositoryPort
-    private lateinit var farmerRepository: FarmerRepositoryPort
+    private lateinit var farmerRiskProfile: FarmerRiskProfile
     private lateinit var tenantResolver: TenantResolver
     private lateinit var predictionTaskProducer: PredictionTaskPublisher
     private lateinit var mlClient: FastApiMlClient
@@ -50,11 +50,11 @@ class ReactiveConcurrencyBenchmarkTest {
     @BeforeEach
     fun setUp() {
         predictionRepository = mockk()
-        farmerRepository = mockk()
+        farmerRiskProfile = mockk()
         tenantResolver = mockk()
         predictionTaskProducer = mockk()
         mlClient = mockk()
-        predictionService = PredictionServiceImpl(predictionRepository, farmerRepository, tenantResolver, predictionTaskProducer, mlClient)
+        predictionService = PredictionServiceImpl(predictionRepository, farmerRiskProfile, tenantResolver, predictionTaskProducer, mlClient)
     }
 
     @Test

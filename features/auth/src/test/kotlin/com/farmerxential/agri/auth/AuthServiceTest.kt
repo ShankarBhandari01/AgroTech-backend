@@ -2,14 +2,14 @@ package com.farmerxential.agri.auth
 
 import com.farmerxential.agri.core.security.JwtTokenProvider
 import com.farmerxential.agri.core.utils.TenantResolver
-import com.farmerxential.agri.modules.auth.domain.model.User
-import com.farmerxential.agri.modules.auth.dto.AuthUserProjection
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.contracts.identity.TokenSubject
+import com.farmerxential.agri.contracts.identity.AuthUserProjection
+import com.farmerxential.agri.contracts.identity.CredentialStore
 import com.farmerxential.agri.modules.auth.domain.usecase.AuthService
 import com.farmerxential.agri.modules.auth.domain.usecase.AuthServiceImpl
 import com.farmerxential.agri.modules.auth.domain.usecase.DeviceSessionService
 import com.farmerxential.agri.modules.auth.dto.request.LoginRequest
-import com.farmerxential.agri.modules.roles.domain.port.RoleRepositoryPort
+import com.farmerxential.agri.contracts.roles.RoleDirectory
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -26,26 +26,23 @@ import com.farmerxential.agri.modules.auth.domain.usecase.LoginMeta
 
 class AuthServiceTest {
 
-    private lateinit var userRepository: UserRepositoryPort
-    private lateinit var roleRepository: RoleRepositoryPort
+    private lateinit var credentialStore: CredentialStore
+    private lateinit var roleDirectory: RoleDirectory
     private lateinit var jwtTokenProvider: JwtTokenProvider
     private lateinit var deviceSessionService: DeviceSessionService
     private lateinit var tenantResolver: TenantResolver
     private lateinit var tenantDirectory: com.farmerxential.agri.contracts.tenant.TenantDirectory
-    private lateinit var auditLogService: com.farmerxential.agri.modules.audit.domain.usecase.AuditLogService
     private lateinit var authService: AuthService
     private lateinit var auditRecorder: com.farmerxential.agri.core.observability.AuditRecorder
     private val passwordEncoder = BCryptPasswordEncoder()
 
     @BeforeEach
     fun setUp() {
-        userRepository = mockk()
-        roleRepository = mockk()
+        credentialStore = mockk()
+        roleDirectory = mockk()
         jwtTokenProvider = mockk()
         deviceSessionService = mockk()
         tenantResolver = mockk()
-        auditLogService = mockk()
-        coEvery { auditLogService.recordLog(any(), any()) } returns mockk()
         tenantDirectory = mockk()
         // Default: an ACTIVE tenant, so existing tests exercise the credential path rather than
         // tripping the new tenant gate.
@@ -56,11 +53,11 @@ class AuthServiceTest {
             )
         auditRecorder = mockk(relaxed = true)
         authService = AuthServiceImpl(
-            userRepository, roleRepository, jwtTokenProvider, deviceSessionService, tenantResolver,
-            tenantDirectory, auditLogService, auditRecorder
+            credentialStore, roleDirectory, jwtTokenProvider, deviceSessionService, tenantResolver,
+            tenantDirectory, auditRecorder
         )
 
-        coEvery { roleRepository.findRoleNamesByUserId(any()) } returns emptyFlow()
+        coEvery { roleDirectory.findRoleNamesByUserId(any()) } returns emptyFlow()
         coEvery { deviceSessionService.createSession(any(), any(), any(), any(), any()) } returns Unit
         coEvery { deviceSessionService.issueRefreshToken(any()) } returns "mock-refresh-token"
         // The access token is now bounded by the tenant's inactivity window, so issuing one asks
@@ -85,7 +82,7 @@ class AuthServiceTest {
         )
 
         coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
-        coEvery { userRepository.authenticateUser(tenantId, email) } returns authUser
+        coEvery { credentialStore.authenticate(tenantId, email) } returns authUser
         coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any(), any()) } returns "mock-jwt-token-string"
 
         // Act
@@ -95,7 +92,7 @@ class AuthServiceTest {
         assertNotNull(response)
         assertEquals("mock-jwt-token-string", response.token)
         assertEquals("mock-refresh-token", response.refreshToken)
-        coVerify(exactly = 0) { roleRepository.findRoleNamesByUserId(any()) }
+        coVerify(exactly = 0) { roleDirectory.findRoleNamesByUserId(any()) }
         coVerify(exactly = 1) { deviceSessionService.createSession(any(), userId.toString(), tenantId.toString(), any(), any()) }
     }
 
@@ -116,7 +113,7 @@ class AuthServiceTest {
             roles = listOf("FARMER")
         )
         coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
-        coEvery { userRepository.authenticateUser(tenantId, email) } returns authUser
+        coEvery { credentialStore.authenticate(tenantId, email) } returns authUser
         coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any(), any()) } returns "mock-jwt-token-string"
         val loggedUserId = slot<UUID>()
         val loggedAction = slot<String>()
@@ -154,7 +151,7 @@ class AuthServiceTest {
             roles = listOf("FARMER")
         )
         coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
-        coEvery { userRepository.authenticateUser(tenantId, email) } returns authUser
+        coEvery { credentialStore.authenticate(tenantId, email) } returns authUser
         val loggedUserId = slot<UUID>()
         val loggedStatus = slot<String>()
         coEvery {
@@ -183,7 +180,7 @@ class AuthServiceTest {
         )
 
         coEvery { tenantResolver.resolve("tenant-1") } returns tenantId
-        coEvery { userRepository.authenticateUser(tenantId, email) } returns authUser
+        coEvery { credentialStore.authenticate(tenantId, email) } returns authUser
 
         // Act & Assert
         assertThrows<IllegalArgumentException> {
@@ -210,7 +207,7 @@ class AuthServiceTest {
         val email = "nobody@adamawa.ng"
         val tenantId = UUID.randomUUID()
         coEvery { tenantResolver.resolve(tenantId.toString()) } returns tenantId
-        coEvery { userRepository.authenticateUser(tenantId, email) } returns null
+        coEvery { credentialStore.authenticate(tenantId, email) } returns null
 
         assertThrows<IllegalArgumentException> {
             kotlinx.coroutines.runBlocking {
@@ -225,19 +222,11 @@ class AuthServiceTest {
         val userId = UUID.randomUUID()
         val tenantId = UUID.randomUUID()
         val sessionId = UUID.randomUUID().toString()
-        val mockUser = User(
-            id = userId,
-            tenantId = tenantId,
-            firstName = "Musa",
-            lastName = "Adam",
-            email = "musa@adamawa.ng",
-            phone = "+2348012345678",
-            passwordHash = "hashed"
-        )
+        val mockUser = TokenSubject(userId = userId, tenantId = tenantId, email = "musa@adamawa.ng")
 
         coEvery { deviceSessionService.validateAndRotateRefreshToken(sessionId, "old-token") } returns "rotated-token"
         coEvery { deviceSessionService.getSessionOwner(sessionId) } returns (userId.toString() to UUID.randomUUID().toString())
-        coEvery { userRepository.findById(userId) } returns mockUser
+        coEvery { credentialStore.findTokenSubject(userId) } returns mockUser
         coEvery { jwtTokenProvider.generateToken(any(), any(), any(), any(), any(), any()) } returns "new-jwt-token"
 
         // Act

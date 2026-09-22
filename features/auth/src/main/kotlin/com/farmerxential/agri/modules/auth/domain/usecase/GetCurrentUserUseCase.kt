@@ -11,10 +11,9 @@ import com.farmerxential.agri.modules.auth.dto.response.FarmerProfileSummary
 import com.farmerxential.agri.modules.auth.dto.response.OfficeProfileSummary
 import com.farmerxential.agri.modules.auth.dto.response.RoleWithPermissions
 import com.farmerxential.agri.modules.auth.dto.response.TenantSummary
-import com.farmerxential.agri.modules.auth.domain.port.UserRepositoryPort
+import com.farmerxential.agri.contracts.identity.CredentialStore
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonTypeRef
-import io.r2dbc.postgresql.codec.Json
 import org.springframework.stereotype.Component
 import java.util.UUID
 
@@ -28,7 +27,7 @@ import java.util.UUID
  */
 @Component
 class GetCurrentUserUseCase(
-    private val userRepository: UserRepositoryPort,
+    private val credentialStore: CredentialStore,
     private val objectMapper: ObjectMapper,
     private val cache: TenantScopedCache,
     private val cacheProperties: CacheProperties
@@ -61,7 +60,7 @@ class GetCurrentUserUseCase(
     }
 
     private suspend fun load(userUuid: UUID): CurrentUserResponse {
-        val row = userRepository.getCurrentUserProfile(userUuid)
+        val row = credentialStore.currentUserProfile(userUuid)
             ?: throw IllegalArgumentException("Not authenticated")
 
         val tenant = row.tenant?.toObject<TenantSummary>()
@@ -89,8 +88,8 @@ class GetCurrentUserUseCase(
         )
     }
 
-    private inline fun <reified T> Json.toObject(): T =
-        objectMapper.readValue(asString(), jacksonTypeRef<T>())
+    private inline fun <reified T> String.toObject(): T =
+        objectMapper.readValue(this, jacksonTypeRef<T>())
 
     private companion object {
         const val CACHE_NAME = "current_user"

@@ -4,5 +4,4 @@ plugins {
 
 dependencies {
     api(project(":platform:infra"))
-    api(project(":features:users"))
 }

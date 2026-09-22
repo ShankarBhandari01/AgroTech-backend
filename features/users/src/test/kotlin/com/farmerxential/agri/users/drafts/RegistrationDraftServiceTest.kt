@@ -115,7 +115,7 @@ class RegistrationDraftServiceTest {
             service.save(tenantHeader, owner, draftId, huge, currentStep = 0, expectedVersion = 1)
         }
 
-        assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, thrown.statusCode)
+        assertEquals(HttpStatus.CONTENT_TOO_LARGE, thrown.statusCode)
         coVerify(exactly = 0) { repository.update(any(), any(), any(), any(), any(), any()) }
     }
 

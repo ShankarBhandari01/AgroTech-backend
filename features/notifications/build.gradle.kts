@@ -4,4 +4,5 @@ plugins {
 
 dependencies {
     api(project(":platform:infra"))
+    implementation(project(":contracts"))
 }

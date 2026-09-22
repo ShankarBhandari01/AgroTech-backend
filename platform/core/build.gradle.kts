@@ -8,7 +8,7 @@ plugins {
 }
 
 dependencies {
-    api(project(":contracts"))
+    implementation(project(":contracts"))
     api(project(":platform:shared"))
 
     // testFixtures does not inherit the module's own implementation deps; the fixture's signature

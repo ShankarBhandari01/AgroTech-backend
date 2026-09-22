@@ -4,5 +4,6 @@ plugins {
 
 dependencies {
     api(project(":platform:infra"))
+    implementation(project(":contracts"))
     testImplementation(testFixtures(project(":migrations")))
 }

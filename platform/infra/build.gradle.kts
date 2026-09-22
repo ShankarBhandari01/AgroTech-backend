@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
     api(project(":platform:core"))
+    implementation(project(":contracts"))
 
     // SDK rather than hand-rolled HTTP: token refresh, retry and resumable upload are the parts
     // that quietly lose a file. Instantiated only when app.storage.provider=gcs.

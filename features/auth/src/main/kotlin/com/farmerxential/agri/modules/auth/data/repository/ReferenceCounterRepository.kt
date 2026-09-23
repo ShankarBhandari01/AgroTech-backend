@@ -10,6 +10,8 @@ import java.util.UUID
  * statement. The ON CONFLICT DO UPDATE takes a row lock, so concurrent registrations in the same
  * tenant/population get distinct numbers; the row is created on first use.
  */
+// DatabaseClient, not @Query: reference_counters is keyed on (tenant_id, population), and Spring
+// Data R2DBC has no composite @Id.
 @Repository
 class ReferenceCounterRepository(
     private val client: DatabaseClient

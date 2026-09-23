@@ -14,6 +14,8 @@ import java.util.UUID
  * in the code that is not true of the table, and the next person to call `findById` gets a row that
  * is only sometimes the right one.
  */
+// DatabaseClient, not @Query: idempotency_keys is keyed on (tenant_id, endpoint, idempotency_key),
+// and Spring Data R2DBC has no composite @Id to build a repository from.
 @Component
 class IdempotencyKeyRepositoryAdapter(
     private val client: DatabaseClient

@@ -220,6 +220,59 @@ class ArchitectureRulesTest {
         )
     }
 
+    // ---------------------------------------------------------------- rule 8
+
+    /**
+     * Two ways to run SQL, and only one default.
+     *
+     * `@Query` on a CoroutineCrudRepository is the house style — 121 methods across 42 interfaces.
+     * Injecting DatabaseClient is the exception, and the baseline below is every place it is
+     * currently earned.
+     *
+     * The raw SQL is NOT what decides it. `@Query` takes arbitrary SQL: AlertR2dbcRepository joins
+     * alerts to regions, orders by a CASE, and maps the result to a projection rather than to its
+     * entity. What a repository needs is the thing around the query — a domain type with a single
+     * `@Id` for Spring Data to build the bean from (all 36 here are keyed by one column, and no
+     * entity carries two) — and a statement that is a compile-time constant.
+     *
+     * So: reach for `@Query`. Reach for DatabaseClient only when the SQL text must vary at runtime,
+     * or when there is no sane entity to hang a repository off. Each entry says which applies, and
+     * a new injection fails here until somebody can say the same about it.
+     */
+    private val databaseClientBaseline = setOf(
+        // SQL text varies at runtime — a @Query is a constant string.
+        "modules/field/data/WorkerLocationQueryRepositoryImpl.kt",  // variable-length batch VALUES
+        "modules/field/data/ShiftQueryRepositoryImpl.kt",           // WHERE assembled from filters
+        "modules/interventions/data/repository/InterventionRepositoryAdapter.kt", // WHERE from filters
+        "modules/field/scheduled/FieldRetentionJob.kt",             // CREATE/DROP TABLE for partitions
+
+        // No sane entity to hang a repository off. The first two have composite primary keys,
+        // which Spring Data R2DBC does not support at all. The third could be modelled — its key is
+        // one boolean column — but it is a single enforced row, so every id-based method a
+        // CrudRepository would inherit (findById(true), save, deleteAll) is meaningless or
+        // dangerous on it; the entity and interface would be two files bought with a worse API.
+        "modules/auth/data/repository/ReferenceCounterRepository.kt",           // PK (tenant_id, population)
+        "modules/users/idempotency/data/repository/IdempotencyKeyRepositoryAdapter.kt", // PK (tenant_id, endpoint, idempotency_key)
+        "modules/tenant/data/repository/PlatformSettingsRepositoryAdapter.kt",  // PK is a singleton boolean
+    )
+
+    @Test
+    fun `DatabaseClient is injected only where Spring Data cannot reach`() {
+        val actual = sourceFiles()
+            .filter { it.component.startsWith("modules.") }
+            .filter { f ->
+                val text = (SOURCE_ROOTS.map { java.io.File(it, f.relPath) }.firstOrNull { it.isFile })
+                    ?.readText().orEmpty()
+                    .replace(BLOCK_COMMENT, " ")
+                    .replace(LINE_COMMENT, " ")
+                DATABASE_CLIENT.containsMatchIn(text)
+            }
+            .map { it.relPath }
+            .toSortedSet()
+
+        assertBaseline("DatabaseClient injections", actual, databaseClientBaseline)
+    }
+
     // ---------------------------------------------------------------- walker
 
     private data class SourceFile(val relPath: String, val component: String, val layer: String?, val references: List<String>) {
@@ -319,6 +372,13 @@ class ArchitectureRulesTest {
         val FOUNDATION = setOf("core", "infra", "shared", "contracts")
 
         val LAYERS = setOf("controller", "domain", "data", "dto")
+
+        /**
+         * A constructor parameter of this type, however it is spelled. The optional package prefix
+         * is not hypothetical: writing the type out in full is exactly how a reference evades an
+         * import scan, which is the same evasion [sourceFiles] exists to close.
+         */
+        val DATABASE_CLIENT = Regex(""":\s*(?:[\w.]+\.)?DatabaseClient\b""")
 
         /** Spellings that used to mean one of [LAYERS], so one concept had three names. */
         val BANNED_LAYER_NAMES = setOf("service", "services", "usecases", "repositories")

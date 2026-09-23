@@ -24,6 +24,8 @@ import java.time.format.DateTimeFormatter
  * an ERROR — every worker's upload, or every audit write, in that month would fail rather than
  * degrade.
  */
+// DatabaseClient, not @Query: this issues CREATE TABLE and DROP TABLE for monthly partitions,
+// which is DDL against table names built at runtime — not something a repository can express.
 @Component
 class FieldRetentionJob(
     private val client: DatabaseClient,

@@ -16,6 +16,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
 
+// DatabaseClient, not @Query: the WHERE clause is assembled from the caller's filters, and a
+// @Query is a constant string.
 @Component
 class InterventionRepositoryAdapter(
     private val repository: InterventionR2dbcRepository,

@@ -10,6 +10,8 @@ import java.time.OffsetDateTime
 import java.util.UUID
 import com.farmerxential.agri.modules.field.domain.model.LocationRow
 
+// DatabaseClient, not @Query: insertBatch builds a VALUES list whose length is the batch size, and
+// a @Query is a constant string.
 @Repository
 class WorkerLocationQueryRepositoryImpl(
     private val client: DatabaseClient

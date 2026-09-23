@@ -11,6 +11,7 @@ import com.farmerxential.agri.modules.field.domain.model.ShiftFilters
 import com.farmerxential.agri.modules.field.domain.model.ShiftSummaryRow
 import com.farmerxential.agri.modules.field.domain.port.ShiftQueryRepository
 
+// DatabaseClient, not @Query: the WHERE clause is assembled from the caller's filters.
 @Repository
 class ShiftQueryRepositoryImpl(
     private val client: DatabaseClient

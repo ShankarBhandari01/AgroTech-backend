@@ -1,8 +1,12 @@
 # Build output — the image builds its own; copying the host's busts the layer cache
 # and can smuggle a stale jar into build/libs where the runtime stage globs for it.
-build/
-.gradle/
-.kotlin/
+#
+# `**/` because a bare `build/` matches the context ROOT only. With 26 modules that left
+# features/*/build and platform/*/build in the context — 263MB of stale output, and exactly the
+# jar the comment above says must not reach the runtime stage.
+**/build/
+**/.gradle/
+**/.kotlin/
 
 # Secrets and local state must never reach an image that gets pushed to a registry.
 .env

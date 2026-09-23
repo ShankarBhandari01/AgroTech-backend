@@ -99,17 +99,16 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # Pins Gradle 8.8 and handles caching. The repo has no gradlew, so the runner's
-      # preinstalled Gradle (whatever version that happens to be) is not trustworthy here.
+      # Caching only. The version comes from gradle/wrapper/gradle-wrapper.properties via
+      # ./gradlew, so CI cannot drift from what the repo builds with — pinning it here is what
+      # let CI test on 8.8 while the wrapper had moved to 9.7.1.
       - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '8.8'
 
       # Skipped on a rollback: the artifact already exists and was already tested when it was built.
       # Re-testing current source would prove nothing about an older image.
       - name: Test
         if: github.event.inputs.image_tag == ''
-        run: gradle test --no-daemon
+        run: ./gradlew test --no-daemon
 
       # Skipped on development, where the point is a fast test signal — nothing there can deploy.
       # Still runs on PRs into master and on master itself, and before auth on purpose: a broken

@@ -3,6 +3,7 @@ package com.farmerxential.agri.modules.field.data
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.reactive.asFlow
 import kotlinx.coroutines.reactor.awaitSingle
+import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.springframework.r2dbc.core.DatabaseClient
 import org.springframework.stereotype.Repository
 import java.time.OffsetDateTime
@@ -52,6 +53,49 @@ class WorkerLocationQueryRepositoryImpl(
 
         return spec.fetch().rowsUpdated().awaitSingle().toInt()
     }
+
+    /**
+     * The minimum is computed by Postgres against the generated `geog` column (V57), not by pulling
+     * the trail across and folding it in Kotlin.
+     *
+     * ST_Distance on geography measures on the WGS84 spheroid; the haversine this replaced assumed
+     * a sphere, which its own comment put at ~0.5% — metres here, and in the direction of more
+     * accurate rather than less. The caller compares against a fraud threshold, so neither the old
+     * nor the new figure is load-bearing to that precision.
+     *
+     * Longitude first: ST_MakePoint takes (x, y).
+     */
+    override suspend fun nearestFixDistanceMeters(
+        tenantId: UUID,
+        userId: UUID,
+        from: OffsetDateTime,
+        to: OffsetDateTime,
+        lat: Double,
+        lng: Double,
+    ): Double? =
+        client.sql(
+            """
+            SELECT m FROM (
+                SELECT MIN(ST_Distance(geog, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography)) AS m
+                  FROM worker_locations
+                 WHERE tenant_id = :tenantId AND user_id = :userId
+                   AND recorded_at >= :from AND recorded_at < :to
+            ) nearest
+             WHERE m IS NOT NULL
+            """.trimIndent()
+        )
+            .bind("tenantId", tenantId)
+            .bind("userId", userId)
+            .bind("from", from)
+            .bind("to", to)
+            .bind("lat", lat)
+            .bind("lng", lng)
+            // MIN over no rows yields a single NULL row, and Reactor cannot carry a null — hence
+            // the outer WHERE, which turns "no fixes in the window" into no row at all.
+            .map { row -> row.get("m", java.lang.Double::class.java)!! }
+            .one()
+            .awaitSingleOrNull()
+            ?.toDouble()
 
     override fun findTrail(
         tenantId: UUID,

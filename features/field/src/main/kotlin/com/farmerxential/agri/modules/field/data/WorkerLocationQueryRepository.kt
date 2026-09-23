@@ -17,4 +17,19 @@ import com.farmerxential.agri.modules.field.domain.model.LocationRow
 interface WorkerLocationQueryRepository {
     suspend fun insertBatch(rows: List<LocationRow>): Int
     fun findTrail(tenantId: UUID, userId: UUID, from: OffsetDateTime, to: OffsetDateTime): Flow<LocationRow>
+
+    /**
+     * Metres from (lat, lng) to the closest fix in the window, or null when the window holds none.
+     *
+     * Separate from [findTrail] because the caller wants one number: the trail itself is never
+     * looked at, and a busy shift is thousands of rows to move for a minimum.
+     */
+    suspend fun nearestFixDistanceMeters(
+        tenantId: UUID,
+        userId: UUID,
+        from: OffsetDateTime,
+        to: OffsetDateTime,
+        lat: Double,
+        lng: Double,
+    ): Double?
 }

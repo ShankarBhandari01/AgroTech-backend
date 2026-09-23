@@ -1,8 +1,6 @@
 package com.farmerxential.agri.modules.field.data
 
 import com.farmerxential.agri.contracts.field.WorkerTrail
-import com.farmerxential.agri.core.utils.GeoUtils
-import kotlinx.coroutines.flow.toList
 import org.springframework.stereotype.Component
 import java.time.Duration
 import java.time.LocalDateTime
@@ -39,8 +37,6 @@ class WorkerTrailAdapter(
         // after hours offline lands its points at the time they were taken. That is exactly the
         // column this comparison wants — received_at would put an offline worker's whole day at
         // whatever moment they found signal.
-        return locations.findTrail(tenantId, userId, from, to)
-            .toList()
-            .minOfOrNull { GeoUtils.distanceMeters(lat, lng, it.latitude, it.longitude) }
+        return locations.nearestFixDistanceMeters(tenantId, userId, from, to, lat, lng)
     }
 }

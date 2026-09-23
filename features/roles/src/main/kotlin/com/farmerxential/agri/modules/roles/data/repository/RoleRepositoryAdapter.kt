@@ -37,13 +37,14 @@ class RoleRepositoryAdapter(
      * separated. This is the same inherently cross-tenant lookup V36's own comment describes for
      * invite tokens: the row being found belongs to a tenant other than the caller's.
      */
-    override suspend fun seedRolesForTenant(tenantId: UUID): Int = TenantContext.withPlatformScope {
-        val roles = repository.seedRolesFromPlatformTemplate(tenantId)
-        // Permissions second and unconditionally: a partially seeded tenant (roles created, grants
-        // missing) would look correct in the UI and deny everything at runtime.
-        repository.seedRolePermissionsFromPlatformTemplate(tenantId)
-        roles.toInt()
-    }
+    override suspend fun seedRolesForTenant(tenantId: UUID, templateTenantId: UUID): Int =
+        TenantContext.withPlatformScope {
+            val roles = repository.seedRolesFromPlatformTemplate(tenantId, templateTenantId)
+            // Permissions second and unconditionally: a partially seeded tenant (roles created,
+            // grants missing) would look correct in the UI and deny everything at runtime.
+            repository.seedRolePermissionsFromPlatformTemplate(tenantId, templateTenantId)
+            roles.toInt()
+        }
 
     override fun findRoleNamesByUserId(userId: UUID): Flow<String> = repository.findRoleNamesByUserId(userId)
 

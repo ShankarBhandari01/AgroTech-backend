@@ -28,6 +28,8 @@ class TenantServiceTest {
 
     private lateinit var tenantRepository: TenantRepositoryPort
     private lateinit var roleDirectory: RoleDirectory
+
+    private val platformTenantId = UUID.randomUUID()
     private lateinit var tenantService: TenantService
 
     @BeforeEach
@@ -35,7 +37,11 @@ class TenantServiceTest {
         tenantRepository = mockk()
         roleDirectory = mockk()
         // Seeding succeeds unless a test says otherwise; createTenant throws when it returns 0.
-        coEvery { roleDirectory.seedRolesForTenant(any()) } returns 5
+        coEvery { roleDirectory.seedRolesForTenant(any(), any()) } returns 5
+        // The role template now comes from the PLATFORM tenant this module looks up itself, rather
+        // than from a sub-select inside the roles module's own SQL.
+        coEvery { tenantRepository.findFirstByType(TenantType.PLATFORM.name) } returns
+            Tenant(id = platformTenantId, name = "Platform", slug = "platform", code = "PLAT")
         tenantService = TenantServiceImpl(
             tenantRepository = tenantRepository,
             userDirectory = mockk<UserDirectory>(),
@@ -115,7 +121,7 @@ class TenantServiceTest {
 
         val result = tenantService.createTenant(CreateTenantRequest(name = "Abuja Agri", slug = slug))
 
-        coVerify(exactly = 1) { roleDirectory.seedRolesForTenant(result.id!!) }
+        coVerify(exactly = 1) { roleDirectory.seedRolesForTenant(result.id!!, platformTenantId) }
     }
 
     @Test
@@ -123,7 +129,7 @@ class TenantServiceTest {
         val slug = "kano-agri"
         coEvery { tenantRepository.findBySlug(slug) } returns null
         coEvery { tenantRepository.findByCode(any()) } returns null
-        coEvery { roleDirectory.seedRolesForTenant(any()) } returns 0
+        coEvery { roleDirectory.seedRolesForTenant(any(), any()) } returns 0
         stubInsert()
 
         assertThrows(IllegalStateException::class.java) {

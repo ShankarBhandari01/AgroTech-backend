@@ -22,24 +22,23 @@ interface RoleR2dbcRepository : CoroutineCrudRepository<RoleEntity, UUID> {
     @Query("""
         INSERT INTO roles (tenant_id, name, description)
         SELECT :tenantId, r.name, r.description
-          FROM roles r JOIN tenants t ON t.id = r.tenant_id
-         WHERE t.type = 'PLATFORM' AND r.name <> 'SUPER_ADMIN'
+          FROM roles r
+         WHERE r.tenant_id = :templateTenantId AND r.name <> 'SUPER_ADMIN'
         ON CONFLICT (tenant_id, name) DO NOTHING
     """)
-    suspend fun seedRolesFromPlatformTemplate(tenantId: UUID): Long
+    suspend fun seedRolesFromPlatformTemplate(tenantId: UUID, templateTenantId: UUID): Long
 
     @Modifying
     @Query("""
         INSERT INTO role_permissions (role_id, permission_id)
         SELECT newr.id, rp.permission_id
           FROM roles newr
-          JOIN roles tmpl ON tmpl.name = newr.name
-          JOIN tenants t ON t.id = tmpl.tenant_id AND t.type = 'PLATFORM'
+          JOIN roles tmpl ON tmpl.name = newr.name AND tmpl.tenant_id = :templateTenantId
           JOIN role_permissions rp ON rp.role_id = tmpl.id
          WHERE newr.tenant_id = :tenantId
         ON CONFLICT (role_id, permission_id) DO NOTHING
     """)
-    suspend fun seedRolePermissionsFromPlatformTemplate(tenantId: UUID): Long
+    suspend fun seedRolePermissionsFromPlatformTemplate(tenantId: UUID, templateTenantId: UUID): Long
 
     @Query("""
         SELECT r.name FROM roles r

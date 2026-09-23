@@ -14,7 +14,7 @@ interface RoleRepositoryPort {
      * platform-level) with the same permissions. Without this a new organisation has no roles at
      * all and nobody in it can be assigned one.
      */
-    suspend fun seedRolesForTenant(tenantId: UUID): Int
+    suspend fun seedRolesForTenant(tenantId: UUID, templateTenantId: UUID): Int
     fun findRoleNamesByUserId(userId: UUID): Flow<String>
     /** Batch role-name lookup for many users at once (userId -> roleName pairs). Avoids N+1. */
     fun findRoleNamesByUserIds(userIds: Collection<UUID>): Flow<Pair<UUID, String>>

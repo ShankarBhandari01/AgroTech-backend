@@ -14,5 +14,6 @@ class RoleDirectoryAdapter(private val roles: RoleRepositoryPort) : RoleDirector
     override suspend fun findRoleIdByName(tenantId: UUID, name: String): UUID? =
         roles.findByTenantIdAndName(tenantId, name)?.id
     override suspend fun assignUserRole(userId: UUID, roleId: UUID) = roles.assignUserRole(userId, roleId)
-    override suspend fun seedRolesForTenant(tenantId: UUID): Int = roles.seedRolesForTenant(tenantId)
+    override suspend fun seedRolesForTenant(tenantId: UUID, templateTenantId: UUID): Int =
+        roles.seedRolesForTenant(tenantId, templateTenantId)
 }

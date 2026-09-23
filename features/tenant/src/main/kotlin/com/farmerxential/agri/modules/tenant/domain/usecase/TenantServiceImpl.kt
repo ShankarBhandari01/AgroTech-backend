@@ -119,7 +119,11 @@ class TenantServiceImpl(
      */
     private suspend fun seedRoles(tenant: Tenant) {
         val tenantId = tenant.id ?: throw IllegalStateException("Tenant was created without an id")
-        val seeded = roleDirectory.seedRolesForTenant(tenantId)
+        // `tenant` owns the tenants table, so it resolves the template here rather than making
+        // `roles` read it — that sub-select was the only reason roles named a tenant table at all.
+        val platformTenantId = tenantRepository.findFirstByType(TenantType.PLATFORM.name)?.id
+            ?: throw IllegalStateException("No PLATFORM tenant exists to seed roles from")
+        val seeded = roleDirectory.seedRolesForTenant(tenantId, platformTenantId)
         if (seeded == 0) {
             throw IllegalStateException(
                 "No roles were seeded for tenant ${tenant.name}: the PLATFORM tenant has no role template"

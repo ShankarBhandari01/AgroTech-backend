@@ -35,6 +35,7 @@ class RoleSeedingPlatformScopeTest {
     private val adapter = RoleRepositoryAdapter(repository, userRoleRepository)
 
     private val tenantId = UUID.randomUUID()
+    private val templateTenantId = UUID.randomUUID()
 
     /** Reads the flag the RLS policy's `app_platform_scope()` arm is fed from. */
     private suspend fun platformScopeActive(): Boolean {
@@ -46,13 +47,13 @@ class RoleSeedingPlatformScopeTest {
     @Test
     fun `the roles template query runs under platform scope`() = runTest {
         var scopeDuringQuery = false
-        coEvery { repository.seedRolesFromPlatformTemplate(tenantId) } coAnswers {
+        coEvery { repository.seedRolesFromPlatformTemplate(tenantId, templateTenantId) } coAnswers {
             scopeDuringQuery = platformScopeActive()
             3L
         }
-        coEvery { repository.seedRolePermissionsFromPlatformTemplate(tenantId) } returns 12L
+        coEvery { repository.seedRolePermissionsFromPlatformTemplate(tenantId, templateTenantId) } returns 12L
 
-        adapter.seedRolesForTenant(tenantId)
+        adapter.seedRolesForTenant(tenantId, templateTenantId)
 
         assertTrue(scopeDuringQuery, "roles are copied from another tenant; without platform scope RLS hides the template")
     }
@@ -60,13 +61,13 @@ class RoleSeedingPlatformScopeTest {
     @Test
     fun `the permissions template query runs under platform scope too`() = runTest {
         var scopeDuringQuery = false
-        coEvery { repository.seedRolesFromPlatformTemplate(tenantId) } returns 3L
-        coEvery { repository.seedRolePermissionsFromPlatformTemplate(tenantId) } coAnswers {
+        coEvery { repository.seedRolesFromPlatformTemplate(tenantId, templateTenantId) } returns 3L
+        coEvery { repository.seedRolePermissionsFromPlatformTemplate(tenantId, templateTenantId) } coAnswers {
             scopeDuringQuery = platformScopeActive()
             12L
         }
 
-        adapter.seedRolesForTenant(tenantId)
+        adapter.seedRolesForTenant(tenantId, templateTenantId)
 
         // A tenant with roles but no grants looks correct in the UI and denies everything at runtime,
         // so this half matters as much as the first.
@@ -75,10 +76,10 @@ class RoleSeedingPlatformScopeTest {
 
     @Test
     fun `the seeded role count is returned to the caller`() = runTest {
-        coEvery { repository.seedRolesFromPlatformTemplate(tenantId) } returns 3L
-        coEvery { repository.seedRolePermissionsFromPlatformTemplate(tenantId) } returns 12L
+        coEvery { repository.seedRolesFromPlatformTemplate(tenantId, templateTenantId) } returns 3L
+        coEvery { repository.seedRolePermissionsFromPlatformTemplate(tenantId, templateTenantId) } returns 12L
 
         // TenantServiceImpl throws when this is 0 — the count must survive the wrapper.
-        assertEquals(3, adapter.seedRolesForTenant(tenantId))
+        assertEquals(3, adapter.seedRolesForTenant(tenantId, templateTenantId))
     }
 }

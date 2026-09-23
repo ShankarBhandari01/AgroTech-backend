@@ -21,6 +21,12 @@ interface RoleDirectory {
 
     suspend fun assignUserRole(userId: UUID, roleId: UUID)
 
-    /** Copy the platform role set to a new tenant; without it nobody there can hold a role. */
-    suspend fun seedRolesForTenant(tenantId: UUID): Int
+    /**
+      * Copy [templateTenantId]'s role set to [tenantId]; without it nobody there can hold a role.
+      *
+      * The template is a parameter rather than something this looks up. `roles` would otherwise have
+      * to read the `tenants` table to find the PLATFORM row, and the caller already knows which
+      * tenant is the template.
+      */
+    suspend fun seedRolesForTenant(tenantId: UUID, templateTenantId: UUID): Int
 }

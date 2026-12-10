@@ -9,4 +9,9 @@ data class UserBrief(
     val email: String?,
     /** Present because notifications choose a channel by what the person can actually be reached on. */
     val phone: String? = null,
+    /**
+     * Who registered this person. On the brief because more than one feature answers "may this
+     * caller read that record" with it. Null for self-registered or seeded, so absence denies.
+     */
+    val createdBy: UUID? = null,
 )

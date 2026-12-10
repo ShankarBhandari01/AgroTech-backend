@@ -1,7 +1,27 @@
 rootProject.name = "agri-saas-kotlin-backend"
 
-// Three modules, in dependency order. The point of the split is that `platform` CANNOT see
-// `app`: the architecture ledger asserted that rule for the length of the migration, and from
-// here the compiler enforces it. `contracts` is what features are allowed to meet on, so it
-// depends on nothing at all.
-include(":contracts", ":platform", ":app")
+include(":contracts", ":migrations", ":platform:shared", ":platform:core", ":platform:infra")
+
+include(
+    ":features:alerts",
+    ":features:audit",
+    ":features:auth",
+    ":features:crops",
+    ":features:dashboard",
+    ":features:field",
+    ":features:gis",
+    ":features:interventions",
+    ":features:livestock",
+    ":features:machinelearning",
+    ":features:media",
+    ":features:notifications",
+    ":features:regions",
+    ":features:roles",
+    ":features:specialties",
+    ":features:systemhealth",
+    ":features:tenant",
+    ":features:users",
+    ":features:weather",
+)
+
+include(":app")

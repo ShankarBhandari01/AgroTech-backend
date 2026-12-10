@@ -9,7 +9,7 @@ queryParams:
     value: '20'
   - key: userId
     value: ''
-  - key: action
+  - key: actionType
     value: ''
-  - key: resource
+  - key: entityType
     value: ''

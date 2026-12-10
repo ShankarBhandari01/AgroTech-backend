@@ -1,33 +1,32 @@
-# Build Application with Gradle 8.8 & JDK 21
-# The Gradle distribution comes from the image, not `./gradlew` — this repo ships
-# gradle/wrapper/ but no wrapper script, so the wrapper can't be invoked here.
-# Keep this version in sync with gradle/wrapper/gradle-wrapper.properties.
-FROM gradle:8.8-jdk21-alpine AS builder
+# Build with the Gradle the repo pins, on JDK 21.
+#
+# The distribution comes from `./gradlew`, not from the base image. A `gradle:x.y` base meant the
+# version here and the one in gradle/wrapper/gradle-wrapper.properties had to be kept in step by
+# hand, and they drifted: the image built on 8.8 while the wrapper moved to 9.7.1.
+FROM eclipse-temurin:21-jdk-alpine AS builder
 WORKDIR /app
 
-# Build config first, so the dependency layer only re-resolves when deps actually change.
-# Every module's build file, not just the root's — settings.gradle.kts includes three projects and
-# Gradle cannot configure the build without them.
-COPY build.gradle.kts settings.gradle.kts ./
-COPY contracts/build.gradle.kts contracts/
-COPY platform/build.gradle.kts platform/
-COPY app/build.gradle.kts app/
-RUN gradle dependencies --no-daemon || true
+# The wrapper and the build logic first, so the Gradle distribution download — the slow part —
+# is cached in its own layer and only redone when the pinned version changes.
+COPY gradlew ./
+COPY gradle gradle
+RUN ./gradlew --version --no-daemon
 
-# Copy source code — one tree per module
-COPY contracts contracts
-COPY platform platform
-COPY app app
+# Sources in one copy rather than a list of modules. The list was the bug: it named contracts,
+# platform and app, and went stale the moment the build grew features/*, migrations and buildSrc,
+# so the build context was missing most of the project. `COPY .` cannot fall out of date, and
+# .dockerignore is what keeps build output, .git and secrets out.
+COPY . .
 
 # The commit is passed in, not read: there is no .git directory in the build context (.dockerignore
 # excludes it), so buildInfo cannot discover the SHA on its own. Defaults to "unknown" for local
 # builds; CI passes --build-arg GIT_SHA=${{ github.sha }}.
 ARG GIT_SHA=unknown
 
-# Build production executable JAR. Tests run in CI, not here — a broken test should fail
-# the pipeline without also making every image build pay for the test run.
-# :app is the only module that produces a boot jar; the other two are libraries.
-RUN gradle :app:bootJar --no-daemon -x test -Pgit.sha="$GIT_SHA"
+# Build the production executable JAR. Tests run in CI, not here — a broken test should fail the
+# pipeline without also making every image build pay for the test run.
+# :app is the only module that produces a boot jar; every other module is a library.
+RUN ./gradlew :app:bootJar --no-daemon -x test -Pgit.sha="$GIT_SHA"
 
 #  Lightweight Runtime Container
 FROM eclipse-temurin:21-jre-alpine AS runner

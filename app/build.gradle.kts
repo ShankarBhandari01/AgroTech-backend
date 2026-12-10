@@ -1,28 +1,32 @@
-// The features, and the only module that produces a runnable jar.
+// Composition root: AgriApplication, the migrations and the configuration. No feature code.
 plugins {
-    id("org.springframework.boot")
+    id("agri.spring-boot-app-conventions")
 }
 
 dependencies {
-    api(project(":platform"))
-    api(project(":contracts"))
+    // The schema travels with the jar; Flyway finds db/migration on the classpath.
+    implementation(project(":migrations"))
+
+    implementation(project(":features:alerts"))
+    implementation(project(":features:audit"))
+    implementation(project(":features:auth"))
+    implementation(project(":features:crops"))
+    implementation(project(":features:dashboard"))
+    implementation(project(":features:field"))
+    implementation(project(":features:gis"))
+    implementation(project(":features:interventions"))
+    implementation(project(":features:livestock"))
+    implementation(project(":features:machinelearning"))
+    implementation(project(":features:media"))
+    implementation(project(":features:notifications"))
+    implementation(project(":features:regions"))
+    implementation(project(":features:roles"))
+    implementation(project(":features:specialties"))
+    implementation(project(":features:systemhealth"))
+    implementation(project(":features:tenant"))
+    implementation(project(":features:users"))
+    implementation(project(":features:weather"))
 
     // `developmentOnly` is created by the Spring Boot plugin, which only this module applies.
-    developmentOnly("org.springframework.boot:spring-boot-devtools")
-}
-
-// Generates META-INF/build-info.properties, which Spring Boot serves on /actuator/info (already
-// exposed). Without it that endpoint returns {} and the only way to tell which build is live is
-// `docker ps` on the VM — useless for verifying a deploy or a rollback landed.
-//
-// `commit` comes from -Pgit.sha, passed by the Dockerfile as a build-arg: the image build has no
-// .git directory, so the SHA cannot be read at build time and must be handed in.
-springBoot {
-    buildInfo {
-        properties {
-            additional.set(
-                mapOf("commit" to (project.findProperty("git.sha")?.toString() ?: "unknown"))
-            )
-        }
-    }
+    developmentOnly(libs.spring.boot.devtools)
 }

@@ -3,29 +3,19 @@ package com.farmerxential.agri.contracts.observability
 import java.util.UUID
 
 /**
- * How foundation code writes an activity row without knowing what stores it.
+ * How foundation code writes an activity row without knowing what stores it: the audit filter is
+ * cross-cutting infrastructure, the audit trail is a feature that owns a table, and this is the
+ * seam between them.
  *
- * The audit trail lives in a feature module — it owns a table, a repository, migrations and a
- * row-security policy. `AuditLogWebFilter` is the opposite: cross-cutting infrastructure that runs
- * for every request, belonging beside RateLimitingWebFilter and TelemetryFilter rather than inside
- * any one feature. Those two facts pull in opposite directions, and this port is what resolves it:
- * the filter depends on an interface here, the audit module implements it, and foundation code
- * never names a feature.
- *
- * The same shape the codebase already uses elsewhere — NotificationDispatcher reads through
- * UserDirectory and TenantDirectory rather than depending on the users module.
- *
- * Parameters are primitives on purpose. A richer request type would have to live here too, and
- * would then be a second definition of something the audit module already models.
+ * Parameters are primitives so the request type stays the audit module's alone.
  */
 interface ActivityRecorder {
 
     /**
-     * Writes one row. Implementations must be fire-and-forget from the caller's point of view: a
-     * slow or failing audit insert can never delay or break the request that triggered it.
+     * Writes one row, fire-and-forget: a slow audit insert must never delay the request.
      *
-     * [tenantId] is required and comes from a signed token, never a header — an audit trail an
-     * outsider can write into is not evidence of anything.
+     * [tenantId] comes from a signed token, never a header — a trail an outsider can write into is
+     * not evidence of anything.
      */
     suspend fun record(
         tenantId: String,
@@ -49,17 +39,10 @@ interface ActivityRecorder {
     )
 
     companion object {
-        /**
-         * Reactor context key carrying the live exchange, so a service deep inside a handler can
-         * mark the request as already recorded without every signature growing an exchange
-         * parameter.
-         */
+        /** Reactor context key for the live exchange, so a deep service can mark it recorded. */
         const val EXCHANGE_CONTEXT_KEY = "agri.audit.exchange"
 
-        /**
-         * Exchange attribute set once a service has written its own, richer row. The filter checks
-         * it and stays quiet — without that, one reviewed farmer produces two rows.
-         */
+        /** Set once a service wrote its own richer row; the filter then stays quiet. */
         const val HANDLED_ATTRIBUTE = "agri.audit.handled"
     }
 }

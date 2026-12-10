@@ -1,6 +1,7 @@
 package com.farmerxential.agri.architecture
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertAll
 import java.io.File
@@ -26,19 +27,9 @@ class ArchitectureRulesTest {
     // ---------------------------------------------------------------- rule 1
 
     /**
-     * Foundation code must not know about features. `core`/`infra`/`shared`/`contracts` sit
-     * underneath every module; a reference pointing up means the bottom of the stack cannot be
-     * compiled, tested or extracted without the top.
-     *
-     * EMPTY, and the only rule here that has reached its target. It got there by moving each
-     * implementation to the feature whose data it needed — PermissionChecker to auth, the tenant
-     * resolver and platform-owner check to tenant, the audit filter to audit, the weather client to
-     * weather, the prediction listener to machinelearning — and by giving the two that genuinely
-     * belong in the foundation a contract to read through instead: NotificationDispatcher takes
-     * UserDirectory and TenantDirectory, and the websocket handler takes UserPresence rather than
-     * the whole session service.
-     *
-     * This is what a Gradle module split requires: `platform` cannot depend on `app`.
+     * Foundation code must not know about features. A reference pointing up means the bottom of the
+     * stack cannot be compiled, tested or extracted without the top — and `platform` cannot depend
+     * on `app`, which is what a Gradle module split requires.
      */
     private val foundationToFeatureBaseline = emptySet<String>()
 
@@ -55,61 +46,17 @@ class ArchitectureRulesTest {
     // ---------------------------------------------------------------- rule 2
 
     /**
-     * The feature dependency graph. An edge is not automatically a defect — a cycle is. A one-way
-     * edge just says one feature is built on another, which is what layering looks like.
+     * The feature dependency graph.
      *
-     * Cycles remaining: none.
+     * EMPTY, and now an invariant rather than a ledger: no feature module names a type belonging to
+     * another. Every cross-feature need goes through `contracts`, which both sides depend on, so
+     * `a -> b` became `a -> contracts <- b`.
      *
-     * Fixed so far:
-     *   roles <-> tenant   the roles side was an injected-but-never-called constructor parameter
-     *   roles <-> auth     two role/permission use cases were living in `auth`, so the roles
-     *                      controller had to import auth to manage its own permissions
-     *   auth <-> tenant    the first one where both sides were real — see `contracts.tenant`
-     *   auth <-> audit     audit resolved actor names through auth's user aggregate; a
-     *                      cross-cutting sink must not depend on a feature — see
-     *                      `contracts.identity`
-     *   auth <-> users     RegisterUserUseCase creates a user AND its farmer/extension/office
-     *                      profile, so it is user management, and it was living in `auth`. Every
-     *                      caller was already in `users`. Moving it (with RegisterUserRequest and
-     *                      OfficeUserProfileFields) removed all nine auth -> users references at
-     *                      once, and with them the 3-hop
-     *                      users -> auth -> machinelearning -> users — the ML enqueue travelled in
-     *                      the same file and would have re-formed the cycle one hop shorter, so it
-     *                      goes through `contracts.prediction` now.
-     *
-     * `tenant -> roles` and `auth -> roles` stay as honest one-way edges: provisioning a tenant has
-     * to seed its roles, and logging a user in has to read theirs.
-     *
-     * Fix direction for the rest: where BOTH sides are real, the callee's needed surface moves to
-     * `contracts`, which both depend on, turning `a -> b` and `b -> a` into `a -> contracts <- b`.
-     * `tenant -> auth` survives that move and is now one-way: provisioning an organisation creates
-     * its owner user, and nothing in auth names a tenant type any more.
+     * Getting here needed two moves beyond writing interfaces. `User` and its repository lived in
+     * `auth` while `users` did the user administration, so they moved to `users` and `auth` kept a
+     * narrow CredentialStore. And `dashboard`, which owns no data at all, now reads through one
+     * narrow port per feature instead of their repositories.
      */
-    private val featureEdgeBaseline = setOf(
-        "auth -> audit",
-        "auth -> roles",
-        "dashboard -> alerts",
-        "dashboard -> auth",
-        "dashboard -> crops",
-        "dashboard -> interventions",
-        "dashboard -> machinelearning",
-        "dashboard -> regions",
-        "dashboard -> specialties",
-        "dashboard -> users",
-        "field -> audit",
-        "machinelearning -> users",
-        // users uploads farmer and farm photos through the media feature
-        "users -> media",
-        "tenant -> audit",
-        "tenant -> auth",
-        "tenant -> roles",
-        "users -> auth",
-        "users -> regions",
-        "users -> roles",
-        "users -> specialties",
-        "users -> tenant",
-    )
-
     @Test
     fun `feature modules only depend on the modules they already depend on`() {
         val actual = sourceFiles()
@@ -123,22 +70,15 @@ class ArchitectureRulesTest {
             }
             .toSortedSet()
 
-        assertBaseline("feature -> feature edges", actual, featureEdgeBaseline)
+        assertBaseline("feature -> feature edges", actual, emptySet())
     }
 
     // ---------------------------------------------------------------- rule 3
 
     /**
-     * A module's `domain` must not name anything in its `data`. Domain code that references an
-     * entity or a Spring Data repository is persistence code wearing a domain package name — it
-     * cannot be unit tested without a database, and the port/adapter pair the module already
-     * carries is bypassed.
-     *
-     * EMPTY. Each of the eight was closed the same way: a port in `domain/port` describing what the
-     * use case actually needs, an adapter in `data` implementing it, and a domain model where the
-     * entity had been leaking through. Three types (LocationRow, ShiftFilters, ShiftSummaryRow) and
-     * one constants object (InviteTokenPurpose) needed no port at all — they were domain vocabulary
-     * that happened to be filed under `data`, and simply moved.
+     * A module's `domain` must not name anything in its `data`. Domain code referencing an entity
+     * or a Spring Data repository is persistence wearing a domain package name, and bypasses the
+     * port/adapter pair the module already carries.
      */
     private val domainImportsDataBaseline = emptySet<String>()
 
@@ -156,12 +96,8 @@ class ArchitectureRulesTest {
     // ---------------------------------------------------------------- rule 4
 
     /**
-     * No module may reach into another module's persistence. Binding to a foreign entity means the
-     * owner can no longer change its own table without breaking a module it has never heard of.
-     *
-     * EMPTY. The only case was `users` importing auth's InviteTokenPurpose — a two-constant object
-     * describing what a token is FOR, which is domain vocabulary, not storage. Moving it to
-     * auth/domain/model closed this and part of the rule above at once.
+     * No module may reach into another's persistence. Binding to a foreign entity means the owner
+     * can no longer change its own table without breaking a module it has never heard of.
      */
     private val foreignDataBaseline = emptySet<String>()
 
@@ -182,12 +118,8 @@ class ArchitectureRulesTest {
     // ---------------------------------------------------------------- rule 5
 
     /**
-     * One name per layer. This baseline is empty and must stay that way — it is the whole of what
-     * the alias table used to work around.
-     *
-     * `usecase` is legal beneath `domain/` and `repository`/`entity` beneath `data/`, where they are
-     * sub-layers. The same words as a SIBLING of a layer are the drift this removes — `auth` had
-     * `service/` and `usecases/` next to `domain/`, all three meaning the same thing.
+     * One name per layer. `usecase` is legal beneath `domain/`, `repository`/`entity` beneath
+     * `data/`; the same words as a SIBLING of a layer are the drift this removes.
      */
     @Test
     fun `layers have one spelling each`() {
@@ -219,20 +151,10 @@ class ArchitectureRulesTest {
      * One top-level type per file, and the file is named after it.
      *
      * An interface and its implementation in one file means you cannot open the contract without
-     * the implementation, and a rename of either leaves a filename that lies. Bundled data classes
-     * are worse: `CurrentUserResponse.kt` held nine of them, so nothing about the tree told you
-     * where `RoleWithPermissions` lived.
+     * the implementation, and a rename of either leaves a filename that lies.
      *
-     * File-private types are the exception the rule does NOT make. `private` at the top level means
-     * file-scoped, so such a type cannot be split without widening its visibility. Every one of them
-     * was nested inside the class that used it instead — R2dbcJsonJacksonModule's serializer, the
-     * queue consumer's payloads, the GIS client's response shapes. Nesting says "mine alone" more
-     * precisely than a top-level private did.
-     *
-     * Top-level functions are not types and do not trigger this; a file of them is a normal Kotlin
-     * idiom. They stay with the type the file is named after when one exists.
-     *
-     * Baseline empty and meant to stay that way.
+     * File-private types are NOT an exception: nest them in the class that uses them, which says
+     * "mine alone" more precisely. Top-level functions are not types and do not trigger this.
      */
     @Test
     fun `one type per file, named after it`() {
@@ -263,19 +185,11 @@ class ArchitectureRulesTest {
     /**
      * The foundation may not declare HTTP endpoints or database tables.
      *
-     * Every other rule here is about which types a file NAMES. None of them says what a module may
-     * CONTAIN, and that blind spot hid a whole feature: `infra/storage` held FilesApi and
-     * FilesController serving /files, an @Table("uploaded_media") entity with a tenant_id column,
-     * its repository, a DTO, a scheduled sweep and the use case — eight files, in `platform`, with
-     * all six preceding rules green. It even used the canonical layer names, `controller/impl` and
-     * `dto`, which is the tell: those belong to features.
+     * Every other rule is about which types a file NAMES, none about what a module may CONTAIN —
+     * a blind spot that once hid a whole feature (routes, an RLS table and a sweep) inside
+     * `infra/storage` with all six other rules green.
      *
-     * That mattered beyond tidiness. uploaded_media is under row-level security, so the foundation
-     * owned tenant-scoped persistence, and MediaCleanupJob needed the platform-scope escape hatch
-     * because the data it sweeps lived on the wrong side of the boundary.
-     *
-     * `platform` keeps FileStoragePort and its local-disk adapter, which is what infrastructure
-     * actually means here: a port and an implementation with no table and no route.
+     * `platform` keeps ports and adapters: no table, no route.
      */
     @Test
     fun `the foundation declares no endpoints and no tables`() {
@@ -306,6 +220,59 @@ class ArchitectureRulesTest {
         )
     }
 
+    // ---------------------------------------------------------------- rule 8
+
+    /**
+     * Two ways to run SQL, and only one default.
+     *
+     * `@Query` on a CoroutineCrudRepository is the house style — 121 methods across 42 interfaces.
+     * Injecting DatabaseClient is the exception, and the baseline below is every place it is
+     * currently earned.
+     *
+     * The raw SQL is NOT what decides it. `@Query` takes arbitrary SQL: AlertR2dbcRepository joins
+     * alerts to regions, orders by a CASE, and maps the result to a projection rather than to its
+     * entity. What a repository needs is the thing around the query — a domain type with a single
+     * `@Id` for Spring Data to build the bean from (all 36 here are keyed by one column, and no
+     * entity carries two) — and a statement that is a compile-time constant.
+     *
+     * So: reach for `@Query`. Reach for DatabaseClient only when the SQL text must vary at runtime,
+     * or when there is no sane entity to hang a repository off. Each entry says which applies, and
+     * a new injection fails here until somebody can say the same about it.
+     */
+    private val databaseClientBaseline = setOf(
+        // SQL text varies at runtime — a @Query is a constant string.
+        "modules/field/data/WorkerLocationQueryRepositoryImpl.kt",  // variable-length batch VALUES
+        "modules/field/data/ShiftQueryRepositoryImpl.kt",           // WHERE assembled from filters
+        "modules/interventions/data/repository/InterventionRepositoryAdapter.kt", // WHERE from filters
+        "modules/field/scheduled/FieldRetentionJob.kt",             // CREATE/DROP TABLE for partitions
+
+        // No sane entity to hang a repository off. The first two have composite primary keys,
+        // which Spring Data R2DBC does not support at all. The third could be modelled — its key is
+        // one boolean column — but it is a single enforced row, so every id-based method a
+        // CrudRepository would inherit (findById(true), save, deleteAll) is meaningless or
+        // dangerous on it; the entity and interface would be two files bought with a worse API.
+        "modules/auth/data/repository/ReferenceCounterRepository.kt",           // PK (tenant_id, population)
+        "modules/users/idempotency/data/repository/IdempotencyKeyRepositoryAdapter.kt", // PK (tenant_id, endpoint, idempotency_key)
+        "modules/tenant/data/repository/PlatformSettingsRepositoryAdapter.kt",  // PK is a singleton boolean
+    )
+
+    @Test
+    fun `DatabaseClient is injected only where Spring Data cannot reach`() {
+        val actual = sourceFiles()
+            .filter { it.component.startsWith("modules.") }
+            .filter { f ->
+                val text = (SOURCE_ROOTS.map { java.io.File(it, f.relPath) }.firstOrNull { it.isFile })
+                    ?.readText().orEmpty()
+                    .replace(BLOCK_COMMENT, " ")
+                    .replace(LINE_COMMENT, " ")
+                DATABASE_CLIENT.containsMatchIn(text)
+            }
+            .map { it.relPath }
+            .toSortedSet()
+
+        assertBaseline("DatabaseClient injections", actual, databaseClientBaseline)
+    }
+
     // ---------------------------------------------------------------- walker
 
     private data class SourceFile(val relPath: String, val component: String, val layer: String?, val references: List<String>) {
@@ -314,17 +281,11 @@ class ArchitectureRulesTest {
     }
 
     /**
-     * Collects BOTH import statements and fully-qualified references in code.
+     * Collects BOTH imports and fully-qualified inline references — an import-only scan is defeated
+     * by spelling the type out in a constructor parameter, which several classes here once did.
      *
-     * An import-only rule is trivially defeated by spelling the type out inline, and that is not a
-     * hypothetical: AuthService, DeviceSessionService, NotificationDispatcher and AuthController all
-     * cross module boundaries via a fully-qualified constructor parameter type, none of which an
-     * import scan can see. A ledger that misses those would let this migration "finish" with the
-     * edges still there.
-     *
-     * Comments are stripped first — KDoc `[com.farmerxential.agri...]` links are documentation
-     * pointing at a type, not a compile-time dependency on it, and there are far more of those than
-     * there are real references.
+     * Comments are stripped first: a KDoc `[com.farmerxential.agri...]` link is documentation, not
+     * a compile-time dependency.
      */
     private fun sourceFiles(): List<SourceFile> =
         SOURCE_ROOTS.flatMap { root ->
@@ -346,14 +307,11 @@ class ArchitectureRulesTest {
             .toList()
         }
 
-    /**
-     * The rules above are only worth anything if they are looking at the whole codebase. A module
-     * split, a renamed directory or a changed working directory could each silently reduce that to
-     * nothing, and every rule would go green.
-     */
+    /** The rules are worthless if the walker sees nothing — every one would go green. */
     @Test
     fun `the walker sees every module`() {
-        assertEquals(3, SOURCE_ROOTS.size, "expected app, platform and contracts source roots, found $SOURCE_ROOTS")
+        // app has only AgriApplication left, so it contributes a root but almost no files.
+        assertTrue(SOURCE_ROOTS.size >= 20, "expected app, three platform modules, contracts and every feature, found $SOURCE_ROOTS")
         val components = sourceFiles().map { it.component }.toSet()
         val expected = setOf("contracts", "core", "infra", "shared")
         assertEquals(
@@ -387,17 +345,17 @@ class ArchitectureRulesTest {
 
     private companion object {
         /**
-         * Every module's source root, found from the repository root rather than the working
-         * directory. Gradle runs this test with the cwd set to the module that owns it, so a
-         * relative "src/main/kotlin" would see `app` alone — rules 1 and 2 would then pass by
-         * examining nothing, which is worse than not having them. If that ever happens again the
-         * count assertion below fails rather than the rules quietly going green.
+         * Every module's source root, found from the repository root, not the cwd: Gradle runs this
+         * test from the owning module, so a relative path would see `app` alone.
          */
         val SOURCE_ROOTS: List<File> = run {
             var dir: File? = File("").absoluteFile
             while (dir != null && !File(dir, "settings.gradle.kts").exists()) dir = dir.parentFile
             val repo = requireNotNull(dir) { "could not find the repository root from ${File("").absolutePath}" }
-            listOf("app", "platform", "contracts")
+            val fixed = listOf("app", "platform/shared", "platform/core", "platform/infra", "contracts")
+            val features = File(repo, "features").listFiles().orEmpty()
+                .filter { it.isDirectory }.map { "features/${it.name}" }.sorted()
+            (fixed + features)
                 .map { File(repo, "$it/src/main/kotlin/com/farmerxential/agri") }
                 .filter { it.isDirectory }
         }
@@ -416,10 +374,13 @@ class ArchitectureRulesTest {
         val LAYERS = setOf("controller", "domain", "data", "dto")
 
         /**
-         * Spellings that used to mean one of [LAYERS]. `auth` alone carried `service/`, `usecases/`
-         * and `repository/` alongside `domain/` and `data/`, so the same concept had three names and
-         * new code landed in whichever the author had seen last.
+         * A constructor parameter of this type, however it is spelled. The optional package prefix
+         * is not hypothetical: writing the type out in full is exactly how a reference evades an
+         * import scan, which is the same evasion [sourceFiles] exists to close.
          */
+        val DATABASE_CLIENT = Regex(""":\s*(?:[\w.]+\.)?DatabaseClient\b""")
+
+        /** Spellings that used to mean one of [LAYERS], so one concept had three names. */
         val BANNED_LAYER_NAMES = setOf("service", "services", "usecases", "repositories")
 
         /** `modules/users/farms/...` -> `modules.users`; `core/security/...` -> `core`. */
@@ -428,11 +389,7 @@ class ArchitectureRulesTest {
             return if (parts.firstOrNull() == "modules" && parts.size > 1) "modules.${parts[1]}" else parts.first()
         }
 
-        /**
-         * First recognised layer segment. Scanned rather than taken at a fixed depth because `users`
-         * nests a second level of the same shape (`users/farms/data/entity/...`), and because the
-         * codebase currently carries five competing names for the same layer.
-         */
+        /** First recognised layer segment; scanned, not at a fixed depth — `users` nests a second level. */
         fun layerOf(dotted: String): String? = dotted.split('.').firstOrNull { it in LAYERS }
     }
 }

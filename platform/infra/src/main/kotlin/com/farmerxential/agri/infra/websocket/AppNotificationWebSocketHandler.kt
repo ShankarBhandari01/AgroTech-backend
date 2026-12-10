@@ -20,19 +20,7 @@ import reactor.core.publisher.Sinks
 import reactor.core.scheduler.Schedulers
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * WebSocket transport for realtime notifications, and the concrete [RealtimeNotificationPublisher].
- * It stays a public bean only because Spring WebFlux's WebSocketConfig must wire it as a
- * [WebSocketHandler]; every non-framework caller depends on the [RealtimeNotificationPublisher]
- * interface, not on this class.
- *
- * Every connected client used to receive every tenant's prediction status updates over one
- * shared, unauthenticated sink — any WebSocket client, logged in or not, saw every tenant's job
- * results. The handshake is now rejected before this handler even runs unless it carries a valid
- * JWT (see SecurityConfig's pathMatchers("/ws/notifications").authenticated()), and each session's
- * connecting tenant (read off that same validated Jwt) is derived once and used to filter the
- * shared sink down to that tenant's own events only.
- */
+
 @Component
 class AppNotificationWebSocketHandler(
     private val objectMapper: ObjectMapper,
@@ -41,46 +29,14 @@ class AppNotificationWebSocketHandler(
 ) : RealtimeNotificationPublisher, WebSocketHandler {
     private val logger = LoggerFactory.getLogger(AppNotificationWebSocketHandler::class.java)
 
-    /**
-     * One sink per live session, not one shared sink for the process.
-     *
-     * The shared `multicast().onBackpressureBuffer()` it replaces had two silent failure modes.
-     * It is built with `autoCancel = true`, so it TERMINATED PERMANENTLY the first time the last
-     * subscriber disconnected — every night, when the last person shut their laptop. After that
-     * `tryEmitNext` still returned OK and still logged a broadcast, while every new session
-     * subscribed to an already-completed flux and received nothing until the process restarted.
-     * And its 256-element buffer was shared, drained at the pace of the slowest subscriber, so one
-     * stalled browser tab could throttle and then overflow every other user in the deployment.
-     *
-     * A `unicast` sink per session has neither property: it is created with the session, dies with
-     * it, and its buffer is that session's alone.
-     */
     private val sessions = ConcurrentHashMap<String, Conn>()
 
-    /**
-     * Jackson rather than Redisson's default Kryo, matching RedissonMlTaskQueue. `result` is
-     * `Any?` — a map for some producers, a model response for others — and JSON is already the
-     * representation it takes on the way to the browser, so this keeps one wire format instead of
-     * introducing a second that only Redis sees.
-     */
     private val topic: RTopic by lazy {
         redisson.getTopic(TOPIC, TypedJsonJacksonCodec(NotificationPayload::class.java, objectMapper))
     }
 
     private var listenerId: Int? = null
 
-    /**
-     * Publish to every instance, this one included.
-     *
-     * The message goes to Redis and comes back through [subscribe]'s listener, so the publishing
-     * instance delivers through exactly the same path as its peers. Delivering locally here as well
-     * would double-send to everyone connected to this JVM, and a local-vs-remote special case is
-     * the kind of asymmetry that only shows up under load.
-     *
-     * A Redis outage falls back to local delivery rather than dropping the message: single-instance
-     * behaviour is what this deployment had until now, and it is much better than silence. The
-     * inbox row is written by the dispatcher either way, so nothing is lost even if both fail.
-     */
     override fun broadcastStatus(payload: NotificationPayload) {
         logger.info("[WS] broadcast tenantId=${payload.tenantId} jobId=${payload.jobId} status=${payload.status}")
         runCatching { topic.publish(payload) }
@@ -90,10 +46,6 @@ class AppNotificationWebSocketHandler(
             }
     }
 
-    /**
-     * Registered after construction rather than in an initialiser: the listener captures `this`, and
-     * handing a half-built object to another thread is a race worth not having.
-     */
     @PostConstruct
     fun subscribe() {
         listenerId = topic.addListener(NotificationPayload::class.java) { _, payload ->
@@ -110,15 +62,6 @@ class AppNotificationWebSocketHandler(
 
     /**
      * Fan out to the sessions held by THIS instance.
-     *
-     * Deliberately separate from [broadcastStatus] so that cross-instance delivery, when it is
-     * added, is a change to the publisher and not to the fan-out: `broadcastStatus` publishes to a
-     * Redis topic, and this method becomes the topic's subscriber. Every instance — including the
-     * publishing one — then delivers through one path rather than two.
-     *
-     * The audience is decided HERE, before the payload enters a session's sink, rather than by
-     * filtering a shared stream per subscriber. A session that is not in the audience never sees
-     * the object at all.
      */
     private fun deliverLocally(payload: NotificationPayload) {
         var delivered = 0

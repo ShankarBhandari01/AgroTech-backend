@@ -19,14 +19,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
-/**
- * Backs the /admin-dashboard tenant endpoints and public organisation sign-up.
- *
- * Nest split this into a TenantService and AdminDashboardService's tenant-manage-* methods, and
- * that split was carried over here. It bought nothing — both halves wrote to the same table
- * through the same port, and the second create path was the one that skipped role seeding — so
- * they are one class again. See [TenantService].
- */
 @Service
 class TenantServiceImpl(
     private val tenantRepository: TenantRepositoryPort,
@@ -63,10 +55,6 @@ class TenantServiceImpl(
         val slug = slugify(request.slug ?: request.name)
 
         if (tenantRepository.findBySlug(slug) != null) {
-            // How much the clash may reveal depends on who is asking. An operator is authenticated
-            // and may list every organisation anyway, so they are told which slug collided. An
-            // anonymous visitor is not: telling a stranger which organisation names are registered
-            // is free reconnaissance, so they get the same sentence whatever went wrong.
             throw IllegalArgumentException(
                 if (selfRegistered) "An organisation with this name is already registered"
                 else "Tenant with slug $slug already exists"
@@ -75,9 +63,6 @@ class TenantServiceImpl(
 
         rejectPlatformType(request.type)
 
-        // A code is a permanent, globally unique handle that leads every user reference number in
-        // the organisation. An operator may ask for one; a public form may not, and this drops the
-        // field rather than trusting the caller to have left it null.
         val requestedCode = request.code.takeUnless { selfRegistered }
         val status = if (selfRegistered) TenantStatus.PENDING else TenantStatus.ACTIVE
 
@@ -90,37 +75,14 @@ class TenantServiceImpl(
         return tenant
     }
 
-    /**
-     * PLATFORM is the tenant type that owns the whole estate: an admin of a PLATFORM tenant passes
-     * [com.farmerxential.agri.core.security.Authz.PLATFORM_OWNER], which is the check standing
-     * between one organisation and every other one. Minting a second such tenant through the
-     * ordinary create form would hand its admins the estate — so no request may choose it.
-     *
-     * The real platform tenant is installed out of band, by `scripts/seed-platform-owner.sh`
-     * against the database directly. Nothing that arrives over HTTP has a legitimate reason to
-     * create another, which is why this is a flat refusal rather than a permission check: there is
-     * no caller who should pass it, not even the platform owner.
-     *
-     * Public sign-up quietly downgrades PLATFORM to COMPANY before it ever reaches here, and that
-     * stays as it is — an anonymous visitor gets no error message describing the estate's shape.
-     * This is the backstop for every authenticated path.
-     */
     private fun rejectPlatformType(type: TenantType) {
         if (type == TenantType.PLATFORM) {
             throw IllegalArgumentException("Organisations cannot be created with the PLATFORM type")
         }
     }
 
-    /**
-     * A tenant with no roles is unusable — nobody in it can be assigned one — so this runs on every
-     * creation path rather than being left to whoever remembers. Failing loudly is deliberate: a
-     * half-created organisation that looks fine until the first user is added is worse than an
-     * error at creation time.
-     */
     private suspend fun seedRoles(tenant: Tenant) {
         val tenantId = tenant.id ?: throw IllegalStateException("Tenant was created without an id")
-        // `tenant` owns the tenants table, so it resolves the template here rather than making
-        // `roles` read it — that sub-select was the only reason roles named a tenant table at all.
         val platformTenantId = tenantRepository.findFirstByType(TenantType.PLATFORM.name)?.id
             ?: throw IllegalStateException("No PLATFORM tenant exists to seed roles from")
         val seeded = roleDirectory.seedRolesForTenant(tenantId, platformTenantId)
@@ -133,9 +95,6 @@ class TenantServiceImpl(
 
     override suspend fun updateTenant(id: UUID, request: UpdateTenantManageRequest): Tenant {
         val existing = tenantRepository.findById(id) ?: throw TenantNotFoundException("Tenant not found: $id")
-        // Creating a PLATFORM tenant is refused, so promoting one afterwards has to be too —
-        // otherwise the guard on create is a formality worth two API calls. An organisation that is
-        // ALREADY the platform stays editable: renaming it re-sends its own type, which is a no-op.
         if (request.type == TenantType.PLATFORM && existing.type != TenantType.PLATFORM) {
             rejectPlatformType(request.type)
         }
@@ -164,9 +123,6 @@ class TenantServiceImpl(
         ) ?: throw TenantNotFoundException("Tenant not found: $id")
     }
 
-    // Hard delete, not the TenantStatus.DELETED soft-delete: the rows really do go. Settings and
-    // the tenant row are ours; every other feature erases its own through TenantPurgeParticipant,
-    // in foreign-key order.
     @Transactional
     override suspend fun deleteTenant(id: UUID) {
         tenantRepository.findById(id) ?: throw TenantNotFoundException("Tenant not found: $id")
